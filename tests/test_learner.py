@@ -811,6 +811,7 @@ def test_high_water_snapshot_survives_resume_and_continues_not_resets(tmp_path):
 
     reduced_before = reduce_run(run_dir)
     assert reduced_before.totals["learner_step"] == 1.0
+    assert reduced_before.gauges["learner_amp_active"] == 0.0
     assert reduced_before.gauges["loss_total"] == snapshot.metrics["loss_total"]
 
     # --- "kill"; resume into a fresh driver instance ------------------------

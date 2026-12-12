@@ -968,20 +968,24 @@ def test_window_learner_fields_are_endpoint_readings_of_the_learner_series(tmp_p
     _seven_games(tmp_path)
     _write_learner_steps(tmp_path, [(5.0, 3, 1.0), (35.0, 7, 5.5), (55.0, 9, 4.2), (65.0, 12, 3.9)])
     # The window is [40, 60]: step 7 is the reading at its start, step 9 at its end.
-    window = reduce_window(tmp_path, warmup_games=2, measure_games=2, replay_warmup_positions=18)
+    window = reduce_window(
+        tmp_path, warmup_games=2, measure_games=2, replay_warmup_positions=18, batch_size=16
+    )
 
     assert window.learner_steps_in_window == 2
     assert window.learner_steps_per_sec == pytest.approx(2 / 20)
-    assert window.replay_ratio_at_window_end == 4.2  # the last gauge at or before t=60
+    assert window.replay_ratio_at_window_end == 9 * 16 / 30  # the gauge predates the final flush
 
 
 def test_window_learner_reading_on_a_boundary_timestamp_belongs_to_that_boundary(tmp_path):
     _seven_games(tmp_path)
     _write_learner_steps(tmp_path, [(40.0, 7, 5.5), (60.0, 9, 4.2)])  # exactly on [40, 60]
-    window = reduce_window(tmp_path, warmup_games=2, measure_games=2, replay_warmup_positions=18)
+    window = reduce_window(
+        tmp_path, warmup_games=2, measure_games=2, replay_warmup_positions=18, batch_size=16
+    )
 
     assert window.learner_steps_in_window == 2
-    assert window.replay_ratio_at_window_end == 4.2
+    assert window.replay_ratio_at_window_end == 9 * 16 / 30
 
 
 @pytest.mark.parametrize(
@@ -998,7 +1002,9 @@ def test_window_over_a_learner_step_total_that_went_backwards_reports_no_step_co
     """A learner restarted from an older step inside the window: no honest difference."""
     _seven_games(tmp_path)
     _write_learner_steps(tmp_path, steps)
-    window = reduce_window(tmp_path, warmup_games=2, measure_games=2, replay_warmup_positions=18)
+    window = reduce_window(
+        tmp_path, warmup_games=2, measure_games=2, replay_warmup_positions=18, batch_size=16
+    )
 
     assert window.reason is None
     for name in ("learner_steps_in_window", "learner_steps_per_sec"):
@@ -1010,11 +1016,13 @@ def test_window_with_a_parked_learner_reports_zero_steps_as_a_measurement(tmp_pa
     """No step record inside the window is an exact zero, not missing data."""
     _seven_games(tmp_path)
     _write_learner_steps(tmp_path, [(35.0, 7, 5.5), (65.0, 8, 3.9)])
-    window = reduce_window(tmp_path, warmup_games=2, measure_games=2, replay_warmup_positions=18)
+    window = reduce_window(
+        tmp_path, warmup_games=2, measure_games=2, replay_warmup_positions=18, batch_size=16
+    )
 
     assert window.learner_steps_in_window == 0
     assert window.learner_steps_per_sec == 0.0
-    assert window.replay_ratio_at_window_end == 5.5  # above the ceiling: no paced step
+    assert window.replay_ratio_at_window_end == 7 * 16 / 30  # the old gauge was 5.5
     assert "learner_steps_per_sec" not in window.unavailable
 
 
@@ -1022,16 +1030,18 @@ def test_window_without_a_learner_reading_at_its_start_states_so_never_a_zero(tm
     _seven_games(tmp_path)
     learner = EpochMetricsWriter(tmp_path, "learner")
     learner.append(total_record("learner_step", 1, timestamp=45.0))  # first step: mid-window
-    window = reduce_window(tmp_path, warmup_games=2, measure_games=2, replay_warmup_positions=18)
+    window = reduce_window(
+        tmp_path, warmup_games=2, measure_games=2, replay_warmup_positions=18, batch_size=16
+    )
 
     assert window.reason is None  # the window itself is sound
     assert window.games_per_hour == pytest.approx(3600 * 2 / 20)
     assert window.learner_steps_in_window is None
     assert window.learner_steps_per_sec is None
-    assert window.replay_ratio_at_window_end is None
+    assert window.replay_ratio_at_window_end == 16 / 30
     assert window.unavailable["learner_steps_in_window"] == WINDOW_FEWER_THAN_TWO_RECORDS
     assert window.unavailable["learner_steps_per_sec"] == WINDOW_FEWER_THAN_TWO_RECORDS
-    assert window.unavailable["replay_ratio_at_window_end"] == WINDOW_NO_RECORD
+    assert "replay_ratio_at_window_end" not in window.unavailable
 
 
 def test_window_field_is_none_exactly_when_it_is_named_unavailable(tmp_path):
@@ -1202,7 +1212,9 @@ def _every_series_run(tmp_path):
 def test_window_over_a_run_carrying_every_series_reduces_field_by_field(tmp_path):
     _every_series_run(tmp_path)
 
-    window = reduce_window(tmp_path, warmup_games=2, measure_games=3, replay_warmup_positions=18)
+    window = reduce_window(
+        tmp_path, warmup_games=2, measure_games=3, replay_warmup_positions=18, batch_size=16
+    )
 
     sims = (512 * 2 + 256 * 2 + 64 * 6) + (512 * 2 + 256 + 64 * 5) + (512 * 2 + 64 * 4)
     assert dataclasses.asdict(window) == {
@@ -1220,7 +1232,7 @@ def test_window_over_a_run_carrying_every_series_reduces_field_by_field(tmp_path
         "net_evals_per_sec": pytest.approx((1500 + 1000 + 600) / 30),
         "learner_steps_in_window": 7 - 4,
         "learner_steps_per_sec": pytest.approx(3 / 30),
-        "replay_ratio_at_window_end": 3.75,
+        "replay_ratio_at_window_end": 7 * 16 / 27,
         "moves_full_512": 6,
         "moves_mid_256": 3,
         "moves_fast_64": 15,
@@ -1549,3 +1561,19 @@ def test_last_record_skips_empty_groups(tmp_path):
     writer.append(record)
     writer.append_many([])
     assert writer.last_record() == record
+
+
+def test_cuda_segment_records_actual_hardware(monkeypatch):
+    from types import SimpleNamespace
+
+    import torch
+
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
+    monkeypatch.setattr(
+        torch.cuda,
+        "get_device_properties",
+        lambda dev: SimpleNamespace(name=f"GPU {dev.index}", total_memory=16 * 2**30),
+    )
+    header = segment_start_record(device="cuda:2")
+    assert header["gpu_name"] == "GPU 2" and header["gpu_memory_bytes"] == 16 * 2**30
+    assert header["torch_version"] == str(torch.__version__)

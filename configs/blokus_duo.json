@@ -58,12 +58,13 @@
   },
 
   "throughput": {
-    "_doc": "Non-material for this run's identity; the section-12 M2.5 throughput protocol that already produced this run's entry-condition GO verdict (issue #66) -- carried for schema parity, not re-run by this config.",
+    "_doc": "Section 12 M5 gates measured full-game games/GPU-hour at 450. This field is inert for the M2.5 projection and M3 baseline. Non-material for this run's identity; the section-12 M2.5 throughput protocol that already produced this run's entry-condition GO verdict (issue #66) -- carried for schema parity, not re-run by this config.",
     "warmup_games": 50,
     "measure_games": 200,
     "projection_sims": 128,
     "projection_plies_per_game": 35,
-    "min_projected_games_per_hour": 100
+    "min_projected_games_per_hour": 100,
+    "min_measured_games_per_hour": 450
   },
 
   "run_seed": 4096,
@@ -71,7 +72,7 @@
 
   "num_actors": 4,
   "device": "cuda",
-  "schema_version": 3,
+  "schema_version": 4,
   "runtime": {
     "refresh_poll_interval": 1.0,
     "pacing_poll_interval": 1.0,

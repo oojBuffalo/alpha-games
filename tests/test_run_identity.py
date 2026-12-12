@@ -268,6 +268,7 @@ NON_MATERIAL_FIELDS = (
     "throughput.projection_sims",
     "throughput.projection_plies_per_game",
     "throughput.min_projected_games_per_hour",
+    "throughput.min_measured_games_per_hour",
     "runtime.refresh_poll_interval",
     "runtime.pacing_poll_interval",
     "runtime.ceiling_poll_interval",
@@ -682,7 +683,7 @@ def test_an_older_document_migrates_to_pcr_off_with_sims_carried_through(tmp_pat
     raw, lc = read_stored_config_document(root)
 
     assert raw == json.loads(fixture.read_text())  # as stored, not migrated
-    assert lc.schema_version == LAUNCH_SCHEMA_VERSION == 3
+    assert lc.schema_version == LAUNCH_SCHEMA_VERSION == 4
     migrated = lc.run.self_play
     assert {key: getattr(migrated, key) for key in PCR_OFF_DEFAULTS} == PCR_OFF_DEFAULTS
     assert migrated.sims == raw["self_play"]["sims"] == 128
@@ -945,3 +946,32 @@ def test_resolve_fork_missing_parent_raises(tmp_path):
     lc = _launch_config()
     with pytest.raises(FileNotFoundError):
         resolve_fork(tmp_path / "nope", lc)
+
+
+def test_v3_migration_adds_only_the_verification_floor(tmp_path):
+    root, live = _write_run(tmp_path)
+    doc = live.to_dict()
+    doc["schema_version"] = 3
+    path = root / "config.json"
+    path.write_text(json.dumps(doc))
+    with pytest.raises(ValueError, match="min_measured_games_per_hour"):
+        read_stored_config_document(root)
+    del doc["throughput"]["min_measured_games_per_hour"]
+    path.write_text(json.dumps(doc))
+    assert read_stored_config_document(root) == (doc, live)
+    assert json.loads(path.read_text()) == doc
+    with pytest.raises(ValueError, match="schema_version mismatch"):
+        load_launch_config(path)
+
+
+def test_v1_to_m5_resume_reports_all_three_material_changes(tmp_path):
+    root = _v1_run_dir(tmp_path)
+    doc = load_launch_config(ROOT / "configs" / "blokus_duo.json").to_dict()
+    doc["self_play"].update(sims=512, playout_cap_randomization=True, leaf_batch_size=8)
+    with pytest.raises(MaterialConfigDiffError) as error:
+        resolve_resume(root, LaunchConfig.from_dict(doc))
+    assert set(error.value.material) >= {
+        "self_play.leaf_batch_size",
+        "self_play.playout_cap_randomization",
+        "self_play.sims",
+    }

@@ -135,6 +135,7 @@ EXPECTED: dict[str, Any] = {
         "projection_sims": 128,
         "projection_plies_per_game": 35,
         "min_projected_games_per_hour": 100,
+        "min_measured_games_per_hour": 450,  # inert on the micro run
     },
     # "Run seed = 2500" (§12 M2.5); the run record's output directory.
     "run_seed": 2500,

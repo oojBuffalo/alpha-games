@@ -10,8 +10,8 @@ behind a stable `Game` interface, targeting a single consumer GPU.
 
 Proof-of-concept game: Blokus Duo (14×14, 2-player). The design doc is the source of truth —
 [`metadocs/blokus-duo-az-design-v0_5.md`](metadocs/blokus-duo-az-design-v0_5.md); `CLAUDE.md`
-is the compressed operational digest. The milestone plan lives in the design doc §12; this
-repo is currently at **M0** (engine skeleton + correctness net).
+is the compressed operational digest. The milestone plan lives in §12. Work is now at
+**M5**, measuring batched self-play throughput before the production run.
 
 > [!IMPORTANT]
 > The design doc is the source of truth. Decisions D1–D12 are pinned — if the code needs to
@@ -80,7 +80,43 @@ pin, `docs/bench/m2-train-step.md` is observational only, and CI never runs it.
 python3 scripts/bench_train_step.py --out docs/bench/m2-train-step.md
 ```
 
-<!-- TODO: self-play / training entrypoint — not yet built (M3+) -->
+### M5 hardware protocol
+
+The [leaf batch protocol](docs/bench/m5-leaf-batch.md) fixes the seven
+candidates and selection rule. Only run the sweep on an idle RTX 4060 Ti
+16 GB with CUDA. It launches seven independent self-play runs. Allow several
+hours and preserve their directories under `runs/blokus_duo/`.
+
+```sh
+python3 scripts/bench_leaf_batch.py --out docs/bench/m5-leaf-batch.md
+```
+
+After interruption, repeat `--reuse RUN_DIR` for each completed point.
+A point with an insufficient window needs a fresh longer run. Never reduce
+the 50-game warm-up or the following 200-game measurement. The start also
+requires 1,024 stored positions, which can take longer than 50 games.
+
+After the sweep selects a batched candidate and the full-game config
+records it with D6 PCR enabled, launch a **separate** bounded acceptance run.
+Use its newly created directory for both read-only verification commands.
+
+```sh
+python3 scripts/run_selfplay.py configs/blokus_duo.json --spike-games 350
+python3 scripts/run_selfplay.py --verify-spike RUN_DIR
+python3 scripts/report_m5_throughput.py RUN_DIR --out docs/bench/m5-throughput.md
+```
+
+The measured floor is 450 games/GPU-hour. The checklist also requires
+observed mixed precision, tier counts, genuine skipped turns, agreement
+between metrics and replay shards, and a clean bounded stop. A failure
+returns to §12 before production. The 100 games/hour projection floor
+belongs to M2.5.
+
+`--verify-acceptance RUN_DIR` preserves the ten checks for an M3 run.
+On a PCR production run it also checks M5 evidence and rejects spike runs.
+Launch JSON uses schema 4. Stored config versions 1–3 migrate in memory
+without rewriting their provenance. Use `--fork-from RUN_DIR` to change
+search budgets, PCR or batch size.
 
 ## Project Layout
 
