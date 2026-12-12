@@ -981,7 +981,10 @@ def read_run_record(root: Path | str) -> RunRecord:
         FileNotFoundError: If no ``run_record.json`` exists at ``root``.
     """
     path = Path(root) / RUN_RECORD_FILENAME
-    return RunRecord.from_dict(json.loads(path.read_text()))
+    raw = json.loads(path.read_text())
+    if not isinstance(raw, dict):
+        raise ValueError(f"{path}: expected a run record object")
+    return RunRecord.from_dict(raw)
 
 
 # --- resume / fork resolution --------------------------------------------------

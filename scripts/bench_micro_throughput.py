@@ -129,6 +129,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from run_micro import _learner_step, build_game, game_identity  # noqa: E402
 
 from core.amp import AmpMode, amp_evaluator  # noqa: E402
+from core.benchmark_hardware import (  # noqa: E402
+    CANONICAL_GPU_SUBSTRING,
+    is_canonical_hardware,
+)
+from core.benchmark_hardware import (
+    CANONICAL_MIN_VRAM_GIB as CANONICAL_MIN_VRAM_GIB,
+)
 from core.game import Game, State  # noqa: E402
 from core.mcts import Evaluator  # noqa: E402
 from core.network import Network, NetworkConfig, make_network_evaluator  # noqa: E402
@@ -138,12 +145,6 @@ from core.selfplay import ReplayWindow, RunRecord, play_game  # noqa: E402
 from core.train import make_lr_scheduler, make_optimizer, make_scaler  # noqa: E402
 from games.blokus_duo import BlokusDuo  # noqa: E402
 from games.blokus_duo.config import FULL_CONFIG  # noqa: E402
-
-# The canonical-hardware contract, identical to the M2 benchmark's: §12 M2.5
-# pins "measured on the RTX 4060 Ti with CUDA + AMP". The VRAM floor tells the
-# 16 GB card apart from the 8 GB variant, which reports the same device name.
-CANONICAL_GPU_SUBSTRING = "4060 Ti"
-CANONICAL_MIN_VRAM_GIB = 15.0
 
 # The repo root, and the committed artifact's path relative to it (the M2
 # report's docs/bench/ convention). An official run with no ``--out`` writes
@@ -414,22 +415,6 @@ def resolve_out_path(out: Path | None, official: bool) -> Path | None:
     if out is not None:
         return out
     return Path(ROOT) / CANONICAL_OUT if official else None
-
-
-def is_canonical_hardware(gpu_name: str, total_memory_bytes: int) -> bool:
-    """Whether the device is the documented RTX 4060 Ti 16 GB.
-
-    Args:
-        gpu_name: ``torch.cuda.get_device_name`` of the device.
-        total_memory_bytes: Device memory; the floor distinguishes the 8 GB
-            4060 Ti variant, which reports the same name.
-
-    Returns:
-        True iff the name and memory match the §12 M2.5 contract.
-    """
-    return (
-        CANONICAL_GPU_SUBSTRING in gpu_name and _gib(total_memory_bytes) >= CANONICAL_MIN_VRAM_GIB
-    )
 
 
 def require_official_hardware(allow_unverified: bool) -> tuple[bool, torch.device]:

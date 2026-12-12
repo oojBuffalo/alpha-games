@@ -9,9 +9,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from core.acceptance import AcceptanceReport, verify_acceptance  # noqa: E402
+from core.acceptance import AcceptanceReport, fresh_run_id, verify_acceptance  # noqa: E402
 from core.metrics import iter_epoch_records  # noqa: E402
-from core.observability import WindowedRun, reduce_run  # noqa: E402
+from core.observability import PublishTiming, WindowedRun, observed_learner_amp  # noqa: E402
 from core.run_identity import (  # noqa: E402
     LaunchConfig,
     compute_document_hash,
@@ -21,46 +21,46 @@ from core.run_identity import (  # noqa: E402
 from games.registry import build_game_factory  # noqa: E402
 from scripts.bench_leaf_batch import (  # noqa: E402
     CONFIG,
+    PROTOCOL,
     measure,
+    recorded_selection,
     require_gpu,
     validate_hardware,
 )
 
 
 def render(
-    root: Path,
+    run_id: str,
     cfg: LaunchConfig,
     digest: str,
     window: WindowedRun,
     verdict: AcceptanceReport,
     hardware: dict,
-    learner_amp: float | None,
+    learner_amp: bool | None,
 ) -> str:
-    """Format the measured window. Only the planning estimates are derived here."""
+    """Format the measured window and its conditional planning estimates."""
     if window.reason:
         raise ValueError(f"{window.reason}: rerun longer without changing the measurement window")
     train = cfg.run.training
     floor = cfg.run.throughput.min_measured_games_per_hour
     w = window
 
-    def hours(n: float, per_hour: float | None) -> str:
-        return f"{n / per_hour:.2f} h" if per_hour and per_hour > 0 else "unavailable"
+    def hours(value: float | None) -> str:
+        return f"{value:.2f} h" if value is not None else "unavailable"
 
-    def pace(steps_per_hour: float | None) -> str:
-        return (
-            f"{hours(train.publish_interval, steps_per_hour)} per publish, "
-            f"{hours(train.publish_interval * train.checkpoint_count, steps_per_hour)} total"
-        )
+    def pace(estimate: PublishTiming | None) -> str:
+        if estimate is None:
+            return "unavailable"
+        return f"{hours(estimate.per_publish)} per publish, {hours(estimate.total)} total"
 
-    stored = w.stored_positions_per_hour
-    measured = None if w.learner_steps_per_sec is None else 3600 * w.learner_steps_per_sec
+    schedule = w.schedule(train)
     date = datetime.fromtimestamp(w.window_end, UTC).date()
     lines = [
         "# M5 throughput acceptance",
         "",
         f"**Verdict — {'PASS' if verdict.passed else 'FAIL'}** on {date} UTC.",
         "",
-        f"Run `{root.name}` on {hardware['gpu_name']} with PyTorch {hardware['torch_version']}.",
+        f"Run `{run_id}` on {hardware['gpu_name']} with PyTorch {hardware['torch_version']}.",
         f"Stored config SHA-256 `{digest}`.",
         "",
         "## Measurement",
@@ -73,8 +73,8 @@ def render(
         "| Measurement | Value |",
         "| --- | --- |",
         f"| Games/GPU-hour | {w.games_per_hour} against a floor of {floor} |",
-        f"| Stored positions/hour | {stored} |",
-        f"| Fill {train.replay_window:,} positions | {hours(train.replay_window, stored)} |",
+        f"| Stored positions/hour | {w.stored_positions_per_hour} |",
+        f"| Fill {train.replay_window:,} positions | {hours(schedule.replay_fill_hours)} |",
         f"| Simulations/s | {w.sims_per_sec} |",
         f"| Network evaluations/s | {w.net_evals_per_sec} |",
         f"| Learner steps/s | {w.learner_steps_per_sec} |",
@@ -104,18 +104,15 @@ def render(
             "## Conditional M5.5 schedule",
             "",
             f"At {train.publish_interval} steps per publish and K = {train.checkpoint_count}, "
-            f"the budget is {train.publish_interval * train.checkpoint_count:,} steps.",
+            f"the budget is {schedule.total_steps:,} steps.",
             "The window can include zero paced updates. The end replay ratio uses",
             "actor-side stored positions and cannot prove that pacing was exercised.",
             "",
-            f"- Observed learner rate — {pace(measured)}.",
+            f"- Observed learner rate — {pace(schedule.observed)}.",
         ]
     )
-    for ratio in (3, 4):
-        lines.append(
-            f"- If storage throughput holds at replay ratio {ratio} — "
-            f"{pace(stored * ratio / train.batch_size if stored else None)}."
-        )
+    for ratio, projection in schedule.by_replay_ratio.items():
+        lines.append(f"- If storage throughput holds at replay ratio {ratio} — {pace(projection)}.")
     lines.extend(["", "## Verification", "", "```text", verdict.render(), "```", ""])
     if not verdict.passed:
         lines.extend(
@@ -125,6 +122,23 @@ def render(
             ]
         )
     return "\n".join(lines)
+
+
+def validate_acceptance_run(root: Path, config: LaunchConfig, report: str) -> str:
+    """The selected sweep point cannot double as the independent acceptance run."""
+    batch, swept_ids = recorded_selection(report, config)
+    play = config.run.self_play
+    if (
+        not play.playout_cap_randomization
+        or play.sims != 512
+        or batch <= 1
+        or play.leaf_batch_size != batch
+    ):
+        raise ValueError("the production config must enable D6 with the measured batched winner")
+    run_id = fresh_run_id(root)
+    if run_id in swept_ids:
+        raise ValueError("acceptance requires a separate run after the sweep")
+    return run_id
 
 
 def main() -> int:
@@ -137,6 +151,10 @@ def main() -> int:
     raw, cfg = read_stored_config_document(root)
     if cfg != load_launch_config(CONFIG) or not cfg.run.self_play.playout_cap_randomization:
         parser.error("the run must use the checked-in M5 production config")
+    try:
+        run_id = validate_acceptance_run(root, cfg, PROTOCOL.read_text())
+    except (ValueError, OSError, KeyError, TypeError) as exc:
+        parser.error(str(exc))
     records = list(iter_epoch_records(root, "orchestrator"))
     if [r["kind"] for r in records] != ["segment_start", "spike_stop", "segment_end"]:
         parser.error("need a completed fresh spike without forced shutdown")
@@ -148,13 +166,13 @@ def main() -> int:
         root, build_game_factory(cfg.run)(), cfg.run, spike=True, num_actors=cfg.num_actors
     )
     report = render(
-        root,
+        run_id,
         cfg,
         compute_document_hash(raw),
         window,
         verdict,
         records[0],
-        reduce_run(root).gauges.get("learner_amp_active"),
+        observed_learner_amp(root, window.window_end),
     )
     if args.out:
         args.out.write_text(report)

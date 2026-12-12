@@ -6,6 +6,7 @@ import argparse
 import json
 import math
 import random
+import re
 import signal
 import sys
 import tempfile
@@ -19,13 +20,20 @@ import torch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+from core.acceptance import check_actor_amp, check_spike_stop, fresh_run_id  # noqa: E402
 from core.amp import AmpMode, amp_evaluator  # noqa: E402
 from core.mcts import MCTS  # noqa: E402
 from core.metrics import iter_epoch_records  # noqa: E402
 from core.network import Network, NetworkConfig, make_batched_network_evaluator  # noqa: E402
-from core.observability import WindowedRun, reduce_run, reduce_window  # noqa: E402
+from core.observability import (  # noqa: E402
+    WindowedRun,
+    observed_learner_amp,
+    reduce_run,
+    reduce_window,
+)
 from core.run_identity import (  # noqa: E402
     LaunchConfig,
+    compute_config_hash,
     compute_document_hash,
     load_launch_config,
     read_stored_config_document,
@@ -51,9 +59,14 @@ def require_gpu() -> str:
 
 def validate_hardware(start: dict) -> None:
     """Never certify another host's evidence just because the reader has CUDA."""
-    if start.get("is_cuda") is not True or not start.get("torch_version"):
+    if (
+        start.get("is_cuda") is not True
+        or not start.get("torch_version")
+        or not isinstance(start.get("gpu_name"), str)
+        or not isinstance(start.get("gpu_memory_bytes"), int)
+    ):
         raise ValueError("missing recorded CUDA hardware or PyTorch version")
-    require_canonical_hardware(start.get("gpu_name", ""), start.get("gpu_memory_bytes", 0))
+    require_canonical_hardware(start["gpu_name"], start["gpu_memory_bytes"])
 
 
 def select_batch(rates: Mapping[int, float]) -> int:
@@ -132,40 +145,53 @@ def measure(root: Path, config: LaunchConfig) -> WindowedRun:
 
 @dataclass(frozen=True)
 class Point:
-    root: Path
+    run_id: str
     digest: str
     window: WindowedRun
+
+
+def recorded_selection(report: str, base: LaunchConfig) -> tuple[int, set[str]]:
+    """Replay the rule using the exact rates and config hashes in the evidence table."""
+    results = report.partition(RESULTS)[2]
+    rows = re.findall(
+        r"^\| (\d+) \| `([A-Za-z0-9._-]+)` \| `([a-f0-9]{64})` \| ([0-9.eE+-]+) \|$",
+        results,
+        re.MULTILINE,
+    )
+    rates: dict[int, float] = {}
+    ids: set[str] = set()
+    for leaves, run_id, digest, rate in rows:
+        batch = int(leaves)
+        if run_id in ids or batch in rates:
+            raise ValueError("a sweep needs a distinct fresh run per candidate")
+        if compute_config_hash(candidate_config(base, batch)) != digest:
+            raise ValueError(f"batch {batch}: sweep config differs from the production candidate")
+        rates[batch] = float(rate)
+        ids.add(run_id)
+    winner = select_batch(rates)
+    if f"**Selected leaf batch size = {winner}**" not in results.splitlines():
+        raise ValueError("recorded winner does not follow the pre-registered 95% rule")
+    return winner, ids
 
 
 def read_point(root: Path, expected: LaunchConfig) -> Point:
     raw, actual = read_stored_config_document(root)
     if actual != expected:
         raise ValueError(f"{root}: run config differs from the registered candidate")
-    records = list(iter_epoch_records(root, "orchestrator"))
-    if [r["kind"] for r in records] != ["segment_start", "spike_stop", "segment_end"]:
-        raise ValueError(f"{root}: expected one clean, bounded spike")
-    validate_hardware(records[0])
     totals = reduce_run(root)
-    stop = records[1]
-    if not (350 <= stop["target"] <= stop["games_completed"] <= totals.totals["games_completed"]):
-        raise ValueError(f"{root}: invalid bounded stop")
+    stop = check_spike_stop(root, totals.totals.get("games_completed", 0), minimum_target=350)
+    if not stop.passed:
+        raise ValueError(f"{root}: expected one clean, bounded spike: {stop.name}, {stop.detail}")
+    validate_hardware(next(iter_epoch_records(root, "orchestrator")))
     window = measure(root, actual)
     if window.reason:
         raise ValueError(f"{root}: {window.reason}, rerun longer")
-    if (
-        window.is_cuda is not True
-        or window.actor_amp_active is not True
-        or (totals.gauges.get("learner_amp_active") != 1)
-    ):
-        raise ValueError(f"{root}: missing CUDA or AMP evidence")
-    for actor in range(actual.num_actors):
-        if not any(
-            r.get("series") == "actor_amp_active"
-            and r["value"] == 1
-            and r["timestamp"] <= window.window_end
-            for r in iter_epoch_records(root, f"actor-{actor}")
-        ):
-            raise ValueError(f"{root}: missing actor {actor} AMP observation")
+    actors = {str(i) for i in range(actual.num_actors)}
+    precision = check_actor_amp(root, actors, window)
+    if not precision.passed:
+        raise ValueError(f"{root}: {precision.name}, {precision.detail}")
+    if observed_learner_amp(root, window.window_end) is not True:
+        raise ValueError(f"{root}: missing or inactive learner AMP during measurement")
     if (
         not window.inference_batch_sizes
         or not window.mean_batch_fill
@@ -173,7 +199,7 @@ def read_point(root: Path, expected: LaunchConfig) -> Point:
         or window.games_in_window != actual.run.throughput.measure_games
     ):
         raise ValueError(f"{root}: incomplete measurement {window.unavailable}")
-    return Point(root, compute_document_hash(raw), window)
+    return Point(fresh_run_id(root), compute_document_hash(raw), window)
 
 
 def launch(config: LaunchConfig, games: int) -> Path:
@@ -223,11 +249,14 @@ def render(points: dict[int, Point], comparisons: dict[int, tuple[float, float]]
         "",
         "### Preserved runs",
         "",
-        "| Leaves | Run ID | Config SHA-256 |",
-        "| ---: | --- | --- |",
+        "The selection rule uses these unrounded measurements.",
+        "",
+        "| Leaves | Run ID | Config SHA-256 | Exact games/GPU-hour |",
+        "| ---: | --- | --- | ---: |",
     ]
-    for b, p in points.items():
-        lines.append(f"| {b} | `{p.root.name}` | `{p.digest}` |")
+    for b in LADDER:
+        p = points[b]
+        lines.append(f"| {b} | `{p.run_id}` | `{p.digest}` | {p.window.games_per_hour!r} |")
     return "\n".join(lines) + "\n"
 
 
@@ -263,6 +292,7 @@ def main() -> None:
             points[b] = read_point(root, cfg)
         print(f"Batch {b}: {points[b].window.games_per_hour} games/GPU-hour", flush=True)
     report = render(points, diagnostics(base.run.run_seed), gpu)
+    recorded_selection(report, base)  # verify the artifact before replacing the protocol
     if args.out:
         args.out.write_text(report)
     print(report)

@@ -112,11 +112,14 @@ from collections.abc import Callable
 from dataclasses import dataclass, fields
 from itertools import pairwise
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import torch
 
 from core.metrics import iter_epoch_records, list_procs
+
+if TYPE_CHECKING:
+    from core.runconfig import TrainingConfig
 
 # --- the kind taxonomy -------------------------------------------------------
 
@@ -834,6 +837,24 @@ WINDOW_BATCH_FILL_PERCENTILES = (10, 50, 90)
 
 
 @dataclass(frozen=True)
+class PublishTiming:
+    """Conditional hours for a single publish and the full K-checkpoint schedule."""
+
+    per_publish: float
+    total: float
+
+
+@dataclass(frozen=True)
+class WindowSchedule:
+    """§6.2 planning estimates, separate from the frozen measured fields."""
+
+    total_steps: int
+    replay_fill_hours: float | None
+    observed: PublishTiming | None
+    by_replay_ratio: dict[int, PublishTiming | None]
+
+
+@dataclass(frozen=True)
 class WindowedRun:
     """The return shape of :func:`reduce_window`: one warm-up-excluded window (§12 M5).
 
@@ -979,6 +1000,50 @@ class WindowedRun:
     consecutive_mover_transitions: int | None = None
     actor_amp_active: bool | None = None
     is_cuda: bool | None = None
+
+    def schedule(self, training: TrainingConfig) -> WindowSchedule:
+        """Estimate §6.2 timing from this window's measurements, without extrapolating zero.
+
+        The learner can be parked throughout a valid window. Report the
+        storage-based scenarios separately even when an observed step rate
+        exists. Neither scenario is a milestone condition.
+        """
+        if self.reason:
+            raise ValueError(f"cannot project an incomplete window: {self.reason}")
+        steps = training.publish_interval * training.checkpoint_count
+
+        def timing(steps_per_hour: float | None) -> PublishTiming | None:
+            if not steps_per_hour or steps_per_hour <= 0:
+                return None
+            return PublishTiming(training.publish_interval / steps_per_hour, steps / steps_per_hour)
+
+        stored = self.stored_positions_per_hour
+        observed = self.learner_steps_per_sec
+        return WindowSchedule(
+            total_steps=steps,
+            replay_fill_hours=training.replay_window / stored if stored and stored > 0 else None,
+            observed=timing(observed * _SECONDS_PER_HOUR if observed is not None else None),
+            by_replay_ratio={
+                ratio: timing(stored * ratio / training.batch_size if stored else None)
+                for ratio in (3, 4)
+            },
+        )
+
+
+def observed_learner_amp(run_dir: Path | str, through: float | None) -> bool | None:
+    """Summarize actual learner precision through the measurement boundary.
+
+    No qualifying observation is unknown. A later enabled gauge cannot
+    retroactively validate a missing or disabled launch.
+    """
+    observations = [
+        record["value"]
+        for record in iter_epoch_records(run_dir, "learner")
+        if record.get("kind") == KIND_GAUGE
+        and record.get("series") == SERIES_LEARNER_AMP_ACTIVE
+        and (through is None or record["timestamp"] <= through)
+    ]
+    return all(value == 1 for value in observations) if observations else None
 
 
 def _game_flushes(

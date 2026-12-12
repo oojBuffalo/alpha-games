@@ -480,9 +480,12 @@ def main(argv: list[str] | None = None) -> int:
             or args.shutdown_grace_seconds != DEFAULT_SHUTDOWN_GRACE_SECONDS
         ):
             parser.error("verification reads a run directory and accepts no launch options")
-        if args.verify_spike is not None:
-            return cmd_verify_acceptance(args.verify_spike, spike=True)
-        return cmd_verify_acceptance(args.verify_acceptance)
+        try:
+            if args.verify_spike is not None:
+                return cmd_verify_acceptance(args.verify_spike, spike=True)
+            return cmd_verify_acceptance(args.verify_acceptance)
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            parser.error(f"cannot read run evidence: {exc}")
 
     if args.config is None:
         parser.error("config is required unless verifying a run")

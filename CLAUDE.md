@@ -7,7 +7,7 @@ Operational digest for working in this repo. The design doc is the source of tru
 AlphaZero replication on a **single consumer GPU (RTX 4060 Ti 16 GB)**, built as a **game-agnostic engine** with thin per-game adapters behind a stable `Game` interface. Proof-of-concept game: **Blokus Duo** (14×14, 2-player). The goal is to demonstrate the core learning dynamic — network-guided MCTS bootstrapping from random to strong play — not a superhuman engine. The binding constraint is **self-play throughput**, not network size.
 
 - **Design doc:** `metadocs/blokus-duo-az-design-v0_5.md` — v0.5, milestone plan re-scoped; decisions **D1–D12 pinned** (unchanged). If code needs to contradict it, update the doc first, then the code.
-- **Current phase:** implementation, starting at **M0**. Deliberation is finished; do not silently reopen settled decisions — flag explicitly if one looks wrong.
+- **Current phase** — M5 throughput verification. See the [hardware protocol](README.md#m5-hardware-protocol) for the preregistered sweep, configuration checks, and separate acceptance run. The production batch size and M5 verdict require the pinned GPU. Keep decisions D1–D12 intact.
 
 ## Scope (asserted in code, not just prose)
 

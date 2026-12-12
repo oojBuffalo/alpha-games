@@ -1,5 +1,6 @@
 """The M5 spike and production gates over durable, synthetic run dirs."""
 
+import json
 from dataclasses import replace
 
 import pytest
@@ -7,7 +8,7 @@ import pytest
 from core import observability as obs
 from core.acceptance import verify_acceptance
 from core.metrics import EpochMetricsWriter
-from core.run_identity import load_launch_config
+from core.run_identity import RunRecord, load_launch_config
 from tests.test_acceptance_checker import TTT, _write_checkpoints, _write_game_shard
 from tests.test_blokus_duo_config_file import CONFIG
 
@@ -32,6 +33,8 @@ def make_run(
     amp=1,
     learner_amp=1,
     cuda=True,
+    gpu_name="NVIDIA GeForce RTX 4060 Ti",
+    gpu_memory_bytes=16 * 2**30,
     skip=1,
     spike=True,
     forced=False,
@@ -43,7 +46,19 @@ def make_run(
 ):
     run = m5_config()
     writer = EpochMetricsWriter(root, "orchestrator")
-    writer.append(dict(obs.segment_start_record(device="cpu", timestamp=0), is_cuda=cuda))
+    record = RunRecord("run", "2026-01-01T00:00:00Z", {})
+    (root / "run_record.json").write_text(json.dumps(record.to_dict()))
+    writer.append(
+        dict(
+            kind=obs.KIND_SEGMENT_START,
+            device="cuda" if cuda else "cpu",
+            timestamp=0,
+            is_cuda=cuda,
+            gpu_name=gpu_name,
+            gpu_memory_bytes=gpu_memory_bytes,
+            torch_version="2.9",
+        )
+    )
     actor = EpochMetricsWriter(root, "actor-0")
     if amp is not None:
         actor.append(obs.gauge_record(obs.SERIES_ACTOR_AMP_ACTIVE, amp, timestamp=1))
@@ -130,6 +145,10 @@ def test_full_union_excludes_even_a_long_spike(tmp_path):
         (dict(learner_amp=0), "learner AMP"),
         (dict(amp=0), "AMP"),
         (dict(cuda=False), "CUDA"),
+        (dict(gpu_name="NVIDIA GeForce RTX 4090"), "4060 Ti"),
+        (dict(gpu_memory_bytes=8 * 2**30), "4060 Ti"),
+        (dict(gpu_name=None), "4060 Ti"),
+        (dict(counts={"sims_run": 128}), "D6 budget"),
         (dict(spike=False), "spike_stop"),
         (dict(end=False), "segment_end"),
         (dict(forced=True), "shutdown_forced"),
@@ -181,8 +200,6 @@ def test_missing_early_stored_count_cannot_move_the_window(tmp_path):
 
 
 def test_cli_modes_are_distinct(tmp_path, capsys):
-    import json
-
     from games.blokus_duo import BlokusDuo
     from tests.test_run_entrypoint import rs
 
@@ -231,3 +248,47 @@ def test_spike_rejects_late_child_records_after_segment_end(tmp_path):
     )
     report = verify_acceptance(tmp_path, TTT, cfg, spike=True)
     assert any("segment_end" in c.name and not c.passed for c in report.checks)
+
+
+@pytest.mark.parametrize(
+    "record",
+    [
+        "broken json",
+        "[null]",
+        '{"kind":"delta","timestamp":2}',
+        '{"kind":"total","series":"learner_step","timestamp":208,"value":-1}',
+        '{"kind":"total","series":"learner_step","timestamp":208,"value":2.5}',
+        '{"kind":"delta","series":"sims_run","timestamp":205,"value":NaN}',
+    ],
+)
+def test_corrupt_complete_metric_record_fails_closed(tmp_path, record):
+    run = make_run(tmp_path)
+    writer = EpochMetricsWriter(tmp_path, "learner")
+    writer.path.write_text(record + "\n")
+    verdict = verify_acceptance(tmp_path, TTT, run, spike=True)
+    assert not verdict.passed, verdict.render()
+    assert "verdict: FAIL" in verdict.render()
+
+
+@pytest.mark.parametrize("change", [None, [], {"storage_policy": None}, {"run_id": "other"}])
+def test_spike_requires_matching_d12_provenance(tmp_path, change):
+    run = make_run(tmp_path)
+    path = tmp_path / "run_record.json"
+    if change is None:
+        path.unlink()
+    else:
+        record = json.loads(path.read_text())
+        path.write_text(json.dumps({**record, **change} if isinstance(change, dict) else change))
+    report = verify_acceptance(tmp_path, TTT, run, spike=True)
+    assert any(not c.passed and "D12 run identity" in c.name for c in report.checks)
+
+
+def test_verify_reports_an_unreadable_config_without_launching(tmp_path, capsys):
+    from tests.test_run_entrypoint import rs
+
+    (tmp_path / "config.json").write_text("not json")
+    with pytest.raises(SystemExit) as result:
+        rs.main(["--verify-spike", str(tmp_path)])
+    assert result.value.code == 2
+    assert "cannot read run evidence" in capsys.readouterr().err
+    assert list(tmp_path.iterdir()) == [tmp_path / "config.json"]

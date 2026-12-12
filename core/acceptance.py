@@ -21,6 +21,7 @@ checkpoints follows (``core.replay_shard.read_shard``,
 from __future__ import annotations
 
 import math
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from zipfile import BadZipFile
@@ -28,6 +29,7 @@ from zipfile import BadZipFile
 from core import observability as obs
 from core.actor import VALIDATE_TIER_SIMS, validate_actor_self_play_config
 from core.artifact_fingerprint import FingerprintMismatchError
+from core.benchmark_hardware import is_canonical_hardware
 from core.checkpoint import list_published_versions
 from core.game import Game
 from core.metrics import iter_epoch_records, list_procs
@@ -41,6 +43,7 @@ from core.observability import (
 )
 from core.replay_shard import GameId, ShardInvariantError, read_shard
 from core.replay_window import samples_drawn
+from core.run_identity import STORAGE_POLICY_D12_DROP, read_run_record
 from core.runconfig import RunConfig
 
 #: The milestone's floor for "at least 20 full games" (design constraints).
@@ -130,6 +133,86 @@ def _scan_shards(shard_dir: Path, game: Game, *, all_plies: bool) -> _ShardEvide
     return _ShardEvidence(games, samples, versions, None)
 
 
+def fresh_run_id(root: Path) -> str:
+    """Use the launch identity even when the evidence directory has been moved."""
+    record = read_run_record(root)
+    if record.lineage is not None or record.storage_policy != STORAGE_POLICY_D12_DROP:
+        raise ValueError(f"{root}: expected a fresh run under D12")
+    if not re.fullmatch(r"[A-Za-z0-9._-]+", record.run_id):
+        raise ValueError(f"{root}: invalid run id")
+    return record.run_id
+
+
+def check_actor_amp(root: Path, actors: set[str], window: obs.WindowedRun) -> CheckResult:
+    """Require real CUDA and an observation from every expected actor."""
+    # The reducer checks every observed gauge. Also require a reading from
+    # each actor, so a missing actor cannot hide behind a healthy peer.
+    missing = []
+    for actor in sorted(actors):
+        gauges = [
+            r
+            for r in iter_epoch_records(root, f"actor-{actor}")
+            if r.get("kind") == obs.KIND_GAUGE and r.get("series") == obs.SERIES_ACTOR_AMP_ACTIVE
+        ]
+        if (
+            not gauges
+            or any(r.get("value") != 1 for r in gauges)
+            or (window.window_end is not None and gauges[0]["timestamp"] > window.window_end)
+        ):
+            missing.append(actor)
+    # Check the recorded device of the measured segment, independent of
+    # the host running verification. Old fixed-tier runs never need this.
+    start = {}
+    for marker in iter_epoch_records(root, "orchestrator"):
+        if marker.get("kind") == obs.KIND_SEGMENT_START and (
+            window.window_end is None or marker["timestamp"] <= window.window_end
+        ):
+            start = marker
+    gpu = start.get("gpu_name")
+    memory = start.get("gpu_memory_bytes")
+    return CheckResult(
+        "real CUDA and observed actor AMP on RTX 4060 Ti 16 GB",
+        window.is_cuda is True
+        and is_canonical_hardware(gpu, memory)
+        and window.actor_amp_active is True
+        and bool(actors)
+        and not missing,
+        f"CUDA={window.is_cuda}, GPU={gpu}, bytes={memory}, AMP={window.actor_amp_active}, "
+        f"missing or inactive actors={missing}",
+    )
+
+
+def check_spike_stop(root: Path, games: int | float, *, minimum_target: int = 1) -> CheckResult:
+    """Check the bounded stop against all child timestamps, including in-flight work."""
+    markers = list(iter_epoch_records(root, "orchestrator"))
+    kinds = [r["kind"] for r in markers]
+    complete = kinds == [obs.KIND_SEGMENT_START, obs.KIND_SPIKE_STOP, obs.KIND_SEGMENT_END]
+    if complete:
+        start, stop, end = markers
+        target = stop.get("target")
+        seen = stop.get("games_completed")
+        complete = (
+            type(target) is int
+            and type(seen) is int
+            and minimum_target <= target <= seen <= games
+            and start["timestamp"] <= stop["timestamp"] <= end["timestamp"]
+            # Check the actual segment, independently of whether a
+            # throughput window could be formed. In-flight games may
+            # finish after spike_stop, but never after segment_end.
+            and all(
+                start["timestamp"] <= row["timestamp"] <= end["timestamp"]
+                for proc in list_procs(root)
+                if proc == "learner" or proc.startswith("actor-")
+                for row in iter_epoch_records(root, proc)
+            )
+        )
+    return CheckResult(
+        "fresh spike_stop then segment_end without shutdown_forced",
+        complete,
+        f"orchestrator records={kinds}",
+    )
+
+
 def _m5_checks(
     root: Path,
     config: RunConfig,
@@ -192,6 +275,15 @@ def _m5_checks(
             f"fast={window.moves_fast_64}, mid fraction={fraction} (0.15–0.35)",
         )
     )
+    expected_sims = full * play.sims + mid * play.pcr_mid_sims + fast * play.pcr_fast_sims
+    sims = totals.get(SERIES_SIMS_RUN)
+    checks.append(
+        CheckResult(
+            "D6 budget matches completed simulations",
+            sims == expected_sims,
+            f"simulations={sims} vs {expected_sims} from tier counts",
+        )
+    )
     stored = totals.get(obs.SERIES_POSITIONS_STORED)
     played = totals.get(obs.SERIES_POSITIONS_PLAYED)
     completed = totals.get(SERIES_GAMES_COMPLETED)
@@ -207,78 +299,19 @@ def _m5_checks(
         )
     )
 
-    # The reducer checks every observed gauge. Also require a reading from
-    # each actor, so a missing actor cannot hide behind a healthy peer.
-    missing = []
-    for actor in sorted(actors):
-        gauges = [
-            r
-            for r in iter_epoch_records(root, f"actor-{actor}")
-            if r.get("kind") == obs.KIND_GAUGE and r.get("series") == obs.SERIES_ACTOR_AMP_ACTIVE
-        ]
-        if (
-            not gauges
-            or any(r.get("value") != 1 for r in gauges)
-            or (window.window_end is not None and gauges[0]["timestamp"] > window.window_end)
-        ):
-            missing.append(actor)
-    checks.append(
-        CheckResult(
-            "real CUDA and observed actor AMP",
-            window.is_cuda is True
-            and window.actor_amp_active is True
-            and bool(actors)
-            and not missing,
-            f"CUDA={window.is_cuda}, AMP={window.actor_amp_active}, "
-            f"missing or inactive actors={missing}",
-        )
-    )
-
-    learner_amp = [
-        r["value"]
-        for r in iter_epoch_records(root, "learner")
-        if r.get("kind") == obs.KIND_GAUGE
-        and r.get("series") == obs.SERIES_LEARNER_AMP_ACTIVE
-        and (window.window_end is None or r["timestamp"] <= window.window_end)
-    ]
+    checks.append(check_actor_amp(root, actors, window))
+    learner_amp = obs.observed_learner_amp(root, window.window_end)
     checks.append(
         CheckResult(
             "observed learner AMP",
-            bool(learner_amp) and all(v == 1 for v in learner_amp),
-            f"autocast and GradScaler per launch={learner_amp}",
+            learner_amp is True,
+            f"autocast and GradScaler through window end={learner_amp}",
         )
     )
-    markers = list(iter_epoch_records(root, "orchestrator"))
-    kinds = [r["kind"] for r in markers]
     if spike:
-        complete = kinds == [obs.KIND_SEGMENT_START, obs.KIND_SPIKE_STOP, obs.KIND_SEGMENT_END]
-        if complete:
-            start, stop, end = markers
-            target = stop.get("target")
-            seen = stop.get("games_completed")
-            complete = (
-                type(target) is int
-                and type(seen) is int
-                and 0 < target <= seen <= games
-                and start["timestamp"] <= stop["timestamp"] <= end["timestamp"]
-                # Check the actual segment, independently of whether a
-                # throughput window could be formed. In-flight games may
-                # finish after spike_stop, but never after segment_end.
-                and all(
-                    start["timestamp"] <= row["timestamp"] <= end["timestamp"]
-                    for proc in list_procs(root)
-                    if proc == "learner" or proc.startswith("actor-")
-                    for row in iter_epoch_records(root, proc)
-                )
-            )
-        checks.append(
-            CheckResult(
-                "fresh spike_stop then segment_end without shutdown_forced",
-                complete,
-                f"orchestrator records={kinds}",
-            )
-        )
+        checks.append(check_spike_stop(root, games))
     else:
+        kinds = [r["kind"] for r in iter_epoch_records(root, "orchestrator")]
         checks.append(
             CheckResult(
                 "production run",
@@ -329,6 +362,23 @@ def verify_acceptance(
         FingerprintMismatchError,
     ) as exc:
         return AcceptanceReport((CheckResult("shards readable", False, str(exc)),))
+    try:
+        return _verify_metrics(root, run_config, evidence, checks, spike, num_actors)
+    except (OSError, ValueError, KeyError, TypeError, OverflowError) as exc:
+        # Complete but malformed records are evidence failures. The reader
+        # already ignores an unterminated last line after a crash.
+        return AcceptanceReport((CheckResult("metrics readable", False, str(exc)),))
+
+
+def _verify_metrics(
+    root: Path,
+    run_config: RunConfig,
+    evidence: _ShardEvidence,
+    checks: list[CheckResult],
+    spike: bool,
+    num_actors: int | None,
+) -> AcceptanceReport:
+    pcr = run_config.self_play.playout_cap_randomization
     num_games = len(evidence.games)
     checks.append(
         CheckResult(
@@ -347,7 +397,7 @@ def verify_acceptance(
     reduced = reduce_run(root)
     if pcr:
         count = reduced.totals.get(SERIES_CONSECUTIVE_MOVER_TRANSITIONS, 0)
-        skip = count >= 1
+        skip = math.isfinite(count) and count >= 1 and int(count) == count
         detail = f"{SERIES_CONSECUTIVE_MOVER_TRANSITIONS}={count}"
     else:
         skip = evidence.consecutive_game is not None
@@ -362,6 +412,17 @@ def verify_acceptance(
 
     published = list_published_versions(root / "checkpoints")
     if spike:
+        try:
+            run_id = fresh_run_id(root)
+            ids = {game_id[0] for game_id in evidence.games}
+            provenance = CheckResult(
+                "fresh D12 run identity",
+                ids == {run_id},
+                f"run={run_id}, shard runs={sorted(ids)}",
+            )
+        except (OSError, KeyError, ValueError, TypeError) as exc:
+            provenance = CheckResult("fresh D12 run identity", False, str(exc))
+        checks.append(provenance)
         checks.append(
             CheckResult(
                 "seeded checkpoint used",
@@ -377,7 +438,10 @@ def verify_acceptance(
                 f"model_version(s) played: {sorted(evidence.versions)}",
             )
         )
-    learner_step = int(reduced.totals.get(SERIES_LEARNER_STEP, 0.0))
+    steps = reduced.totals.get(SERIES_LEARNER_STEP, 0.0)
+    if not math.isfinite(steps) or steps < 0 or steps != int(steps):
+        raise ValueError(f"invalid learner_step total: {steps}")
+    learner_step = int(steps)
     drawn = samples_drawn(learner_step, run_config.training.batch_size)
     checks.append(
         CheckResult(
@@ -406,7 +470,9 @@ def verify_acceptance(
         )
 
     missing_series = [
-        name for name in _REQUIRED_POSITIVE_SERIES if reduced.totals.get(name, 0.0) <= 0
+        name
+        for name in _REQUIRED_POSITIVE_SERIES
+        if not 0 < reduced.totals.get(name, 0.0) < math.inf
     ]
     checks.append(
         CheckResult(

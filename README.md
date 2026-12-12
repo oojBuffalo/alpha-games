@@ -83,9 +83,11 @@ python3 scripts/bench_train_step.py --out docs/bench/m2-train-step.md
 ### M5 hardware protocol
 
 The [leaf batch protocol](docs/bench/m5-leaf-batch.md) fixes the seven
-candidates and selection rule. Only run the sweep on an idle RTX 4060 Ti
-16 GB with CUDA. It launches seven independent self-play runs. Allow several
-hours and preserve their directories under `runs/blokus_duo/`.
+candidates and selection rule. Include that protocol in the preregistration
+PR before the first measurement. The checked-in full-game profile remains
+at fixed 128 until there is a measured winner. The sweep applies D6 in
+memory and launches seven independent self-play runs. Use an idle RTX
+4060 Ti 16 GB with CUDA and preserve the directories under `runs/blokus_duo/`.
 
 ```sh
 python3 scripts/bench_leaf_batch.py --out docs/bench/m5-leaf-batch.md
@@ -96,9 +98,16 @@ A point with an insufficient window needs a fresh longer run. Never reduce
 the 50-game warm-up or the following 200-game measurement. The start also
 requires 1,024 stored positions, which can take longer than 50 games.
 
-After the sweep selects a batched candidate and the full-game config
-records it with D6 PCR enabled, launch a **separate** bounded acceptance run.
-Use its newly created directory for both read-only verification commands.
+The evidence table retains unrounded rates, launch IDs and config hashes.
+After a batched winner, set `sims` to 512, `playout_cap_randomization` to
+true and `leaf_batch_size` to that winner in `configs/blokus_duo.json`.
+Update its `_doc` entries to cite the sweep. Run
+`python3 -m pytest tests/test_blokus_duo_config_file.py` to check the
+result against the original rule. If serial wins, revisit §12 before promotion.
+
+Launch a **separate** bounded acceptance run. The report checks the selection
+and rejects every sweep run ID, even if a directory was moved or renamed.
+Use the new directory for verification and reporting.
 
 ```sh
 python3 scripts/run_selfplay.py configs/blokus_duo.json --spike-games 350
@@ -107,8 +116,9 @@ python3 scripts/report_m5_throughput.py RUN_DIR --out docs/bench/m5-throughput.m
 ```
 
 The measured floor is 450 games/GPU-hour. The checklist also requires
-observed mixed precision, tier counts, genuine skipped turns, agreement
-between metrics and replay shards, and a clean bounded stop. A failure
+the recorded 16 GB GPU, observed mixed precision, D6 simulation counts,
+genuine skipped turns, agreement between metrics and replay shards, and a
+clean bounded stop. A failure
 returns to §12 before production. The 100 games/hour projection floor
 belongs to M2.5.
 
