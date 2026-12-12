@@ -1135,3 +1135,33 @@ def test_kill_nine_resume_twin_matches_an_uninterrupted_run(tmp_path):
             for sub_key, sub_val in killed_tensor.items():
                 if torch.is_tensor(sub_val):
                     assert torch.equal(sub_val, twin_tensor[sub_key]), (key, sub_key)
+
+
+def test_d6_spike_reconciles_real_shards_but_cpu_never_passes(tmp_path, capsys):
+    """Exercise both halves of the acceptance path with real IPC and tiny weights."""
+    raw = _base_raw(tmp_path, publish_interval=1000, checkpoint_count=1000)
+    raw["self_play"].update(sims=512, playout_cap_randomization=True, leaf_batch_size=4)
+    # Keep a high warm-up threshold so the tiny loop cannot stall at the
+    # pacing ceiling. The window alone would not disqualify the CPU evidence
+    # if its thresholds were lowered.
+    raw["throughput"].update(warmup_games=1, measure_games=3)
+    cfg = _write_config(tmp_path / "cfg.json", raw)
+    launched = rs.cmd_launch(
+        cfg,
+        spike_games=6,
+        max_games_per_actor=40,
+        block=False,
+        now=1_700_000_000.0,
+        network_config=MICRO_NET_CONFIG,
+    )
+    assert _wait_bounded(launched, 120.0)
+    _assert_every_process_stopped_cleanly(launched)
+    root = _only_run_dir(tmp_path)
+    assert rs.main(["--verify-spike", str(root)]) == 1
+    output = capsys.readouterr().out
+    assert "[PASS] D12 counters agree with shards" in output
+    assert "[PASS] fresh spike_stop" in output
+    assert "[FAIL] real CUDA and observed actor AMP" in output
+    assert "[FAIL] observed learner AMP" in output
+    assert "replay_warmup_positions_not_reached" in output
+    assert "verdict: FAIL" in output

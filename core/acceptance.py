@@ -30,7 +30,7 @@ from core.actor import VALIDATE_TIER_SIMS, validate_actor_self_play_config
 from core.artifact_fingerprint import FingerprintMismatchError
 from core.checkpoint import list_published_versions
 from core.game import Game
-from core.metrics import iter_epoch_records
+from core.metrics import iter_epoch_records, list_procs
 from core.observability import (
     SERIES_CONSECUTIVE_MOVER_TRANSITIONS,
     SERIES_GAMES_COMPLETED,
@@ -239,8 +239,7 @@ def _m5_checks(
         for r in iter_epoch_records(root, "learner")
         if r.get("kind") == obs.KIND_GAUGE
         and r.get("series") == obs.SERIES_LEARNER_AMP_ACTIVE
-        and window.window_end is not None
-        and r["timestamp"] <= window.window_end
+        and (window.window_end is None or r["timestamp"] <= window.window_end)
     ]
     checks.append(
         CheckResult(
@@ -262,9 +261,15 @@ def _m5_checks(
                 and type(seen) is int
                 and 0 < target <= seen <= games
                 and start["timestamp"] <= stop["timestamp"] <= end["timestamp"]
-                and window.window_start is not None
-                and start["timestamp"] <= window.window_start
-                and window.window_end <= end["timestamp"]
+                # Check the actual segment, independently of whether a
+                # throughput window could be formed. In-flight games may
+                # finish after spike_stop, but never after segment_end.
+                and all(
+                    start["timestamp"] <= row["timestamp"] <= end["timestamp"]
+                    for proc in list_procs(root)
+                    if proc == "learner" or proc.startswith("actor-")
+                    for row in iter_epoch_records(root, proc)
+                )
             )
         checks.append(
             CheckResult(

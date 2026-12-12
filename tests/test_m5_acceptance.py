@@ -222,3 +222,12 @@ def test_spike_refuses_fixed_tier_and_launch_options(tmp_path):
     assert not verify_acceptance(tmp_path, TTT, fixed, spike=True).passed
     with pytest.raises(SystemExit):
         rs.main(["--verify-spike", str(tmp_path), "--spike-games", "350"])
+
+
+def test_spike_rejects_late_child_records_after_segment_end(tmp_path):
+    cfg = make_run(tmp_path)
+    EpochMetricsWriter(tmp_path, "learner").append(
+        obs.total_record("learner_step", 6, timestamp=500)
+    )
+    report = verify_acceptance(tmp_path, TTT, cfg, spike=True)
+    assert any("segment_end" in c.name and not c.passed for c in report.checks)
