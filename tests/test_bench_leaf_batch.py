@@ -146,6 +146,21 @@ def test_read_point_requires_the_whole_registered_window(tmp_path):
         bench.read_point(tmp_path, cfg)
 
 
+def test_reuse_rejects_a_crashed_actor_even_with_all_350_games(tmp_path):
+    import json
+
+    from core.observability import child_failed_record
+
+    cfg, writer, _ = _sweep_run(tmp_path)
+    lines = writer.path.read_text().splitlines()
+    lines.insert(
+        -1, json.dumps(child_failed_record(process="actor-0", pid=10, exitcode=7, timestamp=400))
+    )
+    writer.path.write_text("\n".join(lines) + "\n")
+    with pytest.raises(ValueError, match="child_failed"):
+        bench.read_point(tmp_path, cfg)
+
+
 def test_reuse_rejects_first_learner_amp_observation_after_window(tmp_path):
     cfg, _, _ = _sweep_run(tmp_path, learner_time=350)
     with pytest.raises(ValueError, match="AMP"):

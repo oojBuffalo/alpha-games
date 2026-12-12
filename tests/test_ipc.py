@@ -879,6 +879,30 @@ def test_wait_records_one_spike_stop_when_the_run_wide_total_reaches_the_target(
     assert stop["timestamp"] <= records[1]["timestamp"]
 
 
+@pytest.mark.parametrize("exitcode", [1, -signal.SIGKILL, -signal.SIGTERM])
+def test_crash_is_durable_even_when_other_actors_met_the_target(tmp_path, exitcode):
+    from core.acceptance import check_spike_stop
+
+    _write_completed_games(tmp_path, [0, 3])
+    run = _exited_run(tmp_path, spike_games=3)
+    run.metrics_writer.append({"kind": "segment_start", "timestamp": 0})
+    actor = run.actors[0]
+    actor.name = "actor-0"
+    actor.exitcode = exitcode
+    run.wait(poll_interval=0)
+    run.shutdown()
+    records = list(iter_epoch_records(tmp_path, "orchestrator"))
+    assert [r["kind"] for r in records] == [
+        "segment_start",
+        "spike_stop",
+        "child_failed",
+        "segment_end",
+    ]
+    assert (records[2]["process"], records[2]["exitcode"]) == ("actor-0", exitcode)
+    assert not check_spike_stop(tmp_path, 3).passed
+    assert not run.spike_completed
+
+
 def test_wait_below_the_spike_target_records_no_stop(tmp_path, monkeypatch):
     _bound_polls(monkeypatch)
     _write_completed_games(tmp_path, [1, 1])
@@ -946,6 +970,33 @@ def _bound_polls(monkeypatch, limit=20):
 
     monkeypatch.setattr(ipc.time, "sleep", sleep)
     return polls
+
+
+def test_own_signal_during_interpreter_teardown_keeps_a_clean_spike(tmp_path):
+    class Finishing(_HeldProcess):
+        def terminate(self):
+            self.alive = False
+            self.exitcode = -signal.SIGTERM
+
+    _write_completed_games(tmp_path, [2, 1])
+    run = _exited_run(tmp_path, spike_games=3)
+    run.actors[0] = Finishing()
+    run.wait(poll_interval=0)
+    assert run.spike_completed
+    assert _orchestrator_kinds(tmp_path) == [KIND_SPIKE_STOP, KIND_SEGMENT_END]
+
+
+def test_one_failed_actor_stops_a_spike_before_the_other_actors_finish(tmp_path, monkeypatch):
+    polls = _bound_polls(monkeypatch)
+    run = _exited_run(tmp_path, spike_games=3)
+    run.actors[0].exitcode = 1
+    run.actors[1] = _HeldProcess()
+    run.learner = _HeldProcess()
+    run.wait(poll_interval=0, shutdown_grace=0)
+    assert not polls
+    assert "child_failed" in _orchestrator_kinds(tmp_path)
+    assert KIND_SPIKE_STOP not in _orchestrator_kinds(tmp_path)
+    assert not run.spike_completed
 
 
 def test_wait_ends_a_run_whose_actors_have_all_exited_below_the_target(tmp_path, monkeypatch):
@@ -1201,6 +1252,33 @@ def _kill_leftovers(processes):
         if process.is_alive():
             process.kill()
             process.join(10.0)
+
+
+def test_spike_preserves_a_real_worker_failure_after_other_workers_finish(tmp_path):
+    import sys
+
+    worker = ipc.new_spawn_context().Process(target=sys.exit, args=(7,), name="actor-0")
+    run = _exited_run(tmp_path, spike_games=3)
+    run.actors[0] = worker
+    _write_completed_games(tmp_path, [0, 3])
+    worker.start()
+    try:
+        worker.join(30)
+        assert worker.exitcode == 7
+        run.wait(poll_interval=0)
+        assert not run.spike_completed
+        stop, failure, end = iter_epoch_records(tmp_path, "orchestrator")
+        assert stop["kind"] == KIND_SPIKE_STOP and end["kind"] == KIND_SEGMENT_END
+        assert failure == {
+            "kind": "child_failed",
+            "process": "actor-0",
+            "pid": worker.pid,
+            "exitcode": 7,
+            "timestamp": failure["timestamp"],
+        }
+        assert stop["timestamp"] <= failure["timestamp"] <= end["timestamp"]
+    finally:
+        _kill_leftovers((worker,))
 
 
 def test_shutdown_closes_the_segment_only_after_the_last_child_has_exited(tmp_path):

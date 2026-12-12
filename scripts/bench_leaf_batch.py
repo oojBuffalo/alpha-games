@@ -7,7 +7,6 @@ import json
 import math
 import random
 import re
-import signal
 import sys
 import tempfile
 from collections.abc import Mapping
@@ -208,9 +207,8 @@ def launch(config: LaunchConfig, games: int) -> Path:
         path.write_text(json.dumps(config.to_dict()))
         launched = cmd_launch(path, spike_games=games, block=True)
     root = launched.metrics_writer.run_dir
-    # IPC permits SIGTERM during interpreter teardown after clean child exit.
-    if any(child.exitcode not in (0, -signal.SIGTERM) for child in launched.all_processes()):
-        raise RuntimeError(f"{root}: child exited abnormally")
+    if not launched.spike_completed:
+        raise RuntimeError(f"{root}: spike did not reach a clean bounded stop")
     return root
 
 

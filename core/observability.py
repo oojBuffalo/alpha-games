@@ -130,6 +130,7 @@ KIND_SEGMENT_START = "segment_start"
 KIND_SEGMENT_END = "segment_end"
 KIND_SPIKE_STOP = "spike_stop"
 KIND_SHUTDOWN_FORCED = "shutdown_forced"
+KIND_CHILD_FAILED = "child_failed"
 
 # Owned by core.learner (issue #60); defined here so both core.learner (the
 # writer) and this module (the reducer) share one literal with no drift.
@@ -336,6 +337,19 @@ def spike_stop_record(
         "kind": KIND_SPIKE_STOP,
         "target": target,
         "games_completed": games_completed,
+        "timestamp": timestamp if timestamp is not None else time.time(),
+    }
+
+
+def child_failed_record(
+    *, process: str, pid: int | None, exitcode: int | None, timestamp: float | None = None
+) -> dict[str, Any]:
+    """Record an unexpected child exit, separately from a forced shutdown."""
+    return {
+        "kind": KIND_CHILD_FAILED,
+        "process": process,
+        "pid": pid,
+        "exitcode": exitcode,
         "timestamp": timestamp if timestamp is not None else time.time(),
     }
 

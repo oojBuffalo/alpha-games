@@ -473,6 +473,7 @@ def test_spike_games_stops_the_whole_run_and_records_the_stop(tmp_path):
     assert _wait_bounded(launched, 120.0), "the run did not stop"
     _assert_every_process_stopped_cleanly(launched)
     assert launched.learner.exitcode == 0  # signaled mid-run: its own should_stop path
+    assert launched.spike_completed
 
     run_dir = _only_run_dir(tmp_path)
     total = reduce_run(run_dir).totals[SERIES_GAMES_COMPLETED]
@@ -593,8 +594,15 @@ def test_a_run_without_a_spike_target_records_only_its_gpu_segment(tmp_path):
     ids=["launch", "resume", "fork"],
 )
 def test_the_cli_threads_the_stop_arguments_into_every_launch_mode(monkeypatch, mode_args, command):
+    from types import SimpleNamespace
+
     seen = {}
-    monkeypatch.setattr(rs, command, lambda *args, **kwargs: seen.update(kwargs))
+
+    def record(*args, **kwargs):
+        seen.update(kwargs)
+        return SimpleNamespace(spike_completed=True, metrics_writer=SimpleNamespace(run_dir="run"))
+
+    monkeypatch.setattr(rs, command, record)
 
     flags = ["--spike-games", "310", "--shutdown-grace-seconds", "900"]
     assert rs.main(["cfg.json", *mode_args, *flags]) == 0
@@ -697,6 +705,17 @@ def _launch_playing(monkeypatch, games):
 
     monkeypatch.setattr(rs, "launch_run", fake_launch_run)
     return run_dirs
+
+
+@pytest.mark.parametrize(("games", "expected"), [(2, 1), (3, 0)])
+def test_spike_cli_reports_whether_the_target_was_reached(
+    tmp_path, monkeypatch, capsys, games, expected
+):
+    cfg = _write_config(tmp_path / "cfg.json", _base_raw(tmp_path))
+    directories = _launch_playing(monkeypatch, games)
+    assert rs.main([str(cfg), "--spike-games", "3"]) == expected
+    captured = capsys.readouterr()
+    assert str(directories[0]) in (captured.err if expected else captured.out)
 
 
 def _spike_stops(run_dir):

@@ -315,7 +315,11 @@ def _m5_checks(
         checks.append(
             CheckResult(
                 "production run",
-                obs.KIND_SPIKE_STOP not in kinds and obs.KIND_SHUTDOWN_FORCED not in kinds,
+                not {
+                    obs.KIND_SPIKE_STOP,
+                    obs.KIND_SHUTDOWN_FORCED,
+                    obs.KIND_CHILD_FAILED,
+                }.intersection(kinds),
                 f"orchestrator records={kinds}",
             )
         )

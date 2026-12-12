@@ -115,12 +115,16 @@ python3 scripts/run_selfplay.py --verify-spike RUN_DIR
 python3 scripts/report_m5_throughput.py RUN_DIR --out docs/bench/m5-throughput.md
 ```
 
+The launch command prints the run directory. It exits 1 if the game target
+was missed or a worker failed. A `child_failed` record preserves an unexpected
+exit code even if the remaining actors reached the target. Both verification
+and `--reuse` reject such a run. Start that point again in a fresh directory.
+
 The measured floor is 450 games/GPU-hour. The checklist also requires
 the recorded 16 GB GPU, observed mixed precision, D6 simulation counts,
 genuine skipped turns, agreement between metrics and replay shards, and a
-clean bounded stop. A failure
-returns to §12 before production. The 100 games/hour projection floor
-belongs to M2.5.
+clean bounded stop. A failure returns to §12 before production.
+The 100 games/hour projection floor belongs to M2.5.
 
 `--verify-acceptance RUN_DIR` preserves the ten checks for an M3 run.
 On a PCR production run it also checks M5 evidence and rejects spike runs.

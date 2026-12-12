@@ -164,6 +164,15 @@ def test_fails_closed(tmp_path, options, reason):
     assert any(reason in c.name + c.detail for c in report.checks if not c.passed), report.render()
 
 
+def test_production_evidence_does_not_hide_a_child_crash(tmp_path):
+    run = make_run(tmp_path, production=True, spike=False, end=False)
+    writer = EpochMetricsWriter(tmp_path, "orchestrator")
+    writer.append(dict(kind="child_failed", process="actor-0", exitcode=1, timestamp=211))
+    writer.append(obs.segment_end_record(timestamp=212))
+    report = verify_acceptance(tmp_path, TTT, run)
+    assert not report.passed and "child_failed" in report.render()
+
+
 def test_shard_published_before_crash_is_counted_even_if_all_counters_balance(tmp_path):
     cfg = make_run(tmp_path)
     _write_game_shard(tmp_path / "shards", "run", "0", 25, [0, 1, 0], 0)

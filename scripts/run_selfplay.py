@@ -500,7 +500,7 @@ def main(argv: list[str] | None = None) -> int:
     block = not args.no_block
     try:
         if args.resume is not None:
-            cmd_resume(
+            launched = cmd_resume(
                 args.config,
                 args.resume,
                 max_games_per_actor=args.max_games_per_actor,
@@ -510,7 +510,7 @@ def main(argv: list[str] | None = None) -> int:
                 shutdown_grace_seconds=args.shutdown_grace_seconds,
             )
         elif args.fork_from is not None:
-            cmd_fork(
+            launched = cmd_fork(
                 args.config,
                 args.fork_from,
                 max_games_per_actor=args.max_games_per_actor,
@@ -520,7 +520,7 @@ def main(argv: list[str] | None = None) -> int:
                 shutdown_grace_seconds=args.shutdown_grace_seconds,
             )
         else:
-            cmd_launch(
+            launched = cmd_launch(
                 args.config,
                 max_games_per_actor=args.max_games_per_actor,
                 max_learner_steps=args.max_learner_steps,
@@ -531,6 +531,12 @@ def main(argv: list[str] | None = None) -> int:
     except MaterialConfigDiffError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
+    if args.spike_games is not None:
+        root = launched.metrics_writer.run_dir
+        if not launched.spike_completed:
+            print(f"Spike did not reach a clean bounded stop in {root}", file=sys.stderr)
+            return 1
+        print(f"Spike completed in {root}")
     return 0
 
 
