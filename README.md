@@ -11,7 +11,7 @@ behind a stable `Game` interface, targeting a single consumer GPU.
 Proof-of-concept game: Blokus Duo (14×14, 2-player). The design doc is the source of truth —
 [`metadocs/blokus-duo-az-design-v0_5.md`](metadocs/blokus-duo-az-design-v0_5.md); `CLAUDE.md`
 is the compressed operational digest. The milestone plan lives in §12. [M5 passed](docs/bench/m5-throughput.md) at **656.88 games/GPU-hour** on the RTX
-4060 Ti. The next gate is the §9 evaluation preflight before the M5.5 production run.
+4060 Ti. The [CUDA evaluation preflight](docs/bench/m5_5-preflight.md) breached the 5% slowdown limit. Production is on hold pending the §9 CPU tests.
 
 > [!IMPORTANT]
 > The design doc is the source of truth. Decisions D1–D12 are pinned — if the code needs to
