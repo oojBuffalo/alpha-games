@@ -10,8 +10,8 @@ behind a stable `Game` interface, targeting a single consumer GPU.
 
 Proof-of-concept game: Blokus Duo (14×14, 2-player). The design doc is the source of truth —
 [`metadocs/blokus-duo-az-design-v0_5.md`](metadocs/blokus-duo-az-design-v0_5.md); `CLAUDE.md`
-is the compressed operational digest. The milestone plan lives in §12. Work is now at
-**M5**, measuring batched self-play throughput before the production run.
+is the compressed operational digest. The milestone plan lives in §12. [M5 passed](docs/bench/m5-throughput.md) at **656.88 games/GPU-hour** on the RTX
+4060 Ti. The next gate is the §9 evaluation preflight before the M5.5 production run.
 
 > [!IMPORTANT]
 > The design doc is the source of truth. Decisions D1–D12 are pinned — if the code needs to
@@ -120,6 +120,10 @@ The launch command prints the run directory. It exits 1 if the game target
 was missed or a worker failed. A `child_failed` record preserves an unexpected
 exit code even if the remaining actors reached the target. Both verification
 and `--reuse` reject such a run. Start that point again in a fresh directory.
+
+The [independent run](docs/bench/m5-throughput.md) passed all 16 checks.
+It stored 5,603 positions/hour. Only one learner step fell in the timed
+window, so the replay-based schedule remains conditional.
 
 The measured floor is 450 games/GPU-hour. The checklist also requires
 the recorded 16 GB GPU, observed mixed precision, D6 simulation counts,
