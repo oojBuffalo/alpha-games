@@ -82,12 +82,15 @@ python3 scripts/bench_train_step.py --out docs/bench/m2-train-step.md
 
 ### M5 hardware protocol
 
-The [leaf batch protocol](docs/bench/m5-leaf-batch.md) fixes the seven
-candidates and selection rule. Include that protocol in the preregistration
-PR before the first measurement. The checked-in full-game profile remains
-at fixed 128 until there is a measured winner. The sweep applies D6 in
-memory and launches seven independent self-play runs. Use an idle RTX
-4060 Ti 16 GB with CUDA and preserve the directories under `runs/blokus_duo/`.
+The [seven-point sweep](docs/bench/m5-leaf-batch.md) selected **batch 16**.
+Batch 64 was fastest at 674.86 games/GPU-hour. The preregistered rule
+sets the cutoff at 95% of that rate, or 641.11. Batch 16 was the
+smallest to qualify at 641.61. The full profile uses the 512/256/64
+schedule and drops fast-tier positions. An M3 run
+cannot resume under these settings. Use `--fork-from` for a new lineage.
+
+To reproduce the sweep, use an idle RTX 4060 Ti 16 GB with CUDA and
+preserve the seven independent run directories under `runs/blokus_duo/`.
 
 ```sh
 python3 scripts/bench_leaf_batch.py --out docs/bench/m5-leaf-batch.md
@@ -99,11 +102,9 @@ the 50-game warm-up or the following 200-game measurement. The start also
 requires 1,024 stored positions, which can take longer than 50 games.
 
 The evidence table retains unrounded rates, launch IDs and config hashes.
-After a batched winner, set `sims` to 512, `playout_cap_randomization` to
-true and `leaf_batch_size` to that winner in `configs/blokus_duo.json`.
-Update its `_doc` entries to cite the sweep. Run
-`python3 -m pytest tests/test_blokus_duo_config_file.py` to check the
-result against the original rule. If serial wins, revisit §12 before promotion.
+Run `python3 -m pytest tests/test_blokus_duo_config_file.py` to check
+the production config against the measured selection. A serial winner
+requires revisiting §12 before promotion.
 
 Launch a **separate** bounded acceptance run. The report checks the selection
 and rejects every sweep run ID, even if a directory was moved or renamed.

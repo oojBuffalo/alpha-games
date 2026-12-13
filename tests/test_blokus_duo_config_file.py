@@ -50,16 +50,11 @@ def test_projected_floor_cannot_stand_in_for_measured_floor():
 
 
 def test_production_profile_tracks_measured_selection():
-    from scripts.bench_leaf_batch import PROTOCOL, RESULTS, recorded_selection
+    from scripts.bench_leaf_batch import PROTOCOL, recorded_selection
 
     config = load_launch_config(CONFIG)
     play = config.run.self_play
-    report = PROTOCOL.read_text()
-    if RESULTS not in report:
-        # The checked-in pre-sweep profile must stay at the M3 baseline.
-        assert (play.sims, play.playout_cap_randomization, play.leaf_batch_size) == (128, False, 1)
-        return
-    selected, _ = recorded_selection(report, config)
+    selected, _ = recorded_selection(PROTOCOL.read_text(), config)
     assert selected > 1, "serial won: revisit the §12 batching requirement before promotion"
     assert (play.sims, play.playout_cap_randomization, play.leaf_batch_size) == (
         512,

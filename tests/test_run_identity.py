@@ -973,10 +973,9 @@ def test_v3_migration_adds_only_the_verification_floor(tmp_path):
 
 def test_v1_to_m5_resume_reports_all_three_material_changes(tmp_path):
     root = _v1_run_dir(tmp_path)
-    doc = load_launch_config(ROOT / "configs" / "blokus_duo.json").to_dict()
-    doc["self_play"].update(sims=512, playout_cap_randomization=True, leaf_batch_size=8)
+    production = load_launch_config(ROOT / "configs" / "blokus_duo.json")
     with pytest.raises(MaterialConfigDiffError) as error:
-        resolve_resume(root, LaunchConfig.from_dict(doc))
+        resolve_resume(root, production)
     assert set(error.value.material) >= {
         "self_play.leaf_batch_size",
         "self_play.playout_cap_randomization",
