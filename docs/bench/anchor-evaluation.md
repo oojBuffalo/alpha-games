@@ -44,11 +44,45 @@ at each combination of workers and threads.
 | CUDA | 4 | 1 | 320.783 | 12.338 | 291.786 | 2.139 |
 | CUDA | 4 | 2 | 310.825 | 11.955 | 301.134 | 2.072 |
 
-The harness measures elapsed time across workers with `time.perf_counter()`.
+The [12 benchmark records](m4-grid-anchors.json) retain the unrounded
+results in execution order. Each `finished_at` is the host wall clock.
+The harness times play across workers with `time.perf_counter()`.
 Each row covers 13 cells and 26 games, for 312 measured games overall.
 Divide 93,600 by elapsed seconds for games/hour, then divide 624 by that
 rate to project 24 mirrored pairs per cell. Later members can have more
 historical opponents. The table rounds after computing both quantities.
+
+## The full 30-member schedule
+
+The reference benchmark covers member 2. To count the whole run, call
+`core.eval_run.required_cell_ids` on the configured Blokus profile for
+each published prefix of members 1–30. Each cell takes 24 mirrored pairs.
+
+| Members | Cells per member | Games per member |
+| --- | ---: | ---: |
+| 1 | 12 | 576 |
+| 2 | 13 | 624 |
+| 3–9 | 14 | 672 |
+| 10–30 | 15 | 720 |
+
+This totals **438 cells and 21,024 games**. The last 21 members would
+require **638.08 games/hour** to keep up with the reference interval of
+1.128393 hours. The conditional M5 intervals at replay ratios 3 and 4
+would require 664.61 and 886.15 games/hour respectively.
+
+At a constant 301.134 games/hour the evaluation work alone would take
+69.82 hours. For a simple lag estimate, make each member available one
+publish interval after the preceding one. Start it at the later of its
+publication and the previous member’s finish. Add its game count divided
+by 301.134 to obtain its finish time. At each publication, count the
+available members still unfinished.
+
+With the reference cadence this model first exceeds four outstanding
+members twice in a row at member 9. Sixteen remain at the last publish,
+with 37.09 hours of work left. Those are projections. They assume the
+member-2 rate persists even against later opponents, with no training
+contention or reporting cost. The §9 lag decision uses recorded publish
+and scoring events.
 
 ## Concurrent evaluation
 
