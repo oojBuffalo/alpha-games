@@ -119,7 +119,7 @@ def _eval_network_from_bundle(
         )
     net = Network(bundle.network_config)  # architecture is independent of the weights
     net.load_state_dict(bundle.model_state_dict, strict=True)  # step 3: strict restore
-    evaluator = make_network_evaluator(net, game, device)  # step 4: device/eval/guard
+    evaluator = make_network_evaluator(net, game, device, deduplicate_planes=True)
     return evaluator, bundle.version  # step 5
 
 
