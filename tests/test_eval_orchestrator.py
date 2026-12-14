@@ -41,9 +41,12 @@ from __future__ import annotations
 import dataclasses
 import importlib.util
 import json
+import os
 import pickle
+import queue
 import sys
 import threading
+import weakref
 from pathlib import Path
 
 import pytest
@@ -977,6 +980,22 @@ def test_historical_cache_loads_the_checkpoint_exactly_once_across_requests(tmp_
     cache.historical_factory(1)
 
     assert calls["n"] == 1
+
+
+def test_next_member_revalidates_a_repeated_historical_opponent(tmp_path):
+    _build_watched_run(tmp_path, k_total=3)
+    directory = checkpoint_dir(tmp_path)
+    cache = _CandidateCache(ckpt_dir=directory, game=GAME, device="cpu", eval_sims=4)
+    cache.candidate_factory(2, 7)
+    historical = cache.historical_factory(1)
+    assert cache.historical_factory(1) is historical
+
+    cache.candidate_factory(3, 7)
+    # An old reference held by a caller cannot substitute for the immutable
+    # file when the next member faces that same opponent.
+    (directory / "ckpt-1.pt").unlink()
+    with pytest.raises(FileNotFoundError):
+        cache.historical_factory(1)
 
 
 def test_resolve_opponent_factory_resolves_a_declared_rung_identity(tmp_path):
@@ -2320,6 +2339,67 @@ _TWO_WORKERS = eval_run.EvalExecution(workers=2, torch_threads=1)
 def test_eval_execution_rejects_invalid_settings(fields):
     with pytest.raises(ValueError):
         eval_run.EvalExecution(**fields)
+
+
+@pytest.mark.parametrize("worker", [False, True], ids=["serial", "pair-worker"])
+def test_old_checkpoint_models_are_released_as_members_advance(tmp_path, monkeypatch, worker):
+    """Observe real evaluator lifetimes, including references held by cell factories."""
+    k = 10
+    _build_watched_run(tmp_path, k_total=k)
+    config = _eval_config(tmp_path, pairs_per_cell=1)
+    live = weakref.WeakKeyDictionary()
+    observed = []
+    load = eval_agents_module._eval_network_from_bundle
+    play = eval_run.play_pairs
+
+    def track_load(bundle, game, device):
+        evaluator, version = load(bundle, game, device)
+        live[evaluator] = version
+        return evaluator, version
+
+    def track_play(game, candidate, opponent, **kwargs):
+        version = int(candidate(0).name.rsplit("-", 1)[1])
+        observed.append((version, tuple(live.values())))
+        return play(game, candidate, opponent, **kwargs)
+
+    monkeypatch.setattr(eval_agents_module, "_eval_network_from_bundle", track_load)
+    monkeypatch.setattr(eval_run, "play_pairs", track_play)
+    versions = tuple(range(1, k + 1))
+    if worker:
+        # Run the worker body here so that the weak references measure its own cache.
+        tasks, results = queue.Queue(), queue.Queue()
+        for version in versions:
+            for cid in required_cell_ids(
+                version, FAST_PROFILE, versions, k, config.forms, eval_sims=config.eval_sims
+            ):
+                tasks.put((cid, version, 0))
+        tasks.put(None)
+        eval_run._pair_worker_main(
+            _fast_worker_setup,
+            str(checkpoint_dir(tmp_path)),
+            config.device,
+            config.eval_sims,
+            config.eval_seed,
+            None,
+            os.getppid(),
+            tasks,
+            results,
+        )
+        assert results.get_nowait()[0] == "ready"
+        while not results.empty():
+            message = results.get_nowait()
+            assert message[0] == "pair", message
+    else:
+        result = run_watch_loop(tmp_path, config, FAST_PROFILE, GAME, single_pass=True)
+        assert result.completed_members == versions
+
+    assert {version for version, _ in observed} == set(versions)
+    # A full member has one candidate and at most three distinct historical opponents.
+    assert max(len(held) for _, held in observed) <= 4
+    for version, held in observed:
+        opponents = eval_agents_module.historical_opponents(versions, version, k_total=k)
+        assert version in held and set(held) <= {version, *opponents}
+        assert len(held) == len(set(held))
 
 
 def test_parallel_watch_loop_stores_byte_identical_cells_to_the_serial_loop(tmp_path):
