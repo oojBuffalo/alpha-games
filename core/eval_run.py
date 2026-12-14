@@ -890,42 +890,18 @@ def cell_seed(eval_seed: int, cell_id: str) -> int:
 
 @dataclass
 class _CandidateCache:
-    """One :func:`run_watch_loop` call's checkpoint-load cache (memory stance).
+    """Keep the current candidate and its required opponents on the evaluation device.
 
-    :func:`core.eval_agents.load_eval_network` reconstructs a checkpoint's exact
-    trained architecture and restores its weights from disk -- expensive to
-    repeat for every cell a version appears in. This cache loads a given
-    candidate version's evaluator **exactly once** and reuses it to build every
-    one of that version's rung-5/6/7 agents directly
-    (:class:`~core.eval_agents.NetworkPolicyAgent` /
-    :class:`~core.eval_agents.SearchAgent`) -- the same one-load-per-checkpoint
-    contract ``rung5_agent_factory``/``rung_search_agent_factory`` each give on
-    their own, inlined here so the *one* loaded evaluator is shared across all
-    three forms instead of being reloaded once per form.
+    Both schedulers group work by member. Its forms 5, 6 and 7 share a
+    single evaluator across cells and mirrored pairs. The historical role
+    always goes through the separate fingerprint check in
+    :func:`core.eval_agents.historical_opponent_factory`.
 
-    A rung-8 historical opponent is cached separately, one entry per opponent
-    version, built through :func:`core.eval_agents.historical_opponent_factory`
-    -- deliberately never sharing an entry with that same version's own
-    candidate-role load above, even though both would restore byte-identical
-    weights: the historical path's pre-load fingerprint assert exists
-    specifically to re-verify a checkpoint at the moment it is seated as an
-    opponent (a version scored as a candidate long ago and only much later
-    reused as someone else's opponent is exactly the staleness window that
-    assert guards -- see
-    :func:`core.eval_agents.assert_historical_checkpoint_matches_live_game`),
-    and folding it into the candidate cache would silently skip that
-    re-verification whenever a version's candidate load happened to already be
-    warm.
-
-    **Memory stance:** entries here are never evicted. Every loaded net is a
-    small, batch-1-inference CPU model at production scale (D5's 8x128 trunk),
-    and a production run's full membership is only ``K = 30`` versions, so the
-    unbounded growth over one run is a deliberate, bounded trade against the
-    complexity of deciding what can be freed while other cells might still
-    reference it. The cache's lifetime is exactly one :func:`run_watch_loop`
-    call: a real process kill and relaunch -- the scenario this loop exists to
-    survive -- starts a fresh, empty cache next time and simply pays the reload
-    cost again for whatever had already been loaded before the kill.
+    Changing candidates releases the previous member's entries. Each
+    process therefore retains at most one candidate and the three possible
+    opponents from :func:`core.eval_agents.historical_opponents`. A later
+    matchup can reload an immutable checkpoint and recheck its fingerprint.
+    This matters on CUDA, where all workers share the training GPU.
 
     Attributes:
         ckpt_dir: The watched run's checkpoint directory.
@@ -939,14 +915,13 @@ class _CandidateCache:
     game: Game
     device: str
     eval_sims: int
-    _candidates: dict[int, tuple[Evaluator, int]] = field(default_factory=dict, init=False)
+    _candidate: tuple[Evaluator, int] | None = field(default=None, init=False)
     _historical: dict[int, AgentFactory] = field(default_factory=dict, init=False)
 
     def candidate_factory(self, version: int, form: int) -> AgentFactory:
         """Return the ``AgentFactory`` for one candidate version's rung ``form``.
 
-        Loads ``version``'s evaluator on first use only (any form); every
-        later call for the same version, at any of the three forms, reuses it.
+        Load once per active member and share the result across all forms.
 
         Args:
             version: The candidate checkpoint's version.
@@ -960,10 +935,11 @@ class _CandidateCache:
         """
         if form not in (5, 6, 7):
             raise ValueError(f"form must be 5, 6, or 7, got {form}")
-        if version not in self._candidates:
+        if self._candidate is None or self._candidate[1] != version:
+            self._historical.clear()
             path = published_checkpoint_path(self.ckpt_dir, version)
-            self._candidates[version] = load_eval_network(path, self.game, self.device)
-        evaluator, model_version = self._candidates[version]
+            self._candidate = load_eval_network(path, self.game, self.device)
+        evaluator, model_version = self._candidate
 
         if form == 5:
 
@@ -982,11 +958,8 @@ class _CandidateCache:
     def historical_factory(self, version: int) -> AgentFactory:
         """Return the rung-8 ``AgentFactory`` for historical opponent ``version``.
 
-        Built through :func:`core.eval_agents.historical_opponent_factory` on
-        first use only -- its pre-load fingerprint assert therefore runs
-        exactly once per version, the first time it is seated as an opponent
-        in this process; every later call for the same version reuses the
-        already-built factory.
+        Check the historical fingerprint on first use for each candidate.
+        Later pairs for that matchup reuse the validated factory.
 
         Args:
             version: The historical checkpoint's version.
@@ -1324,7 +1297,9 @@ def _pair_worker_main(
         cache = _CandidateCache(
             ckpt_dir=Path(ckpt_dir), game=game, device=device, eval_sims=eval_sims
         )
-        factories: dict[str, tuple[AgentFactory, AgentFactory]] = {}
+        # A factory closes over its evaluator. Retaining every cell here
+        # would keep every old model alive after the member cache advances.
+        active_cell = None
         results.put(("ready", torch.get_num_threads()))
         while os.getppid() == parent_pid:
             try:
@@ -1334,13 +1309,12 @@ def _pair_worker_main(
             if task is None:
                 return
             cell_id, version, pair_index = task
-            if cell_id not in factories:
+            if cell_id != active_cell:
                 parsed = parse_cell_id(cell_id)
                 candidate = cache.candidate_factory(version, parsed.rung)
                 opponent = _resolve_opponent_factory(parsed.opponent_id, rung_identities, cache)
                 _check_cell_factories(parsed, candidate, opponent)
-                factories[cell_id] = (candidate, opponent)
-            candidate, opponent = factories[cell_id]
+                active_cell = cell_id
             (result,) = play_pairs(
                 game,
                 candidate,
@@ -1359,7 +1333,7 @@ class _PairWorkerPool:
     """``W`` spawned pair workers sharing one task queue and one result queue.
 
     Lives for one :func:`run_watch_loop` (or :func:`bench_candidate`) call, so
-    each worker's checkpoint cache stays warm across polls. Every message is
+    each worker can reuse a member's checkpoints across pairs. Every message is
     read through :meth:`next_pair`, which raises :class:`EvalWorkerError` on a
     reported failure or on a worker that exited without one.
 
