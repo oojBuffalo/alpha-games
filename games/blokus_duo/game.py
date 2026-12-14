@@ -20,6 +20,7 @@ instance is a construction argument rather than a fork.
 from __future__ import annotations
 
 from collections.abc import Sequence
+from random import Random
 from typing import Any
 
 from core.game import Action, Game, PlayerId, State, SymmetryElement, ValueTargetSpec
@@ -133,6 +134,13 @@ class BlokusDuo(Game):
 
     def legal_moves(self, state: State) -> Sequence[Action]:
         return self._engine.legal_actions(state, state[_TO_PLAY])
+
+    def sample_legal_move(self, state: State, rng: Random) -> Action:
+        """Use the bitboard sampler when available. The grid oracle uses its list."""
+        sample = getattr(self._engine, "sample_legal_action", None)
+        if sample is None:
+            return super().sample_legal_move(state, rng)
+        return sample(state, state[_TO_PLAY], rng)
 
     def apply(self, state: State, action: Action) -> State:
         """Place for the mover, then normalize ``to_play``/``terminal`` (§6.1).

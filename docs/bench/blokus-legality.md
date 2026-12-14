@@ -103,3 +103,74 @@ since the scale change, consistent with one skipped initial update.
 Learner steps count batches. No member checkpoint was due yet at the
 200-step interval. The production verifier correctly rejected the
 bounded run.
+
+## Uniform UCT rollouts on CPU
+
+The fixed rung-4 rollout needs one uniformly chosen move. A bit in a
+temporary integer now represents one legal action ID. The sampler
+intersects remaining pieces with placements covering a contact square,
+then removes every placement covering a blocked square. It selects the
+same rank in ascending action order as `rng.choice(list(legal_moves))`.
+The opening filter still applies before drawing from a restricted set.
+
+Only geometry is cached. The table groups four board squares at a time,
+so each group needs 16 unions. The full-board table took 0.012 seconds
+to build and less than 1 MB in CPython 3.12.10, counting the sizes of
+the tuples and integers recursively. A worker retains one configuration.
+Larger boards and the grid oracle use the ordinary list.
+
+### Equivalence
+
+With separate seed-4096 streams for the bitboard and grid oracle, check
+the selected ID, RNG state, successor state and final utilities. Restart
+the streams for each configuration. The following 1,215 complete games
+agreed on all 8,195 moves, including 437 forced skips.
+
+| Board | Games | Moves | Skips |
+| --- | ---: | ---: | ---: |
+| 14×14 full | 60 | 1,639 | 106 |
+| 5×5 micro | 1,000 | 6,202 | 321 |
+| 3×3 with all pieces | 150 | 334 | 10 |
+| 15×15 with I1 and I2 | 5 | 20 | 0 |
+
+The test in [test_blokus_rollouts.py](../../tests/test_blokus_rollouts.py)
+also checks every rank at each position of one seeded game per board.
+It covers both the normal and mirrored openings through the runner.
+
+### Fixed searches
+
+Repeat the [local control](#local-control) on the Apple M3 Pro with
+the table already built. To run the list control, assign
+`sample_legal_move = Game.sample_legal_move` in a subclass of `BlokusDuo`.
+Alternate which implementation starts each repetition. For the second
+case wrap each game with `_OpeningRestricted` using the start-square
+balancer for the first legal opening. The filter applies at ply zero.
+
+| Three 1,000-simulation searches | List median (s) | Ranked median (s) | Speedup |
+| --- | ---: | ---: | ---: |
+| Ordinary, four repetitions | 2.951 | 1.205 | 2.45× |
+| Balanced, two repetitions | 2.967 | 1.242 | 2.39× |
+
+Both paths chose 393, 761 and 570. The ordered root actions, visit counts,
+value sums, values and final RNG state matched exactly. The earlier GPU
+measurements predate this change. The isolated evaluation grid and the
+concurrent training comparison still need to run on any proposed
+production build.
+
+### Complete mirrored games
+
+A separate CPU replay combined this sampler with the checkpoint
+[memory fix](https://github.com/oojBuffalo/alpha-games/pull/126) and
+[input conversion](https://github.com/oojBuffalo/alpha-games/pull/127).
+Generate two untrained full D5 networks with torch seeds 4097 and 4098.
+Use member 2, one mirrored pair per required cell, S = 512, evaluation
+seed 271828 and three single-threaded processes. Log the mover, agent and
+action at every ply, plus each pair’s result.
+
+All 719 moves and all 26 game outcomes matched the earlier list control.
+Replay the three cells facing UCT with both samplers in the same worker,
+alternating which ran first. Summing the three pair durations gave
+181.35 seconds for the list and 156.89 for ranked selection. Other cells
+do not use this sampler. These timings measure the six UCT games on local
+synthetic weights. Only the frozen hardware benchmark measures the
+aggregate rate against the reference cadence.

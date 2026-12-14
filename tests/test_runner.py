@@ -7,6 +7,8 @@ seeds, draws 0.5, opening balancing) are layered on top of single games.
 
 from __future__ import annotations
 
+import random
+
 import pytest
 
 from core import RandomAgent
@@ -256,6 +258,7 @@ def test_opening_restricted_delegates_every_game_abc_member():
         "initial_state": (lambda g: g.initial_state(), None),
         "current_player": (lambda g: g.current_player(state1), None),
         "legal_moves": (lambda g: list(g.legal_moves(state1)), None),
+        "sample_legal_move": (lambda g: g.sample_legal_move(state1, random.Random(4096)), None),
         "apply": (lambda g: g.apply(state1, a1), None),
         "is_terminal": (lambda g: g.is_terminal(state1), None),
         "terminal_utility": (lambda g: g.terminal_utility(terminal, 0), None),

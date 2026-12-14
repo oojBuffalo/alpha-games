@@ -193,6 +193,20 @@ The **network predicts** an expected outcome from the mover's perspective; a **t
 
 **2026-12-14 implementation note.** The perft generator retains the per-placement tables below. The live engine evaluates the same predicates for all in-bounds anchors of an orientation together. Intersect the codec's valid anchors with those covering a contact cell and remove anchors covering occupied cells or an orthogonal neighbor of an own cell. Mask the left and right columns before shifting horizontally to avoid row wrap. Opening contacts use the start squares. Preserve ascending action IDs and let pass detection stop after the first legal anchor. [Equivalence and local UCT timings](../docs/bench/blokus-legality.md) preceded a [fresh hardware sweep](../docs/bench/m5-leaf-batch.md) under [the registered protocol](https://github.com/oojBuffalo/alpha-games/pull/123). No rule, search budget, target, seed or checkpoint format changes.
 
+**Uniform rollouts.** UCT needs only one legal move during a rollout.
+The optional `Game.sample_legal_move(state, rng)` must give the same move
+and leave the same random stream as `rng.choice(list(legal_moves(state)))`.
+A restricted opening must sample from the filtered list. Other games can
+keep the default implementation.
+
+For the Blokus bitboard, index the existing placements by covered square
+and piece. Form the set of legal action IDs by requiring a contact,
+excluding all blocked squares and intersecting the remaining inventory.
+Draw a rank and select its set bit in ascending action order. Only the
+rollout uses this temporary set. Search edges stay sparse. Do not retain
+positions between moves. Check each rank against the sorted legal list,
+then compare full UCT root statistics and final RNG states before timing.
+
 196-bit board (one Python int for dev; 4×uint64 for a compiled hot path). Per in-bounds action precompute `piece_id, orientation_id, anchor, placement_bb, orthogonal_halo_bb, diagonal_halo_bb`. Post-opening legality:
 ```
 piece available
