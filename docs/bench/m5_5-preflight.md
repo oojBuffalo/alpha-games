@@ -1,5 +1,10 @@
 # M5.5 evaluation preflight
 
+**Decision on 2026-12-14 — hold production.** No tested execution stayed
+within 5% of its training-only baseline. The closest was 6.84%. Keep
+the existing checkpoint, seed, search and sample-count pins for the next
+measurement.
+
 The [execution sweep](m4-execution-sizing.md) picked four CUDA workers
 with two intra-op threads each. In the matched test, active evaluation
 reduced training throughput by **30.24%**. This breaches the 5% limit
@@ -22,10 +27,18 @@ hardware, seeds and hashes.
 | CPU | 2 × 1 | 618.65 | 524.04 | 15.29% | 172 / 174 | Breach | [Windows](m5_5-cpu-w2-t1.json) |
 | CPU | 1 × 2 | 611.41 | 550.84 | 9.91% | 167 / 166 | Breach | [Windows](m5_5-cpu-w1-t2.json) |
 | CPU | 1 × 1 | 602.30 | 561.13 | 6.84% | 170 / 170 | Breach | [Windows](m5_5-cpu-w1-t1.json) |
+| CPU, separate core | 1 × 1 | 619.41 | 559.69 | 9.64% | 173 / 175 | Breach | [Windows](m5_5-cpu-isolated.json) |
 
 All six CPU settings in the fallback order also exceeded 5%. The best
-was one worker with one thread at **6.84%**. Each arm used the full set
-of 12 logical CPUs. No valid pair was repeated or omitted.
+was one worker with one thread at **6.84%**. The first seven pairs had
+access to all 12 logical CPUs. No valid pair was repeated or omitted.
+
+The last pair reserves a separate physical core for evaluation.
+Training ran under `taskset -c 0-9` in both arms. The CPU evaluator ran
+under `taskset -c 10-11`, the two siblings of core 5. The observer
+checked the training parent and all six children at both boundaries,
+and the evaluator during ON. The measured slowdown was 9.64%. Keeping
+the workers on disjoint cores did not resolve the problem.
 
 ### Timing audit
 
@@ -43,6 +56,30 @@ Monotonic spans were 2.9–4.6% longer than the differences between the
 corresponding wall-clock records on this WSL host. The paired results
 use monotonic time throughout, as §9 requires. §12 uses wall-clock
 records for its separate M5 gate.
+
+### M5 clock cross-check
+
+After detecting reversals in WSL timestamps, a further diagnostic on
+2026-12-14 UTC repeated the selected full profile with the original
+350-game stop. Run `blokus_duo-20261214T014946388655-c00972a05e06`
+finished 354 games, stored 2,977 positions and passed `--verify-spike`.
+The additional observer logged monotonic time as each complete actor
+record arrived. The largest detection delay was 5.72 ms.
+
+Both clocks chose the same boundary records. Warm-up ended at game 126
+with 1,029 stored positions and measurement ended at game 326.
+
+| Clock | Start (s) | End (s) | Elapsed (s) | Games/GPU-hour |
+| --- | ---: | ---: | ---: | ---: |
+| Actor wall time, §12 | 1797213705.7234797 | 1797214825.0567422 | 1119.333 | 643.240 |
+| Observer monotonic | 171292.178478458 | 172449.702991704 | 1157.525 | 622.017 |
+
+Wall time gave a 3.41% higher rate on this repeat. Both rates exceed
+450. The [original verdict](m5-throughput.md) and [selection](m5-leaf-batch.md)
+use the registered wall-clock rule. Batch 16 qualified by just 0.498
+games/GPU-hour. The sweep has no paired monotonic readings, so this
+repeat cannot establish how the seven candidates would rank on another
+clock. Preserve both clocks in any future comparison.
 
 ## Procedure
 

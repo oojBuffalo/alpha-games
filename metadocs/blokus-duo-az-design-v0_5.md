@@ -257,6 +257,8 @@ Blokus Duo declares a **Klein four-group**: identity, 180° rotation, main-diago
 
 **2026-12-14 — CPU results and next execution test.** [All six unrestricted CPU settings](../docs/bench/m5_5-preflight.md) breached 5%. One worker with one thread was closest at 6.84%. Test that same evaluator on a separate physical core. On this i7-8700K, reserve CPUs 10–11 (the two siblings of core 5) for evaluation and restrict training to CPUs 0–9 in both arms. Use one fresh OFF/ON pair, the same restore and eval checkpoints, the original clocks, counts, and unchanged threshold. Record the masks and absolute rates. The purpose is to remove scheduling contention while evaluation runs continuously. The result applies only to that execution. Do not transfer it to an unrestricted launch or change an existing eval namespace.
 
+**Outcome — hold M5.5 production.** [Separate cores](../docs/bench/m5_5-preflight.md) gave 619.41 games/GPU-hour OFF and 559.69 ON, a 9.64% slowdown. The original evaluation profile remains available for reproducing these trials. No tested execution cleared 5%. The next intervention targets §6.3 move generation, which dominates local UCT profiling. Preserve sorted actions, forced passes, seed consumption and evaluation semantics. Verify equivalence before repeating the throughput and liveness measurements. The [two-clock diagnostic](../docs/bench/m5_5-preflight.md#m5-clock-cross-check) cleared the M5 floor on both clocks. Record both in future throughput trials and keep the registered clock for each decision.
+
 ---
 
 ## 10. Resolved decisions (D1–D12)
