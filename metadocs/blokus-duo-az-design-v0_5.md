@@ -264,6 +264,8 @@ Blokus Duo declares a **Klein four-group**: identity, 180° rotation, main-diago
 
 **Anchor-mask execution order.** The [preregistered repeat](https://github.com/oojBuffalo/alpha-games/pull/123) uses the same October checkpoints, S = 512, one mirrored pair per required cell, seed 271828 and the same 12 device, worker and thread combinations. First compare OFF and ON at the fastest isolated CUDA rate, breaking ties by fewer workers and then fewer threads. A slowdown above 5% leads to CUDA with one worker and one thread, then CPU with one worker and one thread. Skip duplicate settings and stop at the first pass. Use the same immutable batch-32 training snapshot across all arms. Preserve every valid result, replace incomplete pairs in full and keep the original throughput and lag bounds.
 
+**2026-12-14 — anchor-mask sizing.** The [12 isolated trials](../docs/bench/anchor-evaluation.md) selected four CUDA workers with two threads each at 301.13 games/hour. The projected 2.07 hours per member exceeds the October reference cadence of 1.13 hours. No execution met the sizing criterion. This projection is separate from the matched throughput comparison and observed lag.
+
 ---
 
 ## 10. Resolved decisions (D1–D12)

@@ -13,8 +13,9 @@ Proof-of-concept game: Blokus Duo (14×14, 2-player). The design doc is the sour
 is the compressed operational digest. The milestone plan lives in §12.
 [M5 passed](docs/bench/m5-throughput.md) at **1,883.30 games/GPU-hour**
 on the RTX 4060 Ti. The [clock audit](docs/bench/blokus-legality.md#clock-audit)
-confirmed the batch choice and verdict. Production awaits a new
-evaluation preflight.
+confirmed the batch choice and verdict. Production remains on hold.
+The [fastest evaluator](docs/bench/anchor-evaluation.md) projects to
+2.07 hours per checkpoint against a 1.13-hour reference cadence.
 
 > [!IMPORTANT]
 > The design doc is the source of truth. Decisions D1–D12 are pinned — if the code needs to
