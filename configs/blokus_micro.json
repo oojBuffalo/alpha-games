@@ -58,12 +58,13 @@
   },
 
   "throughput": {
-    "_doc": "Dedicated spike run; the official verdict requires the RTX 4060 Ti with CUDA + AMP. GO iff projected full-game games/hour at M3's fixed 128 sims and 35 plies/game reaches the floor.",
+    "_doc": "Section 12 M5 gates measured full-game games/GPU-hour at 450. This field is inert for the M2.5 projection and M3 baseline. Dedicated spike run; the official verdict requires the RTX 4060 Ti with CUDA + AMP. GO iff projected full-game games/hour at M3's fixed 128 sims and 35 plies/game reaches the floor.",
     "warmup_games": 50,
     "measure_games": 200,
     "projection_sims": 128,
     "projection_plies_per_game": 35,
-    "min_projected_games_per_hour": 100
+    "min_projected_games_per_hour": 100,
+    "min_measured_games_per_hour": 450
   },
 
   "run_seed": 2500,

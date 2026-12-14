@@ -79,8 +79,9 @@ live process and waits for all of them, under one grace period sized for a
 whole in-flight game (:data:`DEFAULT_SHUTDOWN_GRACE_SECONDS`), so every
 process normally runs its own clean path. A child still alive when the grace
 period ends is killed (``SIGKILL``) and a ``shutdown_forced`` record names
-it; ``segment_end`` is written only once no child is alive, so the GPU-hour
-segment never closes over a process that still holds the device.
+it. A child that crashed independently gets a ``child_failed`` record even
+if the other actors reached the spike target. The final ``segment_end``
+is written only once no child is alive.
 
 **GPU memory envelope (documented, not engineered around -- issue #61's own
 constraint).** The D5 trunk is 8 residual blocks × 128 channels; the
@@ -123,10 +124,13 @@ from core.network import (
     make_network_evaluator,
 )
 from core.observability import (
+    KIND_CHILD_FAILED,
+    KIND_SHUTDOWN_FORCED,
     SERIES_ACTOR_AMP_ACTIVE,
     SERIES_GAMES_COMPLETED,
     InferenceBatchCounter,
     PositionCounter,
+    child_failed_record,
     count_positions,
     gauge_record,
     reduce_run,
@@ -657,6 +661,18 @@ class LaunchedRun:
         """Return every process handle this run currently tracks."""
         return (self.learner, *self.actors.values())
 
+    @property
+    def spike_completed(self) -> bool:
+        """Whether this launch met its target and every child exited cleanly."""
+        return (
+            self._ended
+            and self._spike_stop_written
+            and not any(
+                record["kind"] in (KIND_CHILD_FAILED, KIND_SHUTDOWN_FORCED)
+                for record in self._final_records or ()
+            )
+        )
+
     def games_completed(self) -> int:
         """Return the run-wide completed-game total the run's durable metrics record.
 
@@ -684,9 +700,9 @@ class LaunchedRun:
         The run ends when every process has exited on its own, or when the
         caller is interrupted (``KeyboardInterrupt``). With
         :attr:`spike_games` set it also ends when the run-wide completed-game
-        total reaches that target, or when the total is below it and either
-        every actor or the learner is gone. The target is checked by this,
-        the orchestrating process, against the run's durable metrics
+        total reaches that target, or when the total is below it and a
+        child fails, every actor exits, or the learner exits. The orchestrating
+        process checks the target against the run's durable metrics
         (:meth:`games_completed`); no child is told about it. On reaching it
         one ``spike_stop`` record (``core.observability.spike_stop_record``)
         is appended before the shutdown it triggers.
@@ -694,10 +710,12 @@ class LaunchedRun:
         Each poll reads every process's liveness first and the total second.
         Only actors complete games, so a total read after every actor was
         seen gone is final: at or above the target the stop is recorded, even
-        if the last game landed as its actor exited. Below the target, two
+        if the last game landed as its actor exited. Below the target, three
         states end the run with **no** ``spike_stop`` -- the record's absence
         is the durable sign the target did not trigger the shutdown:
 
+        - a child exited abnormally: a smaller producer set would no longer
+          measure the configured loop, even if surviving actors could continue;
         - every actor is gone (each at its own cap, or dead): no game can
           complete;
         - the learner is gone (its own cap, or dead): what remains is not
@@ -752,6 +770,8 @@ class LaunchedRun:
                         self._write_spike_stop()
                         break
                     if not (actors_alive and learner_alive):
+                        break
+                    if any(p.exitcode not in (None, 0) for p in self.all_processes()):
                         break
                 if not (actors_alive or learner_alive):
                     break
@@ -870,13 +890,15 @@ class LaunchedRun:
             timeout: The shared grace period.
 
         Returns:
-            The records to write, in order: one ``shutdown_forced`` per
-            child that exited from ``SIGKILL``, then ``segment_end``.
+            One failure record per abnormal exit, then ``segment_end``.
+            Only a kill by this controller counts as ``shutdown_forced``.
         """
         processes = self.all_processes()
+        signaled = []
         for process in processes:
             if process.is_alive():
                 process.terminate()
+                signaled.append(process)
         deadline = time.monotonic() + timeout
         for process in processes:
             process.join(max(0.0, deadline - time.monotonic()))
@@ -887,14 +909,20 @@ class LaunchedRun:
             process.kill()
         for process in survivors:
             process.join()
-        # A survivor that exited on its own between the snapshot and the
-        # signal ran its clean path; only a SIGKILL exit is an escalation.
-        forced = [
-            shutdown_forced_record(process=process.name, pid=process.pid)
-            for process in survivors
-            if process.exitcode == -signal.SIGKILL
-        ]
-        return [*forced, segment_end_record()]
+        # A signal during normal interpreter teardown is benign only when
+        # we sent it. A prior crash must remain visible to offline readers.
+        failures = []
+        for process in processes:
+            code = process.exitcode
+            if code == 0 or (code == -signal.SIGTERM and process in signaled):
+                continue
+            if code == -signal.SIGKILL and process in survivors:
+                failures.append(shutdown_forced_record(process=process.name, pid=process.pid))
+            else:
+                failures.append(
+                    child_failed_record(process=process.name, pid=process.pid, exitcode=code)
+                )
+        return [*failures, segment_end_record()]
 
 
 def launch_run(

@@ -63,7 +63,8 @@ name and aggregation rule below is frozen, not an implementation detail.
   adjacent stored samples sharing a mover may only have lost the ply
   between them.
 * ``"gauge"`` -- a latest-value observation, never summed: loss components,
-  the D5 replay ratio (learner-owned). Only the most recent record in run
+  the D5 replay ratio and the observed learner autocast plus GradScaler
+  state (``learner_amp_active``, once per epoch, learner-owned). Only the most recent record in run
   time order matters. :data:`SERIES_ACTOR_AMP_ACTIVE` is the one actor-owned
   gauge: ``1.0`` iff inference autocast was *observed* live inside the context
   an actor's leaf evaluations run under, ``0.0`` otherwise -- written once per
@@ -111,11 +112,14 @@ from collections.abc import Callable
 from dataclasses import dataclass, fields
 from itertools import pairwise
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import torch
 
 from core.metrics import iter_epoch_records, list_procs
+
+if TYPE_CHECKING:
+    from core.runconfig import TrainingConfig
 
 # --- the kind taxonomy -------------------------------------------------------
 
@@ -126,6 +130,7 @@ KIND_SEGMENT_START = "segment_start"
 KIND_SEGMENT_END = "segment_end"
 KIND_SPIKE_STOP = "spike_stop"
 KIND_SHUTDOWN_FORCED = "shutdown_forced"
+KIND_CHILD_FAILED = "child_failed"
 
 # Owned by core.learner (issue #60); defined here so both core.learner (the
 # writer) and this module (the reducer) share one literal with no drift.
@@ -146,6 +151,7 @@ SERIES_REPLAY_RATIO = "replay_ratio"
 
 # Actor-owned gauge (module docstring): the observed inference-autocast state.
 SERIES_ACTOR_AMP_ACTIVE = "actor_amp_active"
+SERIES_LEARNER_AMP_ACTIVE = "learner_amp_active"
 
 # Inference-batch accounting (module docstring): forward passes run, plus one
 # delta series per leaf-count bucket. Bucket ``i`` holds sizes in
@@ -280,14 +286,22 @@ def segment_start_record(*, device: str, timestamp: float | None = None) -> dict
         timestamp: Wall-clock seconds. Defaults to ``time.time()``.
 
     Returns:
-        ``{"kind": "segment_start", "device", "is_cuda", "timestamp"}``.
+        Device and start time, plus the actual hardware on CUDA launches.
     """
-    return {
+    record = {
         "kind": KIND_SEGMENT_START,
         "device": device,
         "is_cuda": is_real_cuda(device),
         "timestamp": timestamp if timestamp is not None else time.time(),
     }
+    if record["is_cuda"]:
+        props = torch.cuda.get_device_properties(torch.device(device))
+        record.update(
+            gpu_name=props.name,
+            gpu_memory_bytes=props.total_memory,
+            torch_version=str(torch.__version__),
+        )
+    return record
 
 
 def segment_end_record(*, timestamp: float | None = None) -> dict[str, Any]:
@@ -323,6 +337,19 @@ def spike_stop_record(
         "kind": KIND_SPIKE_STOP,
         "target": target,
         "games_completed": games_completed,
+        "timestamp": timestamp if timestamp is not None else time.time(),
+    }
+
+
+def child_failed_record(
+    *, process: str, pid: int | None, exitcode: int | None, timestamp: float | None = None
+) -> dict[str, Any]:
+    """Record an unexpected child exit, separately from a forced shutdown."""
+    return {
+        "kind": KIND_CHILD_FAILED,
+        "process": process,
+        "pid": pid,
+        "exitcode": exitcode,
         "timestamp": timestamp if timestamp is not None else time.time(),
     }
 
@@ -824,6 +851,24 @@ WINDOW_BATCH_FILL_PERCENTILES = (10, 50, 90)
 
 
 @dataclass(frozen=True)
+class PublishTiming:
+    """Conditional hours for a single publish and the full K-checkpoint schedule."""
+
+    per_publish: float
+    total: float
+
+
+@dataclass(frozen=True)
+class WindowSchedule:
+    """§6.2 planning estimates, separate from the frozen measured fields."""
+
+    total_steps: int
+    replay_fill_hours: float | None
+    observed: PublishTiming | None
+    by_replay_ratio: dict[int, PublishTiming | None]
+
+
+@dataclass(frozen=True)
 class WindowedRun:
     """The return shape of :func:`reduce_window`: one warm-up-excluded window (§12 M5).
 
@@ -897,10 +942,9 @@ class WindowedRun:
             learner restarted from an older step on a resumed run).
         learner_steps_per_sec: ``learner_steps_in_window`` per second of the
             window span.
-        replay_ratio_at_window_end: The learner's last ``replay_ratio``
-            gauge at or before ``window_end``. Recorded beside the rate, not
-            judged here: above the D5 ceiling it means the learner took no
-            paced step by the window's end.
+        replay_ratio_at_window_end: Completed learner steps times training
+            batch size divided by cumulative actor-side stored positions
+            through the end flush. This diagnostic cannot prove pacing.
         moves_full_512: The window's summed ``moves_full_512`` deltas: plies
             searched at the always-full tier.
         moves_mid_256: The window's summed ``moves_mid_256`` deltas.
@@ -970,6 +1014,50 @@ class WindowedRun:
     consecutive_mover_transitions: int | None = None
     actor_amp_active: bool | None = None
     is_cuda: bool | None = None
+
+    def schedule(self, training: TrainingConfig) -> WindowSchedule:
+        """Estimate §6.2 timing from this window's measurements, without extrapolating zero.
+
+        The learner can be parked throughout a valid window. Report the
+        storage-based scenarios separately even when an observed step rate
+        exists. Neither scenario is a milestone condition.
+        """
+        if self.reason:
+            raise ValueError(f"cannot project an incomplete window: {self.reason}")
+        steps = training.publish_interval * training.checkpoint_count
+
+        def timing(steps_per_hour: float | None) -> PublishTiming | None:
+            if not steps_per_hour or steps_per_hour <= 0:
+                return None
+            return PublishTiming(training.publish_interval / steps_per_hour, steps / steps_per_hour)
+
+        stored = self.stored_positions_per_hour
+        observed = self.learner_steps_per_sec
+        return WindowSchedule(
+            total_steps=steps,
+            replay_fill_hours=training.replay_window / stored if stored and stored > 0 else None,
+            observed=timing(observed * _SECONDS_PER_HOUR if observed is not None else None),
+            by_replay_ratio={
+                ratio: timing(stored * ratio / training.batch_size if stored else None)
+                for ratio in (3, 4)
+            },
+        )
+
+
+def observed_learner_amp(run_dir: Path | str, through: float | None) -> bool | None:
+    """Summarize actual learner precision through the measurement boundary.
+
+    No qualifying observation is unknown. A later enabled gauge cannot
+    retroactively validate a missing or disabled launch.
+    """
+    observations = [
+        record["value"]
+        for record in iter_epoch_records(run_dir, "learner")
+        if record.get("kind") == KIND_GAUGE
+        and record.get("series") == SERIES_LEARNER_AMP_ACTIVE
+        and (through is None or record["timestamp"] <= through)
+    ]
+    return all(value == 1 for value in observations) if observations else None
 
 
 def _game_flushes(
@@ -1200,6 +1288,7 @@ def reduce_window(
     warmup_games: int,
     measure_games: int,
     replay_warmup_positions: int,
+    batch_size: int | None = None,
 ) -> WindowedRun:
     """Reduce a run's metrics over one run-wide, warm-up-excluded window (§12 M5).
 
@@ -1258,6 +1347,8 @@ def reduce_window(
             exists only once the first game is flushed (:func:`_window_start`).
         measure_games: Completed games the window spans
             (``throughput.measure_games``).
+        batch_size: Training batch size for the §12 replay ratio. Without it
+            the ratio is unavailable, even if the learner logged an earlier gauge.
         replay_warmup_positions: Cumulative stored positions before the
             window may start (``training.replay_warmup_positions``).
 
@@ -1269,6 +1360,8 @@ def reduce_window(
             ``replay_warmup_positions`` or ``measure_games`` is not positive
             (the bounds the run config puts on the three).
     """
+    if batch_size is not None and batch_size <= 0:
+        raise ValueError("batch_size must be positive")
     if warmup_games < 0 or replay_warmup_positions < 1 or measure_games < 1:
         raise ValueError(
             "need warmup_games >= 0, replay_warmup_positions >= 1 and measure_games >= 1; got "
@@ -1372,6 +1465,18 @@ def reduce_window(
     ]
     segments = [rec for rec in through_end if rec.get("kind") == KIND_SEGMENT_START]
 
+    # The learner may have parked for the whole window. Its last ratio gauge
+    # then omits every new sample. Use the two counters at the actual boundary.
+    replay_ratio = None
+    missing_stored = not all(has_stored[: end + 1])
+    if (
+        batch_size is not None
+        and steps[-1] is not None
+        and not steps_decreased
+        and not missing_stored
+    ):
+        replay_ratio = _ratio(steps[-1] * batch_size, cumulative_stored[end])
+
     values: dict[str, Any] = {
         "window_start": window_start,
         "window_end": window_end,
@@ -1385,9 +1490,7 @@ def reduce_window(
         "net_evals_per_sec": per(SERIES_POSITIONS_EVALUATED, 1.0),
         "learner_steps_in_window": learner_steps,
         "learner_steps_per_sec": None if learner_steps is None else learner_steps / span,
-        "replay_ratio_at_window_end": _last_at_or_before(
-            ordered, KIND_GAUGE, SERIES_REPLAY_RATIO, window_end
-        ),
+        "replay_ratio_at_window_end": replay_ratio,
         "moves_full_512": full,
         "moves_mid_256": mid,
         "moves_fast_64": fast,
@@ -1407,6 +1510,12 @@ def reduce_window(
         ("learner_steps_in_window", "learner_steps_per_sec"),
         WINDOW_TOTAL_DECREASED if steps_decreased else WINDOW_FEWER_THAN_TWO_RECORDS,
     )
+    if missing_stored:
+        reasons["replay_ratio_at_window_end"] = WINDOW_INCOMPLETE_FLUSH
+    elif steps_decreased:
+        reasons["replay_ratio_at_window_end"] = WINDOW_TOTAL_DECREASED
+    elif batch_size is None:
+        reasons["replay_ratio_at_window_end"] = "missing_training_batch_size"
     if has_tiers:
         reasons["mid_tier_fraction"] = WINDOW_ZERO_DENOMINATOR
     if batches is not None:

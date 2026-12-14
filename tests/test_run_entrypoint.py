@@ -473,6 +473,7 @@ def test_spike_games_stops_the_whole_run_and_records_the_stop(tmp_path):
     assert _wait_bounded(launched, 120.0), "the run did not stop"
     _assert_every_process_stopped_cleanly(launched)
     assert launched.learner.exitcode == 0  # signaled mid-run: its own should_stop path
+    assert launched.spike_completed
 
     run_dir = _only_run_dir(tmp_path)
     total = reduce_run(run_dir).totals[SERIES_GAMES_COMPLETED]
@@ -593,8 +594,15 @@ def test_a_run_without_a_spike_target_records_only_its_gpu_segment(tmp_path):
     ids=["launch", "resume", "fork"],
 )
 def test_the_cli_threads_the_stop_arguments_into_every_launch_mode(monkeypatch, mode_args, command):
+    from types import SimpleNamespace
+
     seen = {}
-    monkeypatch.setattr(rs, command, lambda *args, **kwargs: seen.update(kwargs))
+
+    def record(*args, **kwargs):
+        seen.update(kwargs)
+        return SimpleNamespace(spike_completed=True, metrics_writer=SimpleNamespace(run_dir="run"))
+
+    monkeypatch.setattr(rs, command, record)
 
     flags = ["--spike-games", "310", "--shutdown-grace-seconds", "900"]
     assert rs.main(["cfg.json", *mode_args, *flags]) == 0
@@ -697,6 +705,17 @@ def _launch_playing(monkeypatch, games):
 
     monkeypatch.setattr(rs, "launch_run", fake_launch_run)
     return run_dirs
+
+
+@pytest.mark.parametrize(("games", "expected"), [(2, 1), (3, 0)])
+def test_spike_cli_reports_whether_the_target_was_reached(
+    tmp_path, monkeypatch, capsys, games, expected
+):
+    cfg = _write_config(tmp_path / "cfg.json", _base_raw(tmp_path))
+    directories = _launch_playing(monkeypatch, games)
+    assert rs.main([str(cfg), "--spike-games", "3"]) == expected
+    captured = capsys.readouterr()
+    assert str(directories[0]) in (captured.err if expected else captured.out)
 
 
 def _spike_stops(run_dir):
@@ -1135,3 +1154,33 @@ def test_kill_nine_resume_twin_matches_an_uninterrupted_run(tmp_path):
             for sub_key, sub_val in killed_tensor.items():
                 if torch.is_tensor(sub_val):
                     assert torch.equal(sub_val, twin_tensor[sub_key]), (key, sub_key)
+
+
+def test_d6_spike_reconciles_real_shards_but_cpu_never_passes(tmp_path, capsys):
+    """Exercise both halves of the acceptance path with real IPC and tiny weights."""
+    raw = _base_raw(tmp_path, publish_interval=1000, checkpoint_count=1000)
+    raw["self_play"].update(sims=512, playout_cap_randomization=True, leaf_batch_size=4)
+    # Keep a high warm-up threshold so the tiny loop cannot stall at the
+    # pacing ceiling. The window alone would not disqualify the CPU evidence
+    # if its thresholds were lowered.
+    raw["throughput"].update(warmup_games=1, measure_games=3)
+    cfg = _write_config(tmp_path / "cfg.json", raw)
+    launched = rs.cmd_launch(
+        cfg,
+        spike_games=6,
+        max_games_per_actor=40,
+        block=False,
+        now=1_700_000_000.0,
+        network_config=MICRO_NET_CONFIG,
+    )
+    assert _wait_bounded(launched, 120.0)
+    _assert_every_process_stopped_cleanly(launched)
+    root = _only_run_dir(tmp_path)
+    assert rs.main(["--verify-spike", str(root)]) == 1
+    output = capsys.readouterr().out
+    assert "[PASS] D12 counters agree with shards" in output
+    assert "[PASS] fresh spike_stop" in output
+    assert "[FAIL] real CUDA and observed actor AMP" in output
+    assert "[FAIL] observed learner AMP" in output
+    assert "replay_warmup_positions_not_reached" in output
+    assert "verdict: FAIL" in output

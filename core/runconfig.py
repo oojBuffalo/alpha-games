@@ -51,6 +51,7 @@ game-agnostic at import time: nothing in ``core/`` imports ``games/``.
 from __future__ import annotations
 
 import json
+import math
 import pkgutil
 from collections.abc import Iterable, Mapping
 from dataclasses import asdict, dataclass, field
@@ -669,7 +670,7 @@ class LossPredicateConfig:
 
 @dataclass(frozen=True)
 class ThroughputConfig:
-    """The throughput go/no-go spike scalars (§12 M2.5).
+    """Throughput protocols (§12 M2.5 projection and M5 measurement).
 
     Attributes:
         warmup_games: Leading games excluded from the measurement.
@@ -679,6 +680,7 @@ class ThroughputConfig:
         projection_plies_per_game: Plies/game the projection assumes.
         min_projected_games_per_hour: GO floor for the projected full-game
             self-play rate.
+        min_measured_games_per_hour: M5 full-loop measurement floor.
     """
 
     warmup_games: int
@@ -686,6 +688,7 @@ class ThroughputConfig:
     projection_sims: int
     projection_plies_per_game: int
     min_projected_games_per_hour: float
+    min_measured_games_per_hour: float
 
     def __post_init__(self) -> None:
         """Validate the spike scalars.
@@ -698,6 +701,9 @@ class ThroughputConfig:
         _positive(self.measure_games, "throughput.measure_games")
         _positive(self.projection_sims, "throughput.projection_sims")
         _positive(self.projection_plies_per_game, "throughput.projection_plies_per_game")
+        if not math.isfinite(self.min_measured_games_per_hour):
+            raise ValueError("throughput.min_measured_games_per_hour must be finite")
+        _positive(self.min_measured_games_per_hour, "throughput.min_measured_games_per_hour")
         _positive(self.min_projected_games_per_hour, "throughput.min_projected_games_per_hour")
 
 
@@ -1043,6 +1049,7 @@ def _throughput_from_dict(raw: Mapping[str, Any]) -> ThroughputConfig:
             "projection_sims",
             "projection_plies_per_game",
             "min_projected_games_per_hour",
+            "min_measured_games_per_hour",
         ),
         where,
     )
@@ -1051,6 +1058,7 @@ def _throughput_from_dict(raw: Mapping[str, Any]) -> ThroughputConfig:
         measure_games=_int(raw, "measure_games", where),
         projection_sims=_int(raw, "projection_sims", where),
         projection_plies_per_game=_int(raw, "projection_plies_per_game", where),
+        min_measured_games_per_hour=_float(raw, "min_measured_games_per_hour", where),
         min_projected_games_per_hour=_float(raw, "min_projected_games_per_hour", where),
     )
 

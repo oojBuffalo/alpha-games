@@ -1,19 +1,19 @@
 {
-  "_doc": "M3 full-Blokus (14x14) run config -- the real GPU acceptance run this milestone's evidence is drawn from (metadocs/blokus-duo-az-design-v0_5.md, D5/D6/D7/D10, section 6.2, section 12 M3). Every scalar here is either D-pinned in the design doc or the section-6.2 publish/checkpoint pin; a handful the doc leaves open for the M3 baseline (not itself a production run to convergence -- that is M5.5) are chosen here and documented per-field below. This is a core.run_identity.LaunchConfig, not a bare core.runconfig.RunConfig: num_actors/device/schema_version/runtime extend the schema at the top level, alongside every RunConfig field. tests/test_blokus_duo_config_file.py golden-checks this file; change the doc first, never this file alone.",
+  "_doc": "M5 full-board Blokus Duo (14x14) launch profile. See metadocs/blokus-duo-az-design-v0_5.md sections 6.2, 7 and 12 for the production pins, and docs/bench/m5-leaf-batch.md for the measured batch size. tests/test_blokus_duo_config_file.py checks both. Use --spike-games 350 for bounded acceptance. The full 6000-step run belongs to M5.5.",
 
   "name": "blokus_duo",
   "game": "blokus_duo",
   "game_config": "FULL_CONFIG",
 
   "self_play": {
-    "_doc": "D6 M3 validate tier: fixed 128 sims, no playout-cap randomization (core.actor.VALIDATE_TIER_SIMS). D10 k_temp = 8 (plies 0-7 sample ~N, argmax after). D7 root Dirichlet ε = 0.25, α-numerator 10.8 (alpha = 10.8 / #legal moves at the root). leaf_batch_size 1 = serial leaf inference, the recorded M3 configuration (section 12 M5 batches it). playout_cap_randomization false = every ply searched at the fixed sims; the four pcr_* scalars are the D6 schedule (plies 0-1 at sims; plies >= 2: mid 256 with probability 0.25, else fast 64), inert while the flag is off. With the flag on, sims is the always-full tier (512 at D6).",
-    "sims": 128,
+    "_doc": "D6 searches the first two plies at 512 simulations. Later plies use 256 with probability 0.25 and 64 otherwise. D12 stores only the 512 and 256 tiers. In docs/bench/m5-leaf-batch.md, 16 was the smallest leaf batch reaching at least 95% of the fastest measured games/GPU-hour. D10 samples from root visits for eight plies, then takes argmax. D7 uses root noise with epsilon 0.25 and alpha 10.8 divided by the legal move count.",
+    "sims": 512,
     "k_temp": 8,
     "dirichlet_eps": 0.25,
     "dirichlet_alpha_numerator": 10.8,
     "root_noise": true,
-    "leaf_batch_size": 1,
-    "playout_cap_randomization": false,
+    "leaf_batch_size": 16,
+    "playout_cap_randomization": true,
     "pcr_mid_sims": 256,
     "pcr_fast_sims": 64,
     "pcr_mid_probability": 0.25,
@@ -50,7 +50,7 @@
   },
 
   "loss_predicates": {
-    "_doc": "Non-material for this run's identity; the M2.5-style exit-gate windows, carried for schema parity -- M3 itself has no exit gate (that is the M2.5 gate this run's entry condition already references).",
+    "_doc": "Non-material M2.5 loss windows retained for schema compatibility. M5 uses the measured throughput gate.",
     "head_window_steps": 200,
     "tail_window_steps": 200,
     "policy_max_ratio": 0.7,
@@ -58,12 +58,13 @@
   },
 
   "throughput": {
-    "_doc": "Non-material for this run's identity; the section-12 M2.5 throughput protocol that already produced this run's entry-condition GO verdict (issue #66) -- carried for schema parity, not re-run by this config.",
+    "_doc": "Section 12 M5 requires at least 450 measured games/GPU-hour over the next 200 games after both 50 completions and 1024 stored positions. The M2.5 projection settings apply only to that earlier gate. All throughput fields are non-material for resume.",
     "warmup_games": 50,
     "measure_games": 200,
     "projection_sims": 128,
     "projection_plies_per_game": 35,
-    "min_projected_games_per_hour": 100
+    "min_projected_games_per_hour": 100,
+    "min_measured_games_per_hour": 450
   },
 
   "run_seed": 4096,
@@ -71,7 +72,7 @@
 
   "num_actors": 4,
   "device": "cuda",
-  "schema_version": 3,
+  "schema_version": 4,
   "runtime": {
     "refresh_poll_interval": 1.0,
     "pacing_poll_interval": 1.0,

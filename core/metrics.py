@@ -168,10 +168,13 @@ def parse_metrics_line(line: str | bytes) -> list[dict[str, Any]]:
         The line's records, in order.
 
     Raises:
-        ValueError: If the line is not valid JSON.
+        ValueError: For invalid JSON or a value other than a record or record array.
     """
     parsed = json.loads(line)
-    return parsed if isinstance(parsed, list) else [parsed]
+    records = parsed if isinstance(parsed, list) else [parsed]
+    if not all(isinstance(record, dict) for record in records):
+        raise ValueError("expected a metric object or an array of metric objects")
+    return records
 
 
 def iter_epoch_records(run_dir: Path | str, proc: str) -> Iterator[dict[str, Any]]:

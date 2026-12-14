@@ -268,6 +268,7 @@ NON_MATERIAL_FIELDS = (
     "throughput.projection_sims",
     "throughput.projection_plies_per_game",
     "throughput.min_projected_games_per_hour",
+    "throughput.min_measured_games_per_hour",
     "runtime.refresh_poll_interval",
     "runtime.pacing_poll_interval",
     "runtime.ceiling_poll_interval",
@@ -576,6 +577,13 @@ def _v1_run_dir(
     return root
 
 
+def _m3_launch_document() -> dict:
+    """Keep the historical controls fixed when the checked-in profile moves to M5."""
+    doc = load_launch_config(ROOT / "configs" / "blokus_duo.json").to_dict()
+    doc["self_play"].update(sims=128, playout_cap_randomization=False, leaf_batch_size=1)
+    return doc
+
+
 def test_the_v1_fixture_is_a_genuine_v1_document():
     raw = json.loads(V1_CONFIG_FIXTURE.read_text())
     assert raw["schema_version"] == 1 < LAUNCH_SCHEMA_VERSION
@@ -641,7 +649,7 @@ def test_a_v1_document_already_carrying_leaf_batch_size_is_rejected_not_overwrit
 def test_a_v1_cuda_run_refuses_resume_because_its_actors_ran_fp32(tmp_path):
     """A v1 CUDA actor had no autocast; resuming it now would switch precision."""
     root = _v1_run_dir(tmp_path)
-    live = load_launch_config(ROOT / "configs" / "blokus_duo.json")
+    live = LaunchConfig.from_dict(_m3_launch_document())
     assert live.device == "cuda" and live.run.self_play.leaf_batch_size == 1
 
     with pytest.raises(MaterialConfigDiffError) as excinfo:
@@ -649,13 +657,13 @@ def test_a_v1_cuda_run_refuses_resume_because_its_actors_ran_fp32(tmp_path):
     assert set(excinfo.value.material) == {"actor_inference_amp"}
 
 
-def test_a_v1_cpu_run_resumes_under_the_live_config_and_refuses_a_batched_one(tmp_path):
+def test_a_v1_cpu_run_resumes_under_the_m3_config_and_refuses_a_batched_one(tmp_path):
     """The migrated object serves the material diff: batch 1 matches, batch 4 does not."""
     root = _v1_run_dir(tmp_path)
     doc = json.loads(V1_CONFIG_FIXTURE.read_text())
     doc["device"] = "cpu"
     (root / "config.json").write_text(json.dumps(doc))
-    live_raw = load_launch_config(ROOT / "configs" / "blokus_duo.json").to_dict()
+    live_raw = _m3_launch_document()
     live_raw["device"] = "cpu"
     live = LaunchConfig.from_dict(live_raw)
     assert live.run.self_play.leaf_batch_size == 1
@@ -682,7 +690,7 @@ def test_an_older_document_migrates_to_pcr_off_with_sims_carried_through(tmp_pat
     raw, lc = read_stored_config_document(root)
 
     assert raw == json.loads(fixture.read_text())  # as stored, not migrated
-    assert lc.schema_version == LAUNCH_SCHEMA_VERSION == 3
+    assert lc.schema_version == LAUNCH_SCHEMA_VERSION == 4
     migrated = lc.run.self_play
     assert {key: getattr(migrated, key) for key in PCR_OFF_DEFAULTS} == PCR_OFF_DEFAULTS
     assert migrated.sims == raw["self_play"]["sims"] == 128
@@ -700,7 +708,7 @@ def test_a_batched_v2_run_keeps_its_leaf_batch_size_through_migration(tmp_path):
     _, lc = read_stored_config_document(root)
     assert lc.run.self_play.leaf_batch_size == 8
 
-    live_raw = load_launch_config(ROOT / "configs" / "blokus_duo.json").to_dict()
+    live_raw = _m3_launch_document()
     live_raw["self_play"]["leaf_batch_size"] = 8
     live = LaunchConfig.from_dict(live_raw)
     assert resolve_resume(root, live).effective_config == live
@@ -727,7 +735,7 @@ def test_an_older_document_already_carrying_a_pcr_key_is_rejected_not_overwritte
 
 
 @pytest.mark.parametrize("fixture", [V1_CONFIG_FIXTURE, V2_CONFIG_FIXTURE], ids=["v1", "v2"])
-def test_a_fixed_sim_run_resumes_under_the_live_config_and_refuses_a_pcr_one(tmp_path, fixture):
+def test_a_fixed_sim_run_resumes_under_the_m3_config_and_refuses_a_pcr_one(tmp_path, fixture):
     """An old fixed-sim run dir never continues under the D6 schedule.
 
     Both sides run on CPU, which isolates the self-play differences: on CUDA
@@ -739,7 +747,7 @@ def test_a_fixed_sim_run_resumes_under_the_live_config_and_refuses_a_pcr_one(tmp
     doc = json.loads(fixture.read_text())
     doc["device"] = "cpu"
     (root / "config.json").write_text(json.dumps(doc))
-    live_raw = load_launch_config(ROOT / "configs" / "blokus_duo.json").to_dict()
+    live_raw = _m3_launch_document()
     live_raw["device"] = "cpu"
     live = LaunchConfig.from_dict(live_raw)
     assert live.run.self_play.playout_cap_randomization is False
@@ -945,3 +953,31 @@ def test_resolve_fork_missing_parent_raises(tmp_path):
     lc = _launch_config()
     with pytest.raises(FileNotFoundError):
         resolve_fork(tmp_path / "nope", lc)
+
+
+def test_v3_migration_adds_only_the_verification_floor(tmp_path):
+    root, live = _write_run(tmp_path)
+    doc = live.to_dict()
+    doc["schema_version"] = 3
+    path = root / "config.json"
+    path.write_text(json.dumps(doc))
+    with pytest.raises(ValueError, match="min_measured_games_per_hour"):
+        read_stored_config_document(root)
+    del doc["throughput"]["min_measured_games_per_hour"]
+    path.write_text(json.dumps(doc))
+    assert read_stored_config_document(root) == (doc, live)
+    assert json.loads(path.read_text()) == doc
+    with pytest.raises(ValueError, match="schema_version mismatch"):
+        load_launch_config(path)
+
+
+def test_v1_to_m5_resume_reports_all_three_material_changes(tmp_path):
+    root = _v1_run_dir(tmp_path)
+    production = load_launch_config(ROOT / "configs" / "blokus_duo.json")
+    with pytest.raises(MaterialConfigDiffError) as error:
+        resolve_resume(root, production)
+    assert set(error.value.material) >= {
+        "self_play.leaf_batch_size",
+        "self_play.playout_cap_randomization",
+        "self_play.sims",
+    }

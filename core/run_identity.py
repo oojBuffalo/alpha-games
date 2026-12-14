@@ -43,6 +43,12 @@ forkable **run**:
   identity, free to change anything, whose lineage records where it came
   from rather than refusing to depart from it.
 
+Leaf batching changes search trajectories. PCR changes both search and which
+samples reach replay. Both are material even when a particular game happens
+to produce identical samples. The M5 measured throughput floor, like the M2.5
+projection floor, is read only by offline verification. A stored pre-v4 run
+acquires the §12 comparison threshold without changing its training protocol.
+
 This module imports nothing from ``games/`` -- it operates entirely on
 ``core.runconfig.RunConfig`` and plain JSON-shaped data, matching the
 repo-wide rule that ``core/`` stays game-agnostic (``games/`` may import this
@@ -91,7 +97,7 @@ NON_MATERIAL = "non_material"
 #:   effect on what an M3 run's actors/learner produce, so changing them
 #:   on resume cannot desynchronize a resumed run from its uninterrupted
 #:   twin. Classified non-material.
-#: * ``throughput.*`` is the M2.5 go/no-go spike-measurement protocol,
+#: * ``throughput.*`` covers M2.5 projection and M5 measurement,
 #:   likewise orthogonal to what a run's actors/learner do. Non-material.
 #: * ``training.checkpoint_selection`` selects *which already-produced*
 #:   checkpoint a later evaluation reads; it does not change what the
@@ -168,6 +174,7 @@ FIELD_CLASSIFICATION: dict[str, str] = {
     "throughput.projection_sims": NON_MATERIAL,
     "throughput.projection_plies_per_game": NON_MATERIAL,
     "throughput.min_projected_games_per_hour": NON_MATERIAL,
+    "throughput.min_measured_games_per_hour": NON_MATERIAL,
     # --- LaunchConfig's own fields (launcher-level, not part of RunConfig) ---
     "num_actors": MATERIAL,
     # "device" is intentionally absent: core.run_identity.diff_launch_configs
@@ -269,7 +276,8 @@ def _flatten(obj: Any, prefix: str = "") -> dict[str, Any]:
 #: * **2** -- adds ``self_play.leaf_batch_size`` (§12 M5).
 #: * **3** -- adds ``self_play.playout_cap_randomization`` and the four
 #:   ``self_play.pcr_*`` schedule scalars (D6, §12 M5).
-LAUNCH_SCHEMA_VERSION = 3
+#: * **4** -- adds the non-material M5 measurement floor.
+LAUNCH_SCHEMA_VERSION = 4
 
 
 @dataclass(frozen=True)
@@ -883,12 +891,26 @@ def _migrate_v2_to_v3(document: Mapping[str, Any]) -> dict[str, Any]:
     return migrated
 
 
+def _migrate_v3_to_v4(document: Mapping[str, Any]) -> dict[str, Any]:
+    """Supply the §12 verification threshold, preserving the original document."""
+    migrated = dict(document, schema_version=4)
+    throughput = document.get("throughput")
+    if isinstance(throughput, Mapping):
+        if "min_measured_games_per_hour" in throughput:
+            raise ValueError(
+                "stored config before schema 4 carries throughput.min_measured_games_per_hour"
+            )
+        migrated["throughput"] = {**throughput, "min_measured_games_per_hour": 450}
+    return migrated
+
+
 #: One step per superseded schema version: ``version -> (document at that
 #: version -> document at version + 1)``. A later schema bump appends its own
 #: step here and nowhere else; :func:`read_stored_config_document` chains them.
 _STORED_CONFIG_MIGRATIONS = {
     1: _migrate_v1_to_v2,
     2: _migrate_v2_to_v3,
+    3: _migrate_v3_to_v4,
 }
 
 
@@ -959,7 +981,10 @@ def read_run_record(root: Path | str) -> RunRecord:
         FileNotFoundError: If no ``run_record.json`` exists at ``root``.
     """
     path = Path(root) / RUN_RECORD_FILENAME
-    return RunRecord.from_dict(json.loads(path.read_text()))
+    raw = json.loads(path.read_text())
+    if not isinstance(raw, dict):
+        raise ValueError(f"{path}: expected a run record object")
+    return RunRecord.from_dict(raw)
 
 
 # --- resume / fork resolution --------------------------------------------------

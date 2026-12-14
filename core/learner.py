@@ -133,6 +133,7 @@ from core.metrics import EpochMetricsWriter, iter_epoch_records
 from core.network import Network, NetworkConfig
 from core.observability import (
     CHECKPOINT_PUBLISHED_KIND,
+    SERIES_LEARNER_AMP_ACTIVE,
     gauge_record,
     total_record,
 )
@@ -349,6 +350,7 @@ class LearnerDriver:
 
         self.window = ReplayWindow(self.shard_dir, game, capacity=training.replay_window)
         self.epoch_writer = EpochMetricsWriter(self.run_dir, LEARNER_PROC)
+        self._amp_recorded = False
 
         net_config = network_config if network_config is not None else NetworkConfig.from_game(game)
         resumed = select_resume_bundle(self.ckpt_dir, game)
@@ -640,7 +642,18 @@ class LearnerDriver:
         batch = collate(self.game, rows)
         if self.device != "cpu":
             batch = batch.to(self.device)
-        return train_step(self.net, self.optimizer, self.scaler, batch)
+        return train_step(
+            self.net,
+            self.optimizer,
+            self.scaler,
+            batch,
+            observe_amp=None if self._amp_recorded else self._observe_amp,
+        )
+
+    def _observe_amp(self, active: bool) -> None:
+        """Record the actual learner autocast and GradScaler state once per launch."""
+        self.epoch_writer.append(gauge_record(SERIES_LEARNER_AMP_ACTIVE, float(active)))
+        self._amp_recorded = True
 
     # --- publication + the checkpoint_published marker ----------------------
 

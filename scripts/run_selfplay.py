@@ -1,7 +1,7 @@
-"""The M3 self-play run entrypoint: launch, resume, fork, verify (§12 M3, issue #63).
+"""The M3/M5 self-play run entrypoint: launch, resume, fork, verify (§12 M3, issue #63).
 
-One config-driven CLI that launches -- or resumes, or forks -- the fixed-128-
-sim self-play baseline (actors + learner + metrics, ``core.ipc.launch_run``)
+One config-driven CLI that launches -- or resumes, or forks -- the configured
+self-play loop (actors + learner + metrics, ``core.ipc.launch_run``)
 from a single recorded ``core.run_identity.LaunchConfig``, and separately
 checks a completed run's durable artifacts against the milestone's GPU-
 acceptance criteria (``core.acceptance``).
@@ -24,9 +24,10 @@ Usage::
     # including in material fields -- that is a fork's whole purpose.
     python3 scripts/run_selfplay.py configs/blokus_duo.json --fork-from runs/blokus_duo/<run-id>
 
-    # A bounded run: stop every process once 310 games have completed
+    # A bounded run: stop every process once 350 games have completed
     # run-wide (all actors together), recording a ``spike_stop`` marker.
-    python3 scripts/run_selfplay.py configs/blokus_duo.json --spike-games 310
+    python3 scripts/run_selfplay.py configs/blokus_duo.json --spike-games 350
+    python3 scripts/run_selfplay.py --verify-spike runs/blokus_duo/<run-id>
 
     # After a GPU acceptance run completes:
     python3 scripts/run_selfplay.py --verify-acceptance runs/blokus_duo/<run-id>
@@ -361,8 +362,8 @@ def cmd_fork(
     return launched
 
 
-def cmd_verify_acceptance(run_dir: Path | str) -> int:
-    """Check a run directory against the M3 GPU-acceptance criteria and print the result.
+def cmd_verify_acceptance(run_dir: Path | str, *, spike: bool = False) -> int:
+    """Check a run directory against the selected GPU-acceptance criteria and print the result.
 
     Args:
         run_dir: The run directory to verify.
@@ -379,7 +380,9 @@ def cmd_verify_acceptance(run_dir: Path | str) -> int:
     # a run launched under an older schema still verifies.
     launch_config = read_stored_config(root)
     game = build_game_factory(launch_config.run)()
-    report = verify_acceptance(root, game, launch_config.run)
+    report = verify_acceptance(
+        root, game, launch_config.run, spike=spike, num_actors=launch_config.num_actors
+    )
     print(report.render())
     return 0 if report.passed else 1
 
@@ -392,13 +395,13 @@ def build_arg_parser() -> argparse.ArgumentParser:
     """
     parser = argparse.ArgumentParser(
         prog="run_selfplay.py",
-        description="Launch, resume, fork, or verify the M3 self-play baseline.",
+        description="Launch, resume, fork, or verify self-play for M3 or M5.",
     )
     parser.add_argument(
         "config",
         nargs="?",
         default=None,
-        help="path to a launch-config JSON file (required unless --verify-acceptance)",
+        help="path to a launch-config JSON file (omit when verifying a run)",
     )
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--resume", metavar="RUN_DIR", default=None, help="resume an existing run")
@@ -409,7 +412,10 @@ def build_arg_parser() -> argparse.ArgumentParser:
         "--verify-acceptance",
         metavar="RUN_DIR",
         default=None,
-        help="check a run directory against the M3 GPU-acceptance criteria and exit",
+        help="check a run directory as an M3 baseline or an M5 production run and exit",
+    )
+    mode.add_argument(
+        "--verify-spike", metavar="RUN_DIR", help="verify a completed bounded M5 throughput spike"
     )
     parser.add_argument(
         "--max-games-per-actor",
@@ -464,11 +470,25 @@ def main(argv: list[str] | None = None) -> int:
     parser = build_arg_parser()
     args = parser.parse_args(argv)
 
-    if args.verify_acceptance is not None:
-        return cmd_verify_acceptance(args.verify_acceptance)
+    if args.verify_spike is not None or args.verify_acceptance is not None:
+        if (
+            args.config is not None
+            or args.spike_games is not None
+            or args.no_block
+            or args.max_games_per_actor is not None
+            or args.max_learner_steps is not None
+            or args.shutdown_grace_seconds != DEFAULT_SHUTDOWN_GRACE_SECONDS
+        ):
+            parser.error("verification reads a run directory and accepts no launch options")
+        try:
+            if args.verify_spike is not None:
+                return cmd_verify_acceptance(args.verify_spike, spike=True)
+            return cmd_verify_acceptance(args.verify_acceptance)
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            parser.error(f"cannot read run evidence: {exc}")
 
     if args.config is None:
-        parser.error("config is required unless --verify-acceptance is given")
+        parser.error("config is required unless verifying a run")
     # Refused here, before any mode writes a run's provenance.
     try:
         _check_stop_arguments(args.spike_games, args.shutdown_grace_seconds)
@@ -480,7 +500,7 @@ def main(argv: list[str] | None = None) -> int:
     block = not args.no_block
     try:
         if args.resume is not None:
-            cmd_resume(
+            launched = cmd_resume(
                 args.config,
                 args.resume,
                 max_games_per_actor=args.max_games_per_actor,
@@ -490,7 +510,7 @@ def main(argv: list[str] | None = None) -> int:
                 shutdown_grace_seconds=args.shutdown_grace_seconds,
             )
         elif args.fork_from is not None:
-            cmd_fork(
+            launched = cmd_fork(
                 args.config,
                 args.fork_from,
                 max_games_per_actor=args.max_games_per_actor,
@@ -500,7 +520,7 @@ def main(argv: list[str] | None = None) -> int:
                 shutdown_grace_seconds=args.shutdown_grace_seconds,
             )
         else:
-            cmd_launch(
+            launched = cmd_launch(
                 args.config,
                 max_games_per_actor=args.max_games_per_actor,
                 max_learner_steps=args.max_learner_steps,
@@ -511,6 +531,12 @@ def main(argv: list[str] | None = None) -> int:
     except MaterialConfigDiffError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
+    if args.spike_games is not None:
+        root = launched.metrics_writer.run_dir
+        if not launched.spike_completed:
+            print(f"Spike did not reach a clean bounded stop in {root}", file=sys.stderr)
+            return 1
+        print(f"Spike completed in {root}")
     return 0
 
 

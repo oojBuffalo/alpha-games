@@ -48,6 +48,13 @@ import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from core.benchmark_hardware import (  # noqa: E402
+    CANONICAL_GPU_SUBSTRING,
+    is_canonical_hardware,
+)
+from core.benchmark_hardware import (
+    CANONICAL_MIN_VRAM_GIB as CANONICAL_MIN_VRAM_GIB,
+)
 from core.network import Network, NetworkConfig  # noqa: E402
 from core.train import Batch, collate, make_optimizer, make_scaler, train_step  # noqa: E402
 from games.blokus_duo.actions import IN_BOUNDS_ACTIONS  # noqa: E402
@@ -63,8 +70,6 @@ SIMULATIONS = 512
 # 4060 Ti 16 GB. The VRAM floor tells the 16 GB card apart from the 8 GB
 # variant, which reports the same device name.
 CANONICAL_BATCH_SIZES = (128, 256, 512)
-CANONICAL_GPU_SUBSTRING = "4060 Ti"
-CANONICAL_MIN_VRAM_GIB = 15.0
 
 
 @dataclass(frozen=True)
@@ -139,22 +144,6 @@ def require_cuda() -> None:
         "(§7: batch 256, benchmark 128/256/512, on the RTX 4060 Ti 16 GB). "
         "A CPU timing would be meaningless for the decision, so there is no "
         "CPU fallback; run this on the GPU box."
-    )
-
-
-def is_canonical_hardware(gpu_name: str, total_memory_bytes: int) -> bool:
-    """Whether the device is the documented 4060 Ti 16 GB.
-
-    Args:
-        gpu_name: ``torch.cuda.get_device_name`` of the benchmarked device.
-        total_memory_bytes: Device memory; the floor distinguishes the 8 GB
-            4060 Ti variant, which reports the same name.
-
-    Returns:
-        True iff the name and memory match the canonical-artifact contract.
-    """
-    return (
-        CANONICAL_GPU_SUBSTRING in gpu_name and _gib(total_memory_bytes) >= CANONICAL_MIN_VRAM_GIB
     )
 
 

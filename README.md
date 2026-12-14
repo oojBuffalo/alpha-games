@@ -10,8 +10,10 @@ behind a stable `Game` interface, targeting a single consumer GPU.
 
 Proof-of-concept game: Blokus Duo (14×14, 2-player). The design doc is the source of truth —
 [`metadocs/blokus-duo-az-design-v0_5.md`](metadocs/blokus-duo-az-design-v0_5.md); `CLAUDE.md`
-is the compressed operational digest. The milestone plan lives in the design doc §12; this
-repo is currently at **M0** (engine skeleton + correctness net).
+is the compressed operational digest. The milestone plan lives in §12.
+[M5 passed](docs/bench/m5-throughput.md) at **656.88 games/GPU-hour**
+on the RTX 4060 Ti. The [evaluation preflight](docs/bench/m5_5-preflight.md)
+exceeded the 5% slowdown limit in all eight trials. Production is on hold.
 
 > [!IMPORTANT]
 > The design doc is the source of truth. Decisions D1–D12 are pinned — if the code needs to
@@ -80,7 +82,62 @@ pin, `docs/bench/m2-train-step.md` is observational only, and CI never runs it.
 python3 scripts/bench_train_step.py --out docs/bench/m2-train-step.md
 ```
 
-<!-- TODO: self-play / training entrypoint — not yet built (M3+) -->
+### M5 hardware protocol
+
+The [seven-point sweep](docs/bench/m5-leaf-batch.md) selected **batch 16**.
+Batch 64 was fastest at 674.86 games/GPU-hour. The preregistered rule
+sets the cutoff at 95% of that rate, or 641.11. Batch 16 was the
+smallest to qualify at 641.61. The full profile uses the 512/256/64
+schedule and drops fast-tier positions. An M3 run
+cannot resume under these settings. Use `--fork-from` for a new lineage.
+
+To reproduce the sweep, use an idle RTX 4060 Ti 16 GB with CUDA and
+preserve the seven independent run directories under `runs/blokus_duo/`.
+
+```sh
+python3 scripts/bench_leaf_batch.py --out docs/bench/m5-leaf-batch.md
+```
+
+After interruption, repeat `--reuse RUN_DIR` for each completed point.
+A point with an insufficient window needs a fresh longer run. Never reduce
+the 50-game warm-up or the following 200-game measurement. The start also
+requires 1,024 stored positions, which can take longer than 50 games.
+
+The evidence table retains unrounded rates, launch IDs and config hashes.
+Run `python3 -m pytest tests/test_blokus_duo_config_file.py` to check
+the production config against the measured selection. A serial winner
+requires revisiting §12 before promotion.
+
+Launch a **separate** bounded acceptance run. The report checks the selection
+and rejects every sweep run ID, even if a directory was moved or renamed.
+Use the new directory for verification and reporting.
+
+```sh
+python3 scripts/run_selfplay.py configs/blokus_duo.json --spike-games 350
+python3 scripts/run_selfplay.py --verify-spike RUN_DIR
+python3 scripts/report_m5_throughput.py RUN_DIR --out docs/bench/m5-throughput.md
+```
+
+The launch command prints the run directory. It exits 1 if the game target
+was missed or a worker failed. A `child_failed` record preserves an unexpected
+exit code even if the remaining actors reached the target. Both verification
+and `--reuse` reject such a run. Start that point again in a fresh directory.
+
+The [independent run](docs/bench/m5-throughput.md) passed all 16 checks.
+It stored 5,603 positions/hour. Only one learner step fell in the timed
+window, so the replay-based schedule remains conditional.
+
+The measured floor is 450 games/GPU-hour. The checklist also requires
+the recorded 16 GB GPU, observed mixed precision, D6 simulation counts,
+genuine skipped turns, agreement between metrics and replay shards, and a
+clean bounded stop. A failure returns to §12 before production.
+The 100 games/hour projection floor belongs to M2.5.
+
+`--verify-acceptance RUN_DIR` preserves the ten checks for an M3 run.
+On a PCR production run it also checks M5 evidence and rejects spike runs.
+Launch JSON uses schema 4. Stored config versions 1–3 migrate in memory
+without rewriting their provenance. Use `--fork-from RUN_DIR` to change
+search budgets, PCR or batch size.
 
 ## Project Layout
 

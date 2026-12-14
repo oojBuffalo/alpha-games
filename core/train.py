@@ -31,6 +31,7 @@ from typing import Any
 import numpy as np
 import torch
 
+from core.amp import AmpMode
 from core.game import Game, assert_v1_envelope
 from core.losses import LossBreakdown, composite_loss, pad_sparse_targets, sparse_policy_loss
 
@@ -274,6 +275,8 @@ def train_step(
     optimizer: torch.optim.Optimizer,
     scaler: torch.amp.GradScaler,
     batch: Batch,
+    *,
+    observe_amp: Callable[[bool], None] | None = None,
 ) -> LossBreakdown:
     """Run one optimization step of the §7 composite loss under AMP.
 
@@ -290,6 +293,7 @@ def train_step(
         optimizer: The D5 optimizer (``make_optimizer``).
         scaler: The AMP scaler (``make_scaler``); disabled off-CUDA.
         batch: A collated ``Batch`` (``collate``).
+        observe_amp: Optional measurement inside the forward autocast context.
 
     Returns:
         The detached ``LossBreakdown`` — per-component losses for
@@ -303,6 +307,8 @@ def train_step(
     device_type = batch.planes.device.type
     optimizer.zero_grad(set_to_none=True)
     with torch.autocast(device_type=device_type, enabled=device_type == "cuda"):
+        if observe_amp is not None:
+            observe_amp(AmpMode.resolve(device_type).observed() and scaler.is_enabled())
         logits, value, aux_pred = net(batch.planes)
         policy = sparse_policy_loss(logits, batch.legal_ids, batch.visit_counts)
         parts = composite_loss(policy, value, batch.z, aux_pred, batch.aux, batch.aux_weights)

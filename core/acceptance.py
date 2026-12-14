@@ -1,4 +1,4 @@
-"""M3 GPU-acceptance-run verification (§12 M3's actual milestone evidence, issue #63).
+"""M3 and M5 GPU-acceptance-run verification (§12 M3's actual milestone evidence, issue #63).
 
 The tiny CPU tests elsewhere in this repo prove the actor/learner/IPC
 *mechanics*; the milestone's real evidence is a recorded run of the full
@@ -20,12 +20,19 @@ checkpoints follows (``core.replay_shard.read_shard``,
 
 from __future__ import annotations
 
+import math
+import re
 from dataclasses import dataclass
 from pathlib import Path
+from zipfile import BadZipFile
 
-from core.actor import VALIDATE_TIER_SIMS
+from core import observability as obs
+from core.actor import VALIDATE_TIER_SIMS, validate_actor_self_play_config
+from core.artifact_fingerprint import FingerprintMismatchError
+from core.benchmark_hardware import is_canonical_hardware
 from core.checkpoint import list_published_versions
 from core.game import Game
+from core.metrics import iter_epoch_records, list_procs
 from core.observability import (
     SERIES_CONSECUTIVE_MOVER_TRANSITIONS,
     SERIES_GAMES_COMPLETED,
@@ -34,8 +41,9 @@ from core.observability import (
     SERIES_SIMS_RUN,
     reduce_run,
 )
-from core.replay_shard import GameId, SampleRecord, read_shard
+from core.replay_shard import GameId, ShardInvariantError, read_shard
 from core.replay_window import samples_drawn
+from core.run_identity import STORAGE_POLICY_D12_DROP, read_run_record
 from core.runconfig import RunConfig
 
 #: The milestone's floor for "at least 20 full games" (design constraints).
@@ -94,107 +102,293 @@ class AcceptanceReport:
         return "\n".join(lines)
 
 
-def _scan_shards(shard_dir: Path, game: Game) -> dict[GameId, list[SampleRecord]]:
-    """Read every shard under ``shard_dir`` and group its records by game id.
+@dataclass(frozen=True)
+class _ShardEvidence:
+    games: set[GameId]
+    samples: int
+    versions: set[int]
+    consecutive_game: GameId | None
 
-    Reads shard files directly (``core.replay_shard.read_shard``, the checked
-    reader) rather than through ``core.replay_window.ReplayWindow`` -- this
-    checker wants every record from every shard ever written, live or
-    already evicted from a learner's in-memory window, since eviction never
-    deletes a shard's *evidence* of games having been played, only the
-    learner's willingness to keep sampling it.
 
-    Args:
-        shard_dir: The run's shard directory.
-        game: The adapter to validate every shard's fingerprint against.
-
-    Returns:
-        Every observed game id mapped to its records, each list sorted by
-        ``ply``.
-    """
-    by_game: dict[GameId, list[SampleRecord]] = {}
-    if not shard_dir.exists():
-        return by_game
+def _scan_shards(shard_dir: Path, game: Game, *, all_plies: bool) -> _ShardEvidence:
+    """Decode one shard at a time. Keep no planes or visit vectors across shards."""
+    games: set[GameId] = set()
+    versions: set[int] = set()
+    samples = 0
+    movers: dict[GameId, list[tuple[int, int]]] = {}
     for path in sorted(shard_dir.glob("shard-*.npz")):
-        data = read_shard(path, game)
-        for record in data.records:
-            by_game.setdefault(record.game_id, []).append(record)
-    for records in by_game.values():
-        records.sort(key=lambda r: r.ply)
-    return by_game
+        shard = read_shard(path, game)
+        samples += len(shard.records)
+        for record in shard.records:
+            games.add(record.game_id)
+            versions.add(record.model_version)
+            if all_plies:
+                movers.setdefault(record.game_id, []).append((record.ply, record.mover))
+    # Under D12 adjacent stored samples can have intervening dropped plies.
+    # Only an all-stored run can supply this evidence directly.
+    for game_id, rows in movers.items():
+        rows.sort()
+        if any(a[1] == b[1] for a, b in zip(rows, rows[1:], strict=False)):
+            return _ShardEvidence(games, samples, versions, game_id)
+    return _ShardEvidence(games, samples, versions, None)
 
 
-def _consecutive_mover_game(by_game: dict[GameId, list[SampleRecord]]) -> GameId | None:
-    """Return a game id whose stored samples include two consecutive same-mover plies.
-
-    Valid only for a run that stored every ply, which is every run with
-    playout-cap randomization off (the M3 fixed-128-sims tier): there, two
-    adjacent *stored* records sharing a mover is exactly a consecutive-mover
-    (blocked-skip) sequence in the real game. A run with it on drops its
-    fast-search positions (D12), so two adjacent stored records can share a
-    mover with no skip between them -- in strictly alternating play, whenever
-    an odd number of plies was dropped between them. (The game contract does
-    not assume alternation, so a gap says nothing either way about a skip.)
-    :func:`verify_acceptance` does not call this for such a run.
-
-    Args:
-        by_game: Every observed game's ply-sorted records
-            (:func:`_scan_shards`).
-
-    Returns:
-        The first matching game id in iteration order, or ``None``.
-    """
-    for game_id, records in by_game.items():
-        if any(a.mover == b.mover for a, b in zip(records, records[1:], strict=False)):
-            return game_id
-    return None
+def fresh_run_id(root: Path) -> str:
+    """Use the launch identity even when the evidence directory has been moved."""
+    record = read_run_record(root)
+    if record.lineage is not None or record.storage_policy != STORAGE_POLICY_D12_DROP:
+        raise ValueError(f"{root}: expected a fresh run under D12")
+    if not re.fullmatch(r"[A-Za-z0-9._-]+", record.run_id):
+        raise ValueError(f"{root}: invalid run id")
+    return record.run_id
 
 
-def verify_acceptance(run_dir: Path | str, game: Game, run_config: RunConfig) -> AcceptanceReport:
-    """Validate one run directory against the M3 GPU-acceptance criteria.
+def check_actor_amp(root: Path, actors: set[str], window: obs.WindowedRun) -> CheckResult:
+    """Require real CUDA and an observation from every expected actor."""
+    # The reducer checks every observed gauge. Also require a reading from
+    # each actor, so a missing actor cannot hide behind a healthy peer.
+    missing = []
+    for actor in sorted(actors):
+        gauges = [
+            r
+            for r in iter_epoch_records(root, f"actor-{actor}")
+            if r.get("kind") == obs.KIND_GAUGE and r.get("series") == obs.SERIES_ACTOR_AMP_ACTIVE
+        ]
+        if (
+            not gauges
+            or any(r.get("value") != 1 for r in gauges)
+            or (window.window_end is not None and gauges[0]["timestamp"] > window.window_end)
+        ):
+            missing.append(actor)
+    # Check the recorded device of the measured segment, independent of
+    # the host running verification. Old fixed-tier runs never need this.
+    start = {}
+    for marker in iter_epoch_records(root, "orchestrator"):
+        if marker.get("kind") == obs.KIND_SEGMENT_START and (
+            window.window_end is None or marker["timestamp"] <= window.window_end
+        ):
+            start = marker
+    gpu = start.get("gpu_name")
+    memory = start.get("gpu_memory_bytes")
+    return CheckResult(
+        "real CUDA and observed actor AMP on RTX 4060 Ti 16 GB",
+        window.is_cuda is True
+        and is_canonical_hardware(gpu, memory)
+        and window.actor_amp_active is True
+        and bool(actors)
+        and not missing,
+        f"CUDA={window.is_cuda}, GPU={gpu}, bytes={memory}, AMP={window.actor_amp_active}, "
+        f"missing or inactive actors={missing}",
+    )
 
-    Args:
-        run_dir: The run's root directory (``core.run_identity.run_root``'s
-            return value for the acceptance run).
-        game: The adapter the run's stored config names (built via
-            ``games.registry`` by the caller).
-        run_config: The run's protocol (``core.run_identity.read_stored_config
-            (run_dir).run``), for ``training.batch_size``/``publish_interval``
-            and the self-play budget, which M3 pins at the fixed-128 validate
-            tier (D6) with playout-cap randomization off. With that flag on,
-            the consecutive-mover check is also reported failed as not
-            evaluable: its stored-sample test is invalid once fast-search
-            positions are dropped (:func:`_consecutive_mover_game`), and this
-            checklist does not read the ``consecutive_mover_transitions``
-            series that replaces it.
 
-    Returns:
-        The full checklist. Never raises for a failing run -- a check that
-        cannot even be evaluated (e.g. no shards at all) reports failed with
-        an explanatory detail, exactly like any other failing check.
-    """
-    run_dir = Path(run_dir)
-    shard_dir = run_dir / "shards"
-    ckpt_dir = run_dir / "checkpoints"
-    checks: list[CheckResult] = []
+def check_spike_stop(root: Path, games: int | float, *, minimum_target: int = 1) -> CheckResult:
+    """Check the bounded stop against all child timestamps, including in-flight work."""
+    markers = list(iter_epoch_records(root, "orchestrator"))
+    kinds = [r["kind"] for r in markers]
+    complete = kinds == [obs.KIND_SEGMENT_START, obs.KIND_SPIKE_STOP, obs.KIND_SEGMENT_END]
+    if complete:
+        start, stop, end = markers
+        target = stop.get("target")
+        seen = stop.get("games_completed")
+        complete = (
+            type(target) is int
+            and type(seen) is int
+            and minimum_target <= target <= seen <= games
+            and start["timestamp"] <= stop["timestamp"] <= end["timestamp"]
+            # Check the actual segment, independently of whether a
+            # throughput window could be formed. In-flight games may
+            # finish after spike_stop, but never after segment_end.
+            and all(
+                start["timestamp"] <= row["timestamp"] <= end["timestamp"]
+                for proc in list_procs(root)
+                if proc == "learner" or proc.startswith("actor-")
+                for row in iter_epoch_records(root, proc)
+            )
+        )
+    return CheckResult(
+        "fresh spike_stop then segment_end without shutdown_forced",
+        complete,
+        f"orchestrator records={kinds}",
+    )
 
-    self_play = run_config.self_play
+
+def _m5_checks(
+    root: Path,
+    config: RunConfig,
+    totals: dict[str, float],
+    games: int,
+    samples: int,
+    actors: set[str],
+    spike: bool,
+) -> list[CheckResult]:
+    """Check the §12 window, then reconcile whole-run counters with durable games."""
+    play = config.self_play
+    try:
+        validate_actor_self_play_config(play)
+        valid = play.leaf_batch_size > 1
+        detail = f"leaf_batch_size={play.leaf_batch_size} (must exceed one)"
+    except ValueError as exc:
+        valid, detail = False, str(exc)
+    checks = [CheckResult("D6 schedule with batched inference", valid, detail)]
+    protocol = config.throughput
+    window = obs.reduce_window(
+        root,
+        batch_size=config.training.batch_size,
+        warmup_games=protocol.warmup_games,
+        measure_games=protocol.measure_games,
+        replay_warmup_positions=config.training.replay_warmup_positions,
+    )
+    rate = window.games_per_hour
+    floor = protocol.min_measured_games_per_hour
     checks.append(
         CheckResult(
-            f"self-play at the fixed-{VALIDATE_TIER_SIMS}-sim validate tier (D6)",
-            not self_play.playout_cap_randomization and self_play.sims == VALIDATE_TIER_SIMS,
-            f"sims={self_play.sims}, "
-            f"playout_cap_randomization={self_play.playout_cap_randomization}",
+            f"windowed games/GPU-hour after {protocol.warmup_games} games and "
+            f"{config.training.replay_warmup_positions} stored positions",
+            rate is not None
+            and math.isfinite(rate)
+            and rate >= floor
+            and window.games_in_window == protocol.measure_games,
+            window.reason
+            or (
+                f"{rate} vs floor {floor}, games {window.start_game_ordinal} "
+                f"to {window.end_game_ordinal} ({window.binding_condition})"
+            ),
         )
     )
 
-    by_game = _scan_shards(shard_dir, game)
-    num_games = len(by_game)
+    full = totals.get(obs.SERIES_MOVES_FULL_512, 0)
+    mid = totals.get(obs.SERIES_MOVES_MID_256, 0)
+    fast = totals.get(obs.SERIES_MOVES_FAST_64, 0)
+    fraction = window.mid_tier_fraction
+    # Pre-registered sanity band, not a statistical test of D6's p=0.25.
+    checks.append(
+        CheckResult(
+            "PCR tier mix",
+            all(
+                x is not None and x > 0
+                for x in (window.moves_full_512, window.moves_mid_256, window.moves_fast_64)
+            )
+            and fraction is not None
+            and 0.15 <= fraction <= 0.35,
+            f"window full={window.moves_full_512}, mid={window.moves_mid_256}, "
+            f"fast={window.moves_fast_64}, mid fraction={fraction} (0.15–0.35)",
+        )
+    )
+    expected_sims = full * play.sims + mid * play.pcr_mid_sims + fast * play.pcr_fast_sims
+    sims = totals.get(SERIES_SIMS_RUN)
+    checks.append(
+        CheckResult(
+            "D6 budget matches completed simulations",
+            sims == expected_sims,
+            f"simulations={sims} vs {expected_sims} from tier counts",
+        )
+    )
+    stored = totals.get(obs.SERIES_POSITIONS_STORED)
+    played = totals.get(obs.SERIES_POSITIONS_PLAYED)
+    completed = totals.get(SERIES_GAMES_COMPLETED)
+    checks.append(
+        CheckResult(
+            "D12 counters agree with shards",
+            stored == samples == full + mid
+            and played == samples + fast
+            and completed == games
+            and full == games * play.pcr_full_plies,
+            f"games={completed} vs {games} ids, stored={stored} vs {samples} samples, "
+            f"played={played}, full+mid={full + mid}, fast={fast}",
+        )
+    )
+
+    checks.append(check_actor_amp(root, actors, window))
+    learner_amp = obs.observed_learner_amp(root, window.window_end)
+    checks.append(
+        CheckResult(
+            "observed learner AMP",
+            learner_amp is True,
+            f"autocast and GradScaler through window end={learner_amp}",
+        )
+    )
+    if spike:
+        checks.append(check_spike_stop(root, games))
+    else:
+        kinds = [r["kind"] for r in iter_epoch_records(root, "orchestrator")]
+        checks.append(
+            CheckResult(
+                "production run",
+                not {
+                    obs.KIND_SPIKE_STOP,
+                    obs.KIND_SHUTDOWN_FORCED,
+                    obs.KIND_CHILD_FAILED,
+                }.intersection(kinds),
+                f"orchestrator records={kinds}",
+            )
+        )
+    return checks
+
+
+def verify_acceptance(
+    run_dir: Path | str,
+    game: Game,
+    run_config: RunConfig,
+    *,
+    spike: bool = False,
+    num_actors: int | None = None,
+) -> AcceptanceReport:
+    """Read M3 baseline or PCR production evidence, or explicitly a bounded M5 spike.
+
+    A spike can end before the first 200-step publish. Its actors must have
+    played the seeded checkpoint but cannot be required to reload a successor.
+    """
+    root = Path(run_dir)
+    play = run_config.self_play
+    pcr = play.playout_cap_randomization
+    if spike and not pcr:
+        return AcceptanceReport(
+            (CheckResult("M5 spike", False, "requires playout-cap randomization"),)
+        )
+    checks = []
+    if not pcr:
+        checks.append(
+            CheckResult(
+                f"self-play at the fixed-{VALIDATE_TIER_SIMS}-sim validate tier (D6)",
+                play.sims == VALIDATE_TIER_SIMS,
+                f"sims={play.sims}, playout_cap_randomization={pcr}",
+            )
+        )
+    try:
+        evidence = _scan_shards(root / "shards", game, all_plies=not pcr)
+    except (
+        OSError,
+        ValueError,
+        KeyError,
+        BadZipFile,
+        ShardInvariantError,
+        FingerprintMismatchError,
+    ) as exc:
+        return AcceptanceReport((CheckResult("shards readable", False, str(exc)),))
+    try:
+        return _verify_metrics(root, run_config, evidence, checks, spike, num_actors)
+    except (OSError, ValueError, KeyError, TypeError, OverflowError) as exc:
+        # Complete but malformed records are evidence failures. The reader
+        # already ignores an unterminated last line after a crash.
+        return AcceptanceReport((CheckResult("metrics readable", False, str(exc)),))
+
+
+def _verify_metrics(
+    root: Path,
+    run_config: RunConfig,
+    evidence: _ShardEvidence,
+    checks: list[CheckResult],
+    spike: bool,
+    num_actors: int | None,
+) -> AcceptanceReport:
+    pcr = run_config.self_play.playout_cap_randomization
+    num_games = len(evidence.games)
     checks.append(
         CheckResult(
             "shards readable",
             True,
-            f"{sum(len(r) for r in by_game.values())} sample(s) across {num_games} game(s) decoded",
+            f"{evidence.samples} sample(s) across {num_games} game(s) decoded",
         )
     )
     checks.append(
@@ -204,46 +398,54 @@ def verify_acceptance(run_dir: Path | str, game: Game, run_config: RunConfig) ->
             f"{num_games} distinct game id(s) observed across all shards",
         )
     )
+    reduced = reduce_run(root)
+    if pcr:
+        count = reduced.totals.get(SERIES_CONSECUTIVE_MOVER_TRANSITIONS, 0)
+        skip = math.isfinite(count) and count >= 1 and int(count) == count
+        detail = f"{SERIES_CONSECUTIVE_MOVER_TRANSITIONS}={count}"
+    else:
+        skip = evidence.consecutive_game is not None
+        detail = (
+            f"game {evidence.consecutive_game}"
+            if skip
+            else "no game had two consecutive stored samples sharing a mover"
+        )
+    checks.append(
+        CheckResult("at least one consecutive-mover (blocked-skip) sequence", skip, detail)
+    )
 
-    if run_config.self_play.playout_cap_randomization:
-        # Fail closed: on this run the stored-sample test can name a game as
-        # evidence with no skip played -- in strictly alternating play,
-        # whenever an odd number of plies was dropped between two stored ones.
+    published = list_published_versions(root / "checkpoints")
+    if spike:
+        try:
+            run_id = fresh_run_id(root)
+            ids = {game_id[0] for game_id in evidence.games}
+            provenance = CheckResult(
+                "fresh D12 run identity",
+                ids == {run_id},
+                f"run={run_id}, shard runs={sorted(ids)}",
+            )
+        except (OSError, KeyError, ValueError, TypeError) as exc:
+            provenance = CheckResult("fresh D12 run identity", False, str(exc))
+        checks.append(provenance)
         checks.append(
             CheckResult(
-                "at least one consecutive-mover (blocked-skip) sequence",
-                False,
-                "not evaluable: this run has playout-cap randomization on, so its "
-                "fast-search positions were dropped and two adjacent stored samples "
-                "sharing a mover no longer show a player moving twice running; such "
-                "a run is outside this M3 check's scope, and the complete count is "
-                f"the {SERIES_CONSECUTIVE_MOVER_TRANSITIONS} "
-                "series, which this checklist does not read",
+                "seeded checkpoint used",
+                0 in published and 0 in evidence.versions and 0 in reduced.checkpoints,
+                f"published={published}, played={sorted(evidence.versions)}",
             )
         )
     else:
-        consecutive_game = _consecutive_mover_game(by_game)
         checks.append(
             CheckResult(
-                "at least one consecutive-mover (blocked-skip) sequence",
-                consecutive_game is not None,
-                f"game {consecutive_game}"
-                if consecutive_game is not None
-                else "no game had two consecutive stored samples sharing a mover",
+                "actor reload observed (some game played at model_version >= 1)",
+                any(v >= 1 for v in evidence.versions),
+                f"model_version(s) played: {sorted(evidence.versions)}",
             )
         )
-
-    versions_played = {r.model_version for records in by_game.values() for r in records}
-    checks.append(
-        CheckResult(
-            "actor reload observed (some game played at model_version >= 1)",
-            any(v >= 1 for v in versions_played),
-            f"model_version(s) played: {sorted(versions_played)}",
-        )
-    )
-
-    reduced = reduce_run(run_dir)
-    learner_step = int(reduced.totals.get(SERIES_LEARNER_STEP, 0.0))
+    steps = reduced.totals.get(SERIES_LEARNER_STEP, 0.0)
+    if not math.isfinite(steps) or steps < 0 or steps != int(steps):
+        raise ValueError(f"invalid learner_step total: {steps}")
+    learner_step = int(steps)
     drawn = samples_drawn(learner_step, run_config.training.batch_size)
     checks.append(
         CheckResult(
@@ -254,24 +456,27 @@ def verify_acceptance(run_dir: Path | str, game: Game, run_config: RunConfig) ->
         )
     )
 
-    published = list_published_versions(ckpt_dir)
-    checks.append(
-        CheckResult(
-            "at least one published checkpoint beyond the seeded v0",
-            any(v >= 1 for v in published),
-            f"published versions: {list(published)}",
+    if not spike:
+        checks.append(
+            CheckResult(
+                "at least one published checkpoint beyond the seeded v0",
+                any(v >= 1 for v in published),
+                f"published versions: {list(published)}",
+            )
         )
-    )
-    checks.append(
-        CheckResult(
-            "at least one full publish interval of learner steps",
-            learner_step >= run_config.training.publish_interval,
-            f"learner_step={learner_step}, publish_interval={run_config.training.publish_interval}",
+        checks.append(
+            CheckResult(
+                "at least one full publish interval of learner steps",
+                learner_step >= run_config.training.publish_interval,
+                f"learner_step={learner_step}, "
+                f"publish_interval={run_config.training.publish_interval}",
+            )
         )
-    )
 
     missing_series = [
-        name for name in _REQUIRED_POSITIVE_SERIES if reduced.totals.get(name, 0.0) <= 0
+        name
+        for name in _REQUIRED_POSITIVE_SERIES
+        if not 0 < reduced.totals.get(name, 0.0) < math.inf
     ]
     checks.append(
         CheckResult(
@@ -290,4 +495,11 @@ def verify_acceptance(run_dir: Path | str, game: Game, run_config: RunConfig) ->
         )
     )
 
+    if pcr:
+        actors = {gid[1] for gid in evidence.games}
+        if num_actors is not None:
+            actors.update(str(i) for i in range(num_actors))
+        checks.extend(
+            _m5_checks(root, run_config, reduced.totals, num_games, evidence.samples, actors, spike)
+        )
     return AcceptanceReport(checks=tuple(checks))
