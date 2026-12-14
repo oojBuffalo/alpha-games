@@ -11,9 +11,10 @@ behind a stable `Game` interface, targeting a single consumer GPU.
 Proof-of-concept game: Blokus Duo (14×14, 2-player). The design doc is the source of truth —
 [`metadocs/blokus-duo-az-design-v0_5.md`](metadocs/blokus-duo-az-design-v0_5.md); `CLAUDE.md`
 is the compressed operational digest. The milestone plan lives in §12.
-The [anchor-mask engine](docs/bench/blokus-legality.md) selected batch 32 in a fresh
-[GPU sweep](docs/bench/m5-leaf-batch.md). A separate acceptance run and
-evaluation preflight are required before production.
+[M5 passed](docs/bench/m5-throughput.md) at **1,883.30 games/GPU-hour**
+on the RTX 4060 Ti. The [clock audit](docs/bench/blokus-legality.md#clock-audit)
+confirmed the batch choice and verdict. Production awaits a new
+evaluation preflight.
 
 > [!IMPORTANT]
 > The design doc is the source of truth. Decisions D1–D12 are pinned — if the code needs to
@@ -122,6 +123,10 @@ The launch command prints the run directory. It exits 1 if the game target
 was missed or a worker failed. A `child_failed` record preserves an unexpected
 exit code even if the remaining actors reached the target. Both verification
 and `--reuse` reject such a run. Start that point again in a fresh directory.
+
+The [independent run](docs/bench/m5-throughput.md) passed all 16 checks.
+It stored 15,754 positions/hour. Only one learner step fell in the timed
+window, so the replay-based schedule remains conditional.
 
 The [earlier M5 pass](https://github.com/oojBuffalo/alpha-games/blob/c26e8b68fc47c65c78b48a8bad8e557b7f3487b6/docs/bench/m5-throughput.md) and
 [evaluation preflight](docs/bench/m5_5-preflight.md) used placement scans.
