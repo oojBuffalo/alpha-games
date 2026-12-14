@@ -24,6 +24,7 @@ from core import MCTS
 from core.network import (
     Network,
     NetworkConfig,
+    _state_tensor,
     make_batched_network_evaluator,
     make_network_evaluator,
 )
@@ -222,6 +223,36 @@ def test_evaluator_accepts_surface_preserving_wrapper():
     for a in restricted:
         assert priors[a] == pytest.approx(unrestricted[a], rel=1e-9)
     assert -1.0 <= value <= 1.0
+
+
+def test_shared_plane_input_restores_order_and_keeps_the_tensor_fallback():
+    # Equal but distinct planes, repeated references and non-binary values.
+    a = ((0.5, 0.25),)
+    b = ((-1.0, 0.0),)
+    planes = (a, b, a, tuple(list(b)), b, a)
+    device = torch.device("cpu")
+    expected = torch.tensor(planes, dtype=torch.float32)
+    for source in (planes, expected, list(planes)):
+        inputs = _state_tensor(source, device, deduplicate=True)
+        assert torch.equal(inputs, expected)
+        assert inputs.is_contiguous()
+        assert inputs.dtype == torch.float32
+
+
+@pytest.mark.parametrize("game,net", [(BLOKUS, BLOKUS_NET), (OTHELLO, OTHELLO_NET)])
+def test_shared_plane_input_preserves_values_and_restricted_logits(game, net):
+    direct = make_network_evaluator(net, game)
+    compact = make_network_evaluator(net, game, deduplicate_planes=True)
+    initial = game.initial_state()
+    first = list(game.legal_moves(initial))[0]
+    wrapper = _OpeningRestricted(game, lambda action: action == first)
+    state = initial
+    # Repetition and a return to the opening exercise changes of mover and inventory.
+    for _ in range(5):
+        assert compact(game, state) == direct(game, state)
+        state = game.apply(state, list(game.legal_moves(state))[0])
+    assert compact(wrapper, initial) == direct(wrapper, initial)
+    assert set(compact(wrapper, initial)[1]) == {first}
 
 
 def test_evaluator_accepts_the_runner_opening_restriction_wrapper():
