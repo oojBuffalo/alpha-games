@@ -141,7 +141,12 @@ from core.mcts import Evaluator
 from core.metrics import _EPOCH_PATTERN, list_procs, metrics_dir, parse_metrics_line
 from core.observability import CHECKPOINT_PUBLISHED_KIND, KIND_DELTA, SERIES_GAMES_COMPLETED
 from core.replay_shard import _atomic_write_json
-from core.run_identity import read_run_record, read_stored_config
+from core.run_identity import (
+    compute_document_hash,
+    read_run_record,
+    read_stored_config,
+    read_stored_config_document,
+)
 from core.runconfig import _check_keys, _int, _non_empty, _positive, _str
 from core.runner import AgentFactory, play_pairs
 from core.seeding import PURPOSE_EVAL, derive_seed
@@ -1799,11 +1804,49 @@ class _ReportCoalescer:
             self.reported_through = version
 
 
+def _check_trial_boundaries(off: Mapping, on: Mapping, warmup: int) -> None:
+    """Check the common restore, OFF then ON ordering and any recorded play interval."""
+    if off["end_monotonic"] > on["start_monotonic"]:
+        raise ValueError("OFF must finish before ON starts on the same monotonic clock")
+    if off["start_completed_games"] != on["start_completed_games"]:
+        raise ValueError("both windows must begin at the same completed-game count")
+
+    restore = off["restored_checkpoint"]
+    if isinstance(restore, Mapping):
+        for key in ("restored_games", "restored_steps"):
+            if key in restore and (type(restore[key]) is not int or restore[key] < 0):
+                raise ValueError(f"{key} must be a non-negative integer")
+        if "restored_games" in restore:
+            if off["start_completed_games"] != restore["restored_games"] + warmup:
+                raise ValueError("the warmup must begin at restored_games")
+        if "restored_steps" in restore and any(
+            window["start_learner_steps"] < restore["restored_steps"] for window in (off, on)
+        ):
+            raise ValueError("a learner counter precedes restored_steps")
+
+    if "eval_games" in on and (type(on["eval_games"]) is not int or on["eval_games"] < 1):
+        raise ValueError("eval_games must be a positive integer")
+    timing = ("eval_call_start", "eval_call_end", "eval_elapsed")
+    if any(key in on for key in timing):
+        start, end, elapsed = (on[key] for key in timing)
+        if any(type(t) not in (int, float) or not math.isfinite(t) for t in (start, end, elapsed)):
+            raise ValueError("ON evaluation timing must be finite")
+        # The play timer excludes call overhead. Allow all overhead on either side.
+        if (
+            start < off["end_monotonic"]
+            or not 0 < elapsed <= end - start
+            or end - elapsed > on["start_monotonic"]
+            or start + elapsed < on["end_monotonic"]
+        ):
+            raise ValueError("recorded evaluation must cover the entire ON window")
+
+
 def compare_liveness_throughput(
     windows: Mapping[str, Any] | None,
     *,
     eval_device: str | None = None,
     throughput_counts: Mapping[str, int] | None = None,
+    training_config_hash: str | None = None,
     eval_execution: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Compare matched single-GPU off/on windows after a fixed game warmup.
@@ -1821,6 +1864,8 @@ def compare_liveness_throughput(
             each arm discards ``throughput.warmup_games`` completions and times
             the next ``throughput.measure_games``); the evidence's counts must
             equal them exactly, so a shorter, transient window cannot pass.
+        training_config_hash: The watched run's original config digest, when
+            validating evidence for a specific run.
         eval_execution: The harness's latest launch execution record
             (:func:`read_eval_execution`), or ``None`` before any launch. The
             ON arm must record its own ``eval_workers``/``eval_torch_threads``;
@@ -1866,6 +1911,11 @@ def compare_liveness_throughput(
         for key in ("restored_checkpoint", "config_identity", "hardware_identity", "seeds"):
             if not off[key] or off[key] != on[key]:
                 raise ValueError(f"off/on {key} must identify the same restored trial conditions")
+        if training_config_hash is not None and off["config_identity"] not in (
+            training_config_hash,
+            f"sha256:{training_config_hash}",
+        ):
+            raise ValueError("config_identity differs from the watched training config")
         if off["eval_active"] is not False or on["eval_active"] is not True:
             raise ValueError("eval must be idle OFF and active throughout ON")
         if eval_device is None:
@@ -1920,11 +1970,19 @@ def compare_liveness_throughput(
                 raise ValueError(f"{name}: counters must be integers")
             rates[name] = 3600 * measure / (end - start)
             steps_per_second[name] = (steps_end - steps_start) / (end - start)
-    except (KeyError, TypeError) as exc:
+            if not all(0 < r < math.inf for r in (rates[name], steps_per_second[name])):
+                raise ValueError(f"{name}: throughput rates must be positive and finite")
+        _check_trial_boundaries(off, on, warmup)
+    except (KeyError, TypeError, OverflowError) as exc:
         raise ValueError(f"invalid throughput window evidence: {exc}") from exc
     if eval_execution is not None:
-        launched = {key: eval_execution[key] for key in ("workers", "torch_threads")}
-        if launched != on_execution:
+        if not isinstance(eval_execution, Mapping):
+            raise ValueError("invalid eval launch record")
+        on_execution["device"] = on["eval_device"]
+        launched = {key: eval_execution.get(key) for key in on_execution}
+        if launched != on_execution or any(
+            type(launched[key]) is not int for key in ("workers", "torch_threads")
+        ):
             return {
                 "throughput_degradation": None,
                 "throughput_breached": None,
@@ -1935,6 +1993,8 @@ def compare_liveness_throughput(
                 "throughput_windows": windows,
             }
     degradation = 1 - rates["harness_on"] / rates["harness_off"]
+    if not math.isfinite(degradation):
+        raise ValueError("throughput degradation must be finite")
     return {
         "throughput_degradation": degradation,
         "throughput_breached": degradation > LIVENESS_MAX_THROUGHPUT_DEGRADATION + 1e-12,
@@ -1956,12 +2016,13 @@ LIVENESS_OBSERVATION_RULE = {
         "after training ends"
     ),
     "throughput": (
-        "paired A/B from one restored learner checkpoint: OFF (harness idle) then ON "
+        "paired A/B from one restored learner checkpoint and the watched config digest, "
+        "matching game counters on a common monotonic clock: OFF (harness idle) then ON "
         "(harness playing at production S on its configured device, recording its "
         "worker count and intra-op threads); each arm discards warmup_games "
         "completed games, then times exactly measure_games; degradation = 1 - "
         "ON_rate/OFF_rate, breach strictly above max_throughput_degradation; an ON "
-        "arm whose workers/threads differ from the harness's latest launch "
+        "arm whose device/workers/threads differ from the harness's latest launch "
         "execution is insufficient data"
     ),
     "in_run_series": (
@@ -2061,13 +2122,15 @@ class _MetricsTail:
         return rows
 
 
-def _stored_throughput_counts(run_dir) -> dict[str, int] | None:
-    """The watched run's configured A/B counts, or ``None`` with no stored config."""
+def _stored_throughput_profile(run_dir) -> tuple[dict[str, int] | None, str | None]:
+    """Return the configured counts and the digest before in-memory schema migration."""
     try:
-        throughput = read_stored_config(run_dir).run.throughput
+        raw, launch = read_stored_config_document(run_dir)
     except FileNotFoundError:
-        return None
-    return {"warmup_games": throughput.warmup_games, "measure_games": throughput.measure_games}
+        return None, None
+    throughput = launch.run.throughput
+    counts = {"warmup_games": throughput.warmup_games, "measure_games": throughput.measure_games}
+    return counts, compute_document_hash(raw)
 
 
 def _stored_eval_device(run_dir) -> str | None:
@@ -2104,18 +2167,24 @@ def build_liveness_report(
     Raises:
         EvalWriterBusyError: If ``throughput_windows`` is given while a harness
             holds the writer lock.
+        ValueError: If new evidence is invalid or mismatches the current launch.
+            Previously stored evidence is left intact.
     """
     run_dir = Path(run_dir)
     k_total = watched_k_total(run_dir)
     eval_device = eval_device or _stored_eval_device(run_dir)
     if throughput_windows is not None:
         with _writer_lock(run_dir):
-            compare_liveness_throughput(
+            counts, digest = _stored_throughput_profile(run_dir)
+            verdict = compare_liveness_throughput(
                 throughput_windows,
                 eval_device=eval_device,
-                throughput_counts=_stored_throughput_counts(run_dir),
+                throughput_counts=counts,
+                training_config_hash=digest,
                 eval_execution=read_eval_execution(run_dir),
             )
+            if verdict["throughput_reason"] is not None:
+                raise ValueError(verdict["throughput_reason"])
             _atomic_write_json(
                 eval_dir(run_dir) / "liveness-throughput.json", dict(throughput_windows)
             )
@@ -2140,7 +2209,7 @@ class _LivenessMonitor:
         self.run_dir = Path(run_dir)
         self.k_total = k_total
         self.eval_device = eval_device
-        self.throughput_counts = _stored_throughput_counts(run_dir)
+        self.throughput_counts, self.config_hash = _stored_throughput_profile(run_dir)
         self.path = eval_dir(run_dir) / "liveness.jsonl"
         self.tail = _MetricsTail(run_dir, k_total)
         self.samples = []
@@ -2202,13 +2271,19 @@ class _LivenessMonitor:
 
     def report(self, *, write=True):
         throughput_path = eval_dir(self.run_dir) / "liveness-throughput.json"
-        windows = json.loads(throughput_path.read_text()) if throughput_path.exists() else None
-        throughput = compare_liveness_throughput(
-            windows,
-            eval_device=self.eval_device,
-            throughput_counts=self.throughput_counts,
-            eval_execution=read_eval_execution(self.run_dir),
-        )
+        try:
+            windows = json.loads(throughput_path.read_text()) if throughput_path.exists() else None
+            throughput = compare_liveness_throughput(
+                windows,
+                eval_device=self.eval_device,
+                throughput_counts=self.throughput_counts,
+                training_config_hash=self.config_hash,
+                eval_execution=read_eval_execution(self.run_dir),
+            )
+        except ValueError as exc:
+            # An incompatible saved A/B must not interrupt publish-time lag monitoring.
+            throughput = compare_liveness_throughput(None)
+            throughput["throughput_reason"] = f"insufficient_data: {exc}"
         ordered = sorted(self.samples, key=lambda sample: sample["published_version"])
         consecutive = 0
         breached = False

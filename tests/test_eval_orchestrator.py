@@ -111,7 +111,9 @@ from core.run_identity import (
     LAUNCH_SCHEMA_VERSION,
     LaunchConfig,
     RunRecord,
+    compute_document_hash,
     read_stored_config,
+    read_stored_config_document,
     write_provenance,
 )
 from core.runconfig import MICRO_RUN_CONFIG_PATH
@@ -1856,8 +1858,8 @@ def test_liveness_constants_golden():
         eval_protocol.LIVENESS_BREACH_CONSECUTIVE,
         eval_protocol.LIVENESS_MAX_THROUGHPUT_DEGRADATION,
         eval_protocol.LIVENESS_OBSERVATION_RULE_VERSION,
-    ) == (4, 2, 0.05, 2)
-    assert eval_run.LIVENESS_OBSERVATION_RULE["version"] == 2
+    ) == (4, 2, 0.05, 3)
+    assert eval_run.LIVENESS_OBSERVATION_RULE["version"] == 3
     assert set(eval_run.LIVENESS_OBSERVATION_RULE) == {
         "version",
         "lag",
@@ -1965,7 +1967,8 @@ def _throughput_windows(on_duration=100, *, warmup_games=5, measure_games=10):
         "harness_off": {**common, "end_monotonic": 1100.0, "eval_active": False},
         "harness_on": {
             **common,
-            "end_monotonic": 1000.0 + on_duration,
+            "start_monotonic": 1200.0,
+            "end_monotonic": 1200.0 + on_duration,
             "eval_active": True,
             "eval_sims": 512,
             "eval_device": "cpu",
@@ -1974,6 +1977,134 @@ def _throughput_windows(on_duration=100, *, warmup_games=5, measure_games=10):
             "eval_checkpoint": "sha256:fixed-eval",
         },
     }
+
+
+def _watched_windows(run_dir, duration=100):
+    raw, launch = read_stored_config_document(run_dir)
+    counts = launch.run.throughput
+    windows = _throughput_windows(
+        duration, warmup_games=counts.warmup_games, measure_games=counts.measure_games
+    )
+    for arm in ("harness_off", "harness_on"):
+        windows[arm]["config_identity"] = compute_document_hash(raw)
+    return windows
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"start_monotonic": 1099.0},
+        {"start_monotonic": 800.0, "end_monotonic": 900.0},
+        {"start_completed_games": 6, "end_completed_games": 16},
+        {"eval_call_start": 1150.0},
+        {"eval_call_start": 1150.0, "eval_call_end": 1350.0, "eval_elapsed": 149.0},
+        {"eval_call_start": 1150.0, "eval_call_end": 1350.0, "eval_elapsed": 201.0},
+        {"eval_call_start": 1150.0, "eval_call_end": 1350.0, "eval_elapsed": float("nan")},
+        {"eval_games": 0},
+    ],
+)
+def test_liveness_rejects_contradictory_windows(change):
+    windows = _throughput_windows()
+    windows["harness_on"].update(change)
+    with pytest.raises(ValueError):
+        eval_run.compare_liveness_throughput(
+            windows, eval_device="cpu", throughput_counts=_UNIT_COUNTS
+        )
+
+
+def test_liveness_checks_the_restore_and_conservative_play_interval():
+    windows = _throughput_windows()
+    restore = {"restored_games": 16, "restored_steps": 100}
+    for side in ("harness_off", "harness_on"):
+        arm = windows[side]
+        arm.update(restored_checkpoint=restore, start_completed_games=21, end_completed_games=31)
+    windows["harness_on"].update(eval_call_start=1150, eval_call_end=1350, eval_elapsed=150)
+
+    def compare():
+        return eval_run.compare_liveness_throughput(
+            windows, eval_device="cpu", throughput_counts=_UNIT_COUNTS
+        )
+
+    assert compare()["throughput_breached"] is False
+    restore["restored_games"] = 15
+    with pytest.raises(ValueError, match="restored_games"):
+        compare()
+    restore.update(restored_games=16, restored_steps=101)
+    with pytest.raises(ValueError, match="restored_steps"):
+        compare()
+
+
+def test_liveness_rejects_nonfinite_derived_rates():
+    windows = _throughput_windows()
+    windows["harness_off"].update(start_monotonic=0, end_monotonic=1e-307)
+    with pytest.raises(ValueError, match="finite"):
+        eval_run.compare_liveness_throughput(
+            windows, eval_device="cpu", throughput_counts=_UNIT_COUNTS
+        )
+
+
+@pytest.mark.parametrize(
+    "execution",
+    [
+        {"workers": 1, "torch_threads": 6, "device": "cuda"},
+        {"workers": True, "torch_threads": 6, "device": "cpu"},
+        {"workers": 1, "torch_threads": 6},
+    ],
+)
+def test_liveness_requires_a_matching_launch_record(execution):
+    result = eval_run.compare_liveness_throughput(
+        _throughput_windows(),
+        eval_device="cpu",
+        throughput_counts=_UNIT_COUNTS,
+        eval_execution=execution,
+    )
+    assert result["throughput_breached"] is None
+    assert result["throughput_reason"].startswith("insufficient_data")
+
+
+def test_liveness_uses_the_original_training_digest_after_migration(tmp_path):
+    _build_watched_run(tmp_path, k_total=1, versions=[])
+    source = ROOT / "tests" / "fixtures" / "run_identity" / "config_v1.json"
+    (tmp_path / "config.json").write_bytes(source.read_bytes())
+    windows = _watched_windows(tmp_path)
+    report = eval_run.build_liveness_report(tmp_path, throughput_windows=windows, eval_device="cpu")
+    assert report["throughput_breached"] is False
+    assert (tmp_path / "config.json").read_bytes() == source.read_bytes()
+
+
+def test_liveness_rejects_upload_for_a_different_execution_without_overwriting(tmp_path):
+    _build_watched_run(tmp_path, k_total=1)
+    windows = _watched_windows(tmp_path)
+    eval_run.write_eval_execution(tmp_path, device="cpu", workers=1, torch_threads=6)
+    eval_run.build_liveness_report(tmp_path, throughput_windows=windows, eval_device="cpu")
+    path = tmp_path / "eval" / "liveness-throughput.json"
+    saved = path.read_bytes()
+    windows["harness_on"]["eval_workers"] = 2
+    with pytest.raises(ValueError, match="insufficient_data"):
+        eval_run.build_liveness_report(tmp_path, throughput_windows=windows, eval_device="cpu")
+    assert path.read_bytes() == saved
+
+
+def test_liveness_validates_watched_config_before_replacing_evidence(tmp_path):
+    _build_watched_run(tmp_path, k_total=1)
+    evidence = tmp_path / "eval" / "liveness-throughput.json"
+    windows = _watched_windows(tmp_path)
+    for arm in ("harness_off", "harness_on"):
+        windows[arm]["config_identity"] = "sha256:" + windows[arm]["config_identity"]
+    eval_run.build_liveness_report(tmp_path, throughput_windows=windows, eval_device="cpu")
+    saved = evidence.read_bytes()
+    for arm in ("harness_off", "harness_on"):
+        windows[arm]["config_identity"] = "0" * 64
+    with pytest.raises(ValueError, match="config_identity"):
+        eval_run.build_liveness_report(tmp_path, throughput_windows=windows, eval_device="cpu")
+    assert evidence.read_bytes() == saved
+
+    # A stale file from a prior launch must not stop lag monitoring or qualify this one.
+    evidence.write_text(json.dumps(windows))
+    report = eval_run.build_liveness_report(tmp_path, eval_device="cpu")
+    assert report["throughput_breached"] is None
+    assert "config_identity" in report["throughput_reason"]
+    assert json.loads(evidence.read_text()) == windows
 
 
 @pytest.mark.parametrize("duration, breached", [(100, False), (100 / 0.95, False), (120, True)])
@@ -2034,7 +2165,7 @@ def test_liveness_report_rejects_counts_off_the_watched_run_config(tmp_path):
     with pytest.raises(ValueError, match="throughput.warmup_games=50"):
         eval_run.build_liveness_report(tmp_path, throughput_windows=windows, eval_device="cpu")
     assert not (tmp_path / "eval" / "liveness-throughput.json").exists()
-    matched = _throughput_windows(warmup_games=50, measure_games=200)
+    matched = _watched_windows(tmp_path)
     report = eval_run.build_liveness_report(tmp_path, throughput_windows=matched, eval_device="cpu")
     assert report["throughput_breached"] is False
     assert report["constants"]["throughput_counts"] == {"warmup_games": 50, "measure_games": 200}
@@ -2045,16 +2176,12 @@ def test_liveness_cli_records_and_reuses_counterfactual_evidence(tmp_path):
     config = _eval_config(tmp_path)
     config_path = _write_eval_config_file(tmp_path / "eval-input.json", config)
     windows_path = tmp_path / "windows.json"
-    stored = read_stored_config(tmp_path).run.throughput
-    windows_path.write_text(
-        json.dumps(
-            _throughput_windows(
-                120, warmup_games=stored.warmup_games, measure_games=stored.measure_games
-            )
-        )
-    )
+    windows_path.write_text(json.dumps(_watched_windows(tmp_path, 120)))
     report = run_eval.cmd_liveness(config_path, windows_path)
     assert report["throughput_breached"] is True
+    windows_path.write_text("null")
+    with pytest.raises(ValueError, match="JSON object"):
+        run_eval.cmd_liveness(config_path, windows_path)
     assert run_eval.cmd_liveness(config_path)["throughput_windows"] == report["throughput_windows"]
     assert eval_run.compare_liveness_throughput(None)["throughput_breached"] is None
 
@@ -2609,10 +2736,7 @@ def test_liveness_throughput_is_insufficient_under_a_different_launch_execution(
 
 def test_liveness_report_judges_the_ab_against_the_latest_launch_execution(tmp_path):
     _build_watched_run(tmp_path, k_total=1)
-    stored = read_stored_config(tmp_path).run.throughput
-    windows = _throughput_windows(
-        120, warmup_games=stored.warmup_games, measure_games=stored.measure_games
-    )
+    windows = _watched_windows(tmp_path, 120)
     report = eval_run.build_liveness_report(tmp_path, throughput_windows=windows, eval_device="cpu")
     assert report["throughput_breached"] is True
     eval_run.write_eval_execution(tmp_path, device="cpu", workers=4, torch_threads=3)
