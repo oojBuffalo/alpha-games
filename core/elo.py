@@ -40,6 +40,75 @@ def _expected(delta: float) -> float:
     return 1.0 / (1.0 + 10.0 ** (-delta / 400.0))
 
 
+_BISECTIONS = 80
+# From the normal 1,600-point span, 48 halvings leave about 6e-12 Elo.
+# A shorter prediction is easier to verify but saves fewer score evaluations.
+_PREDICTED_STEPS = 48
+_ELO_SCALE = 400.0 / math.log(10.0)
+
+
+def _predict_rating(
+    current: float, actual: float, opponents: list[tuple[float, int]], lo: float, hi: float
+) -> float:
+    """Use up to five Newton steps to guess where bisection will go."""
+    for _ in range(5):
+        expected = slope = 0.0
+        for other, games in opponents:
+            p = _expected(current - other)
+            expected += games * p
+            slope += games * p * (1.0 - p)
+        if not slope:
+            break
+        # The derivative of expected score is slope / _ELO_SCALE.
+        step = (actual - expected) * _ELO_SCALE / slope
+        if not lo < current + step < hi:
+            break
+        current += step
+        if abs(step) < 1e-7:
+            break
+    return current
+
+
+def _coordinate_rating(current: float, actual: float, opponents: list[tuple[float, int]]) -> float:
+    """Run the original bisection with a checked shortcut for its early comparisons."""
+
+    def expected_at(r: float) -> float:
+        return sum(n * _expected(r - other) for other, n in opponents)
+
+    lo, hi = current - 800.0, current + 800.0
+    while expected_at(lo) > actual:
+        lo -= 800.0
+    while expected_at(hi) < actual:
+        hi += 800.0
+
+    guess = _predict_rating(current, actual, opponents, lo, hi)
+    a, b = lo, hi
+    for _ in range(_PREDICTED_STEPS):
+        mid = (a + b) / 2.0
+        if mid < guess:
+            a = mid
+        else:
+            b = mid
+
+    # Every predicted lower midpoint is <= a and every upper one >= b.
+    # Monotonicity proves all those decisions at once, with the original
+    # strict comparison. On a miss we still have the untouched bracket.
+    steps = _BISECTIONS
+    if expected_at(a) < actual <= expected_at(b):
+        lo, hi = a, b
+        steps -= _PREDICTED_STEPS
+    for _ in range(steps):
+        mid = (lo + hi) / 2.0
+        if mid == lo or mid == hi:
+            # Either update gives the same midpoint from here on.
+            break
+        if expected_at(mid) < actual:
+            lo = mid
+        else:
+            hi = mid
+    return (lo + hi) / 2.0
+
+
 def fit_elo(
     matches: Iterable[Match],
     anchor: str,
@@ -141,21 +210,8 @@ def fit_elo(
                 continue
             actual = sum(score for _, score, _ in opponents[name])
 
-            def expected_at(r: float, name: str = name) -> float:
-                return sum(n * _expected(r - ratings[j]) for j, _, n in opponents[name])
-
-            lo, hi = ratings[name] - 800.0, ratings[name] + 800.0
-            while expected_at(lo) > actual:
-                lo -= 800.0
-            while expected_at(hi) < actual:
-                hi += 800.0
-            for _ in range(80):  # bisection: expected_at is monotone in r
-                mid = (lo + hi) / 2.0
-                if expected_at(mid) < actual:
-                    lo = mid
-                else:
-                    hi = mid
-            new_r = (lo + hi) / 2.0
+            fixed = [(ratings[j], n) for j, _, n in opponents[name]]
+            new_r = _coordinate_rating(ratings[name], actual, fixed)
             biggest_move = max(biggest_move, abs(new_r - ratings[name]))
             ratings[name] = new_r
         if biggest_move < tol:
