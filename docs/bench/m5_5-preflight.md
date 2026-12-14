@@ -16,6 +16,33 @@ hardware, seeds and hashes.
 | Eval device | Workers × threads | OFF | ON | Slowdown | Learner steps OFF / ON | Verdict | Evidence |
 | --- | ---: | ---: | ---: | ---: | ---: | --- | --- |
 | CUDA | 4 × 2 | 615.85 | 429.59 | 30.24% | 165 / 185 | Breach | [Windows](m5_5-cuda-w4-t2.json) |
+| CPU | 4 × 2 | 619.58 | 420.85 | 32.07% | 165 / 179 | Breach | [Windows](m5_5-cpu-w4-t2.json) |
+| CPU | 4 × 1 | 616.58 | 442.21 | 28.28% | 170 / 181 | Breach | [Windows](m5_5-cpu-w4-t1.json) |
+| CPU | 2 × 2 | 620.91 | 501.15 | 19.29% | 168 / 175 | Breach | [Windows](m5_5-cpu-w2-t2.json) |
+| CPU | 2 × 1 | 618.65 | 524.04 | 15.29% | 172 / 174 | Breach | [Windows](m5_5-cpu-w2-t1.json) |
+| CPU | 1 × 2 | 611.41 | 550.84 | 9.91% | 167 / 166 | Breach | [Windows](m5_5-cpu-w1-t2.json) |
+| CPU | 1 × 1 | 602.30 | 561.13 | 6.84% | 170 / 170 | Breach | [Windows](m5_5-cpu-w1-t1.json) |
+
+All six CPU settings in the fallback order also exceeded 5%. The best
+was one worker with one thread at **6.84%**. Each arm used the full set
+of 12 logical CPUs. No valid pair was repeated or omitted.
+
+### Timing audit
+
+The initial two-worker, one-thread CPU trial stopped during verification
+of OFF. The observed completion at one boundary disagreed with the
+merged per-actor timestamp order. It had no ON arm and contributes no
+rate. The replacement restarted from the original snapshot and logged
+each detected completion. Its OFF trace had two adjacent timestamp
+inversions away from the boundaries. Both boundary ordinals, both
+learner counters and the ON interval verified.
+
+Across the seven complete pairs, the largest difference between a
+boundary actor timestamp and detection on the wall clock was 4.87 ms.
+Monotonic spans were 2.9–4.6% longer than the differences between the
+corresponding wall-clock records on this WSL host. The paired results
+use monotonic time throughout, as §9 requires. §12 uses wall-clock
+records for its separate M5 gate.
 
 ## Procedure
 

@@ -255,6 +255,8 @@ Blokus Duo declares a **Klein four-group**: identity, 180° rotation, main-diago
 
 **CPU fallback order, set before testing.** Keep training on CUDA. Use the October checkpoints and the same immutable M5 learner, optimizer and replay snapshot for every pair. Test CPU evaluation in descending order of measured isolated games/hour, with `(workers, threads)` equal to (4, 2), (4, 1), (2, 2), (2, 1), (1, 2), then (1, 1). Run fresh OFF and ON arms per setting. Retain every result and stop at the first setting within 5%. A missing or interrupted observation needs a complete replacement pair. A valid breach stands. Only a passing execution can replace the provisional CUDA profile for a **new** production namespace. If none passes, revisit execution before spending production GPU-hours. The eleven protocol pins and D1–D12 stay fixed.
 
+**2026-12-14 — CPU results and next execution test.** [All six unrestricted CPU settings](../docs/bench/m5_5-preflight.md) breached 5%. One worker with one thread was closest at 6.84%. Test that same evaluator on a separate physical core. On this i7-8700K, reserve CPUs 10–11 (the two siblings of core 5) for evaluation and restrict training to CPUs 0–9 in both arms. Use one fresh OFF/ON pair, the same restore and eval checkpoints, the original clocks, counts, and unchanged threshold. Record the masks and absolute rates. The purpose is to remove scheduling contention while evaluation runs continuously. The result applies only to that execution. Do not transfer it to an unrestricted launch or change an existing eval namespace.
+
 ---
 
 ## 10. Resolved decisions (D1–D12)

@@ -1,0 +1,83 @@
+{
+  "harness_off": {
+    "config_identity": "c00972a05e06d17033be00ba5c6b3d0044464e6c089486342b3553cc9f293728",
+    "end_actor_timestamp": 1797176208.894907,
+    "end_completed_games": 266,
+    "end_detection_seconds": 0.004865169525146484,
+    "end_learner_steps": 354,
+    "end_monotonic": 132313.572365659,
+    "eval_active": false,
+    "hardware_identity": {
+      "device": "cuda",
+      "gpu_memory_bytes": 17175019520,
+      "gpu_name": "NVIDIA GeForce RTX 4060 Ti",
+      "is_cuda": true,
+      "torch_version": "2.13.0+cu130"
+    },
+    "restored_checkpoint": {
+      "replay_sha256": "e398a071b66b974ca613fef21ae83552f78514bbcc00610525465a6482f21ea6",
+      "restored_games": 16,
+      "restored_steps": 37,
+      "resume_sha256": "ac152385dcf08a2f9ee06895c690cf7f929d88a4a8f48aef98fd212aeb83900d",
+      "run": "blokus_duo-20261213T134007084077-c00972a05e06",
+      "sha256": "fa71a42a442d76aa5d534f48058635938a66044cdbab27c77efc8dd46b34f7f2"
+    },
+    "seeds": {
+      "eval_seed": 271828,
+      "run_seed": 4096
+    },
+    "start_actor_timestamp": 1797175082.3946497,
+    "start_completed_games": 66,
+    "start_detection_seconds": 0.004298686981201172,
+    "start_learner_steps": 189,
+    "start_monotonic": 131151.486624295
+  },
+  "harness_on": {
+    "config_identity": "c00972a05e06d17033be00ba5c6b3d0044464e6c089486342b3553cc9f293728",
+    "end_actor_timestamp": 1797178303.7161267,
+    "end_completed_games": 266,
+    "end_detection_seconds": 0.0003542900085449219,
+    "end_learner_steps": 374,
+    "end_monotonic": 134476.596157791,
+    "eval_active": true,
+    "eval_call_end": 136540.132787472,
+    "eval_call_start": 132334.13064853,
+    "eval_checkpoint": {
+      "member": 2,
+      "run": "blokus_duo-20261022T070444222635-1fa824aa4f67",
+      "sha256": "88f8955cf6e9aa6b300adb563c4f844dfe6420e06ad6b7db51096bf0a132e5c4"
+    },
+    "eval_device": "cpu",
+    "eval_elapsed": 4202.509082474018,
+    "eval_games": 78,
+    "eval_sims": 512,
+    "eval_torch_threads": 2,
+    "eval_workers": 4,
+    "hardware_identity": {
+      "device": "cuda",
+      "gpu_memory_bytes": 17175019520,
+      "gpu_name": "NVIDIA GeForce RTX 4060 Ti",
+      "is_cuda": true,
+      "torch_version": "2.13.0+cu130"
+    },
+    "restored_checkpoint": {
+      "replay_sha256": "e398a071b66b974ca613fef21ae83552f78514bbcc00610525465a6482f21ea6",
+      "restored_games": 16,
+      "restored_steps": 37,
+      "resume_sha256": "ac152385dcf08a2f9ee06895c690cf7f929d88a4a8f48aef98fd212aeb83900d",
+      "run": "blokus_duo-20261213T134007084077-c00972a05e06",
+      "sha256": "fa71a42a442d76aa5d534f48058635938a66044cdbab27c77efc8dd46b34f7f2"
+    },
+    "seeds": {
+      "eval_seed": 271828,
+      "run_seed": 4096
+    },
+    "start_actor_timestamp": 1797176647.137874,
+    "start_completed_games": 66,
+    "start_detection_seconds": 0.003496408462524414,
+    "start_learner_steps": 195,
+    "start_monotonic": 132765.767995481
+  },
+  "measure_games": 200,
+  "warmup_games": 50
+}
