@@ -1,26 +1,14 @@
-"""Bitboard rules engine: ``H*W``-bit ints, precomputed per-action masks (design doc §6.3).
+"""Blokus rules over board-sized integers (design §6.3).
 
-Bit index = ``r*W + c`` (the §5.1 cell flatten) — 196 bits for the full 14×14
-game, 25 for the §5.3 micro instance; nothing here assumes either. Per in-bounds
-action, three precomputed masks: ``placement_bb`` (the piece cells),
-``ortho_halo_bb`` (orthogonal neighbors, in-bounds, excluding placement cells),
-``diag_halo_bb`` (diagonal neighbors, likewise) — the in-bounds clipping in the
-halos is what replaces an explicit sentinel/halo column scheme, and it clips at
-the configured dims. Post-opening legality is four integer ops:
-``piece available ∧ placement & occ == 0 ∧ ortho & own == 0 ∧ diag & own != 0``;
-the opening substitutes start-square coverage for the diagonal-contact clause
-(orthogonal contact is vacuous on an empty own board, but the mask check is
-kept — it is free and identical).
-
-Independence contract: shares only piece data and the action-encoding surface
-with the oracle; masks are derived from the codec's ``action_cells`` (the
-golden-tested decode side), not from the oracle's transforms. State layout
-matches the shared tuple convention with occupancies as ints instead of
-frozensets.
+Bit r*W + c denotes a board cell. The perft generator uses precomputed
+placement and halo masks per action. The game engine checks all anchors
+of one orientation together, using the same occupancy and contact rules.
+Both paths share only the action codec and piece data with the oracle.
 """
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from functools import cache
 
 from games.blokus_duo.actions import action_codec
@@ -96,6 +84,22 @@ def build_piece_action_tables(
 PIECE_ACTION_TABLES = build_piece_action_tables(FULL_CONFIG)
 
 
+@cache
+def _anchor_tables(config: BlokusConfig):
+    """Group each orientation's in-bounds anchor mask and cell offsets by piece."""
+    codec = action_codec(config)
+    anchors = [0] * codec.num_orientations
+    for action in codec.in_bounds_actions:
+        cell, orientation = divmod(action, codec.num_orientations)
+        anchors[orientation] |= 1 << cell
+    pieces = [[] for _ in build_pieces(config)[0]]
+    for orientation, cells in enumerate(codec.orientation_cells):
+        offsets = tuple(r * config.board_size + c for r, c in cells)
+        piece = codec.orientation_piece[orientation]
+        pieces[piece].append((orientation, anchors[orientation], offsets))
+    return tuple(tuple(group) for group in pieces)
+
+
 class BitboardEngine:
     """Mask-based rules engine over the shared state tuple (occupancies as ints).
 
@@ -115,49 +119,60 @@ class BitboardEngine:
         self._codec = action_codec(config)
         self._board_size = config.board_size
         self._pieces = build_pieces(config)[0]
-        self._tables = build_piece_action_tables(config)
+        self._anchors = _anchor_tables(config)
+        n = self._board_size
+        self._board_mask = (1 << (n * n)) - 1
+        self._left = sum(1 << (r * n) for r in range(n))
+        self._right = self._left << (n - 1)
+        self._starts = cells_to_bb(config.start_squares, n)
         # Piece index of the monomino, or None if this instance has no size-1
         # piece (pieces sort by size, so it can only be index 0).
         self._monomino = MONOMINO if len(self._pieces[0]) == 1 else None
-        self._start_bits = {
-            sq: 1 << (sq[0] * self._board_size + sq[1]) for sq in config.start_squares
-        }
 
     def initial_state(self):
         """Return the start state (empty boards, full inventories, P1 to move)."""
         full = frozenset(range(len(self._pieces)))
         return (0, 0, full, full, False, False, 0, False)
 
-    def legal_actions(self, state, player: int) -> list[int]:
-        """Return the sorted legal action ids for ``player`` at ``state``.
-
-        Args:
-            state: Engine state tuple (occupancies as ints).
-            player: 0 or 1 (independent of ``state[6]``).
-
-        Returns:
-            Sorted list of legal flat action ids (possibly empty).
-        """
+    def _legal_anchors(self, state, player: int) -> Iterator[tuple[int, int]]:
+        """Yield (orientation, anchor mask) for each orientation with a legal placement."""
         own = state[player]
-        opp = state[1 - player]
-        occ = own | opp
-        out = []
-        if own == 0:
-            targets = 0
-            for bit in self._start_bits.values():
-                if opp & bit == 0:
-                    targets |= bit
-            for piece in state[2 + player]:
-                for a, placement, _ortho, _diag in self._tables[piece]:
-                    if placement & occ == 0 and placement & targets:
-                        out.append(a)
-        else:
-            for piece in state[2 + player]:
-                for a, placement, ortho, diag in self._tables[piece]:
-                    if placement & occ == 0 and ortho & own == 0 and diag & own != 0:
-                        out.append(a)
-        out.sort()
-        return out
+        width = self._board_size
+        # Mask the edge columns so horizontal neighbors cannot wrap between rows.
+        sides = ((own & ~self._left) >> 1) | ((own & ~self._right) << 1)
+        blocked = own | state[1 - player] | sides | (own >> width) | (own << width)
+        targets = ((sides >> width) | (sides << width)) if own else self._starts
+        targets &= self._board_mask & ~blocked
+        if not targets:
+            return
+
+        for piece in state[2 + player]:
+            for orientation, in_bounds, offsets in self._anchors[piece]:
+                # Shift each cell's constraints back to its candidate anchor.
+                # Any contact suffices, but a single blocked cell vetoes the placement.
+                contact = conflict = 0
+                for offset in offsets:
+                    contact |= targets >> offset
+                    conflict |= blocked >> offset
+                legal = in_bounds & contact & ~conflict
+                if legal:
+                    yield orientation, legal
+
+    def has_legal_action(self, state, player: int) -> bool:
+        """Pass resolution can stop at the first playable orientation."""
+        return next(self._legal_anchors(state, player), None) is not None
+
+    def legal_actions(self, state, player: int) -> list[int]:
+        """Return sorted legal action ids for either player, independent of the mover."""
+        actions = []
+        count = self._codec.num_orientations
+        for orientation, anchors in self._legal_anchors(state, player):
+            while anchors:
+                cell = anchors.bit_length() - 1
+                actions.append(cell * count + orientation)
+                anchors ^= 1 << cell
+        actions.sort()
+        return actions
 
     def place(self, state, action: int):
         """Apply ``action`` for the mover ``state[6]``; no normalization (adapter's job).

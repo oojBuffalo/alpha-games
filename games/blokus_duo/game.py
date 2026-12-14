@@ -39,9 +39,9 @@ class BlokusDuo(Game):
 
     Args:
         engine: Rules engine providing ``initial_state`` / ``legal_actions`` /
-            ``place`` / ``scores`` over the shared state tuple. Defaults to the
-            production bitboard engine (~9x faster search) for ``config``;
-            reference tests inject the cell-grid oracle explicitly.
+            ``place`` / ``scores`` over the shared state tuple. The default
+            bitboard engine supports an early ``has_legal_action`` check for
+            forced passes. The reference oracle supplies the full move list.
         config: The instance to play; defaults to the injected engine's config,
             or the full 14×14 game when no engine is given.
 
@@ -149,8 +149,9 @@ class BlokusDuo(Game):
         mover = state[_TO_PLAY]
         nxt = self._engine.place(state, action)
         parts = list(nxt)
+        can_play = getattr(self._engine, "has_legal_action", self._engine.legal_actions)
         for player in (1 - mover, mover):
-            if self._engine.legal_actions(nxt, player):
+            if can_play(nxt, player):
                 parts[_TO_PLAY] = player
                 parts[_TERMINAL] = False
                 return tuple(parts)

@@ -190,6 +190,9 @@ The **network predicts** an expected outcome from the mover's perspective; a **t
   - *Checkpoint/publish boundary (pinned):* **(a)** every publish is a checkpoint — no publish without a checkpoint, no checkpoint outside a publish. **(b)** the seeded-init network (`v0`, pre-training) is a recorded artifact, not a `K`-set member — checkpoint 1 is the first post-training publish, at step 200. **(c)** exact stop arithmetic, no partial final interval: the run stops at `total_steps = K · publish_interval` exactly (step 6,000), never rounding to finish an in-progress interval. **(d)** crash-resume snapshots (§12 M3 checkpoint schema) are saved for restart safety but are never `K`-set members — only the fixed-`publish_interval` publishes count toward `K`.
 
 ### 6.3 Rules engine — precomputed bitboards *(Blokus-instance)*
+
+**2026-12-14 implementation note.** The perft generator retains the per-placement tables below. The live engine evaluates the same predicates for all in-bounds anchors of an orientation together. Intersect the codec's valid anchors with those covering a contact cell and remove anchors covering occupied cells or an orthogonal neighbor of an own cell. Mask the left and right columns before shifting horizontally to avoid row wrap. Opening contacts use the start squares. Preserve ascending action IDs and let pass detection stop after the first legal anchor. [Equivalence and local UCT timings](../docs/bench/blokus-legality.md) precede a fresh hardware sweep. No rule, search budget, target, seed or checkpoint format changes.
+
 196-bit board (one Python int for dev; 4×uint64 for a compiled hot path). Per in-bounds action precompute `piece_id, orientation_id, anchor, placement_bb, orthogonal_halo_bb, diagonal_halo_bb`. Post-opening legality:
 ```
 piece available
