@@ -46,12 +46,14 @@ from __future__ import annotations
 import fcntl
 import hashlib
 import json
+import math
 import os
 import time
 import uuid
 from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote, unquote
@@ -944,17 +946,71 @@ def _empty_manifest() -> dict[str, Any]:
     return {"schema_version": SCHEMA_VERSION, "members": {}, "cells": {}}
 
 
+@lru_cache(maxsize=1024)
+def _manifest_cell_version(cid: str) -> int:
+    """Reuse only the immutable ID decoding across per-pair manifest reads."""
+    return parse_cell_id(cid).candidate_version
+
+
+def _validate_manifest(payload: Mapping[str, Any]) -> None:
+    """Check both views of the schedule before trusting a completion or a write.
+
+    Registration creates a member and all its cell entries in one atomic update.
+    Gaps between members are legal. A missing requirement inside a member could
+    let an unfinished checkpoint enter the analysis prefix.
+    """
+    members, cells = payload.get("members"), payload.get("cells")
+    if not isinstance(members, dict) or not isinstance(cells, dict):
+        raise ManifestError("manifest requires members and cells objects")
+    required: set[str] = set()
+    for key, member in members.items():
+        ids = member.get("required_cells") if isinstance(member, dict) else None
+        if not isinstance(ids, list) or not ids:
+            raise ManifestError(f"manifest member {key} needs a non-empty required_cells list")
+        for cid in ids:
+            if not isinstance(cid, str) or cid in required:
+                raise ManifestError(f"manifest has an invalid or duplicate cell {cid!r}")
+            try:
+                version = _manifest_cell_version(cid)
+            except ValueError as exc:
+                raise ManifestError(f"manifest has an invalid cell {cid!r}") from exc
+            if version < 1 or str(version) != key:
+                raise ManifestError(f"manifest member {key} cannot own cell {cid}")
+            required.add(cid)
+
+    if required != cells.keys():
+        cid = min(required ^ cells.keys())
+        raise ManifestError(f"manifest schedule and cell table disagree on {cid}")
+    for cid, cell in cells.items():
+        if not isinstance(cell, dict) or "completed_at" not in cell:
+            raise ManifestError(f"manifest cell {cid} lacks a completion record")
+        status, when = cell.get("status"), cell["completed_at"]
+        if status == _STATUS_SCHEDULED and when is None:
+            continue
+        if (
+            status == _STATUS_COMPLETE
+            and type(when) in (int, float)
+            and -math.inf < when < math.inf
+        ):
+            continue
+        raise ManifestError(f"manifest cell {cid} has invalid status or completion time")
+
+
 def _read_manifest(run_dir: Path | str) -> dict[str, Any]:
     """Read the manifest, or a fresh empty one if it does not exist yet.
 
     Raises:
         SchemaVersionError: If an existing manifest's ``schema_version`` is unknown.
+        ManifestError: If the stored schedule or completion state is inconsistent.
     """
     path = manifest_path(run_dir)
     if not path.exists():
         return _empty_manifest()
     payload = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(payload, dict):
+        raise ManifestError(f"manifest {path} must be an object")
     _assert_known_schema_version(payload.get("schema_version"), context=f"manifest {path}")
+    _validate_manifest(payload)
     return payload
 
 
@@ -1014,14 +1070,14 @@ def _register_member(
             (via :func:`parse_cell_id`) to ``candidate_version == member_version``.
 
     Raises:
-        ValueError: If ``member_version < 1``, ``required_cell_ids`` is empty, or
+        ValueError: If the member is not a positive integer, the cell list is empty, or
             some id's parsed ``candidate_version`` does not match ``member_version``.
         ManifestError: If ``member_version`` is already registered with a different
             required-cell set.
     """
-    if member_version < 1:
+    if type(member_version) is not int or member_version < 1:
         raise ValueError(
-            f"member_version must be >= 1 (v0 is never a member), got {member_version}"
+            f"member_version must be an integer >= 1 (v0 is never a member), got {member_version}"
         )
     normalized = sorted(set(required_cell_ids))
     if not normalized:
