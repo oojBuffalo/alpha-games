@@ -122,6 +122,7 @@ from core.checkpoint import (
     build_bundle,
     list_published_versions,
     newest_published_version,
+    read_latest_pointer,
     select_resume_bundle,
     write_latest_pointer,
     write_published_checkpoint,
@@ -396,6 +397,11 @@ class LearnerDriver:
 
         newest = newest_published_version(self.ckpt_dir)
         self.version = newest if newest is not None else 0
+        # A crash after renaming the immutable file can leave actors
+        # waiting for v0 or playing an older model. Repair only the pointer,
+        # even when the rolling snapshot has advanced past the boundary.
+        if newest is not None and read_latest_pointer(self.ckpt_dir) != newest:
+            write_latest_pointer(self.ckpt_dir, newest)
         # Completes any publish a prior process left unfinished at this
         # exact step (including the mandatory version-0 publish on a
         # genuinely fresh start); a no-op otherwise. See the module

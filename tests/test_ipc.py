@@ -241,6 +241,29 @@ def test_refresh_blocks_until_the_first_checkpoint_lands(tmp_path):
     assert evaluator is not None
 
 
+def test_shutdown_stops_refresh_even_when_the_first_publish_never_arrives(tmp_path):
+    waits = []
+
+    def wait():
+        assert not waits, "refresh ignored shutdown"
+        waits.append(1)
+
+    refresh = build_actor_refresh(
+        game=TTT, ckpt_dir=tmp_path, wait=wait, should_stop=lambda: bool(waits)
+    )
+    assert refresh() is None
+    assert waits == [1]
+
+
+def test_refresh_never_loads_the_final_checkpoint_for_another_game(tmp_path):
+    from core.checkpoint import write_latest_pointer
+
+    # The last file is intentionally unreadable as a network.
+    published_checkpoint_path(tmp_path, 3).touch()
+    write_latest_pointer(tmp_path, 3)
+    assert build_actor_refresh(game=TTT, ckpt_dir=tmp_path, final_version=3)() is None
+
+
 def test_refresh_returns_growing_versions_and_caches_the_unchanged_case(tmp_path):
     shard_dir, ckpt_dir, run_dir = tmp_path / "shards", tmp_path / "ckpt", tmp_path / "run"
     _write_ttt_shard(shard_dir, "run", "a", 0, 10)
@@ -1105,6 +1128,20 @@ class _ExpiringProcess(_ExitedProcess):
     def is_alive(self):
         self.alive_for -= 1
         return self.alive_for >= 0
+
+
+def test_actors_seeing_k_leave_the_learner_time_to_finish_its_marker(tmp_path, monkeypatch):
+    polls = _bound_polls(monkeypatch)
+    run = _exited_run(tmp_path)
+    run.training_target = (tmp_path, 1)
+    run.learner = _ExpiringProcess(3)
+    for version in (0, 1):
+        published_checkpoint_path(tmp_path, version).touch()
+
+    run.wait(poll_interval=0)
+
+    assert len(polls) == 3
+    assert run.training_completed
 
 
 @pytest.mark.parametrize("survivor", ["learner", "actor"])

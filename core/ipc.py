@@ -111,7 +111,7 @@ from multiprocessing.context import BaseContext
 from pathlib import Path
 from typing import Any
 
-from core.actor import ActorDriver, PacingFn, RefreshFn, RefreshResult, WaitFn
+from core.actor import ActorDriver, PacingFn, RefreshFn, RefreshResult, StopFn, WaitFn
 from core.amp import AmpMode, amp_evaluator
 from core.checkpoint import (
     list_published_versions,
@@ -279,6 +279,8 @@ def build_actor_refresh(
     position_counter: PositionCounter | None = None,
     batch_counter: InferenceBatchCounter | None = None,
     metrics_writer: EpochMetricsWriter | None = None,
+    should_stop: StopFn | None = None,
+    final_version: int | None = None,
 ) -> RefreshFn:
     """Build the real ``refresh`` seam: the learner's ``latest`` pointer, live.
 
@@ -347,10 +349,13 @@ def build_actor_refresh(
             one ``core.observability.SERIES_ACTOR_AMP_ACTIVE`` gauge record:
             once per closure (so once per actor epoch), however many
             checkpoint versions are loaded afterwards.
+        should_stop: Shut down even while waiting for the first checkpoint.
+        final_version: In uncapped training, stop at K before loading
+            weights for a game the learner could never sample.
 
     Returns:
         A zero-argument ``RefreshFn`` returning ``(evaluator, model_version,
-        evaluate_batch)`` -- ``core.actor.RefreshResult``'s three-element form.
+        evaluate_batch)`` or None to stop between games.
     """
     directory = Path(ckpt_dir)
     net_config = network_config if network_config is not None else NetworkConfig.from_game(game)
@@ -370,11 +375,16 @@ def build_actor_refresh(
             metrics_writer.append(gauge_record(SERIES_ACTOR_AMP_ACTIVE, float(live)))
         amp_recorded = True
 
-    def refresh() -> RefreshResult:
-        version = read_latest_pointer(directory)
-        while version is None:
-            wait_fn()
+    def refresh() -> RefreshResult | None:
+        while True:
+            if should_stop is not None and should_stop():
+                return None
             version = read_latest_pointer(directory)
+            if version is not None:
+                break
+            wait_fn()
+        if final_version is not None and version >= final_version:
+            return None
         if version != cache["version"]:
             bundle = load_checkpoint(published_checkpoint_path(directory, version), game)
             net = Network(net_config).to(device)
@@ -441,13 +451,14 @@ def run_actor_process(
     refresh_poll_interval: float = 1.0,
     pacing_poll_interval: float = 1.0,
     max_games: int | None = None,
+    final_version: int | None = None,
 ) -> None:
     """One actor's entire process body -- a ``multiprocessing.Process`` target.
 
     Builds the adapter, installs the signal-based :class:`ShutdownFlag`, wires
     :func:`build_actor_refresh` / :func:`build_actor_pacing` over the shared
     ``ckpt_dir`` / ``run_dir``, constructs ``core.actor.ActorDriver``, and
-    runs it to exhaustion (production: forever, until signaled) or to
+    runs it until the final publication or shutdown signal, or to
     ``max_games`` (test-facing). Every argument is picklable so this function
     is a valid ``spawn``-context ``Process`` target (module docstring).
 
@@ -482,9 +493,9 @@ def run_actor_process(
         refresh_poll_interval: Seconds between retries while no checkpoint
             has been published yet.
         pacing_poll_interval: Seconds between pacing-hold retries.
-        max_games: Optional cap on games played -- the test-facing stop
-            condition; a production actor leaves this unset and relies on
-            the installed :class:`ShutdownFlag`.
+        max_games: Optional test cap on games played.
+        final_version: Stop before playing a game with this version.
+            Only set for uncapped training.
     """
     game = game_factory()
     stop = ShutdownFlag().install()
@@ -500,6 +511,8 @@ def run_actor_process(
         position_counter=position_counter,
         batch_counter=batch_counter,
         metrics_writer=metrics_writer,
+        should_stop=stop,
+        final_version=final_version,
     )
     pacing = build_actor_pacing(run_dir)
     driver = ActorDriver(
@@ -649,7 +662,7 @@ class LaunchedRun:
         spike_games: The run-wide completed-game target :meth:`wait` stops
             the run at, or ``None`` for no game target.
         training_target: Checkpoint directory and final member K for an
-            uncapped training run. Its actors have no independent stop.
+            uncapped training run. Actors stop before starting a game at K.
     """
 
     ctx: BaseContext
@@ -802,13 +815,17 @@ class LaunchedRun:
                     if any(p.exitcode not in (None, 0) for p in self.all_processes()):
                         break
                 elif self.training_target is not None:
-                    # Uncapped actors can only exit early. A surviving
-                    # producer must not hide the loss of a sibling.
-                    if (
-                        not learner_alive
-                        or not actors_alive
-                        or any(actor.exitcode is not None for actor in self.actors.values())
-                    ):
+                    # An actor may see K before the learner has synced
+                    # its marker and resume snapshot. Let that write finish.
+                    # Otherwise any departure stops the remaining workers.
+                    if not learner_alive:
+                        break
+                    codes = [actor.exitcode for actor in self.actors.values()]
+                    if any(code not in (None, 0) for code in codes):
+                        break
+                    if (not actors_alive or 0 in codes) and not published_checkpoint_path(
+                        *self.training_target
+                    ).is_file():
                         break
                 if not (actors_alive or learner_alive):
                     break
@@ -1076,6 +1093,7 @@ def launch_run(
             refresh_poll_interval=refresh_poll_interval,
             pacing_poll_interval=pacing_poll_interval,
             max_games=max_games_per_actor,
+            final_version=training_target[1] if training_target else None,
         )
         for actor_id in ids
     }

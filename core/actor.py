@@ -151,7 +151,8 @@ _TIER_SERIES = {
 # searches with when ``self_play.leaf_batch_size > 1``. A refresh that has no
 # batched evaluator returns the two-element form.
 RefreshResult = tuple[Evaluator | None, int] | tuple[Evaluator | None, int, BatchEvaluator | None]
-RefreshFn = Callable[[], RefreshResult]
+# No next game when shutdown or the final publish interrupts refresh.
+RefreshFn = Callable[[], RefreshResult | None]
 
 # True = hold production (the learner is behind the replay-ratio floor,
 # issue #60's concern, not this module's); False = proceed.
@@ -271,6 +272,7 @@ class ActorDriver:
             weights (:data:`RefreshResult`). The batched one is used only
             when ``self_play.leaf_batch_size > 1``: at ``1`` the search is the
             serial one through the scalar evaluator, exactly as before.
+            A refresh returning None stops the driver before another game.
         pacing: Optional. Polled the same way as ``refresh``, before it, on
             every iteration of :meth:`run`'s loop; while it returns ``True``
             the driver calls ``wait`` and polls again rather than starting a
@@ -369,7 +371,10 @@ class ActorDriver:
             # iteration for no behavioral gain.
             if self.pacing is not None and self._stop_requested(len(published)):
                 break
-            evaluator, model_version, *batched = self.refresh()
+            refreshed = self.refresh()
+            if refreshed is None:
+                break
+            evaluator, model_version, *batched = refreshed
             evaluate_batch = batched[0] if batched and self.self_play.leaf_batch_size > 1 else None
             published.append(
                 self._play_and_publish_one_game(evaluator, model_version, evaluate_batch)

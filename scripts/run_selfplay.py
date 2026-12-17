@@ -131,8 +131,8 @@ def wait_for_completion(
 ) -> None:
     """Block until the run ends, or until interrupted, then shut down.
 
-    With no caps, the first child exit triggers shutdown. Normally the
-    learner is first, after publishing the final checkpoint. Independently
+    Uncapped actors stop at the final publication. The learner exits
+    after saving the last step. An early departure stops the run. Independently
     capped tests wait for both caps. A run with ``--spike-games`` stops
     at the configured game total. All modes support Ctrl-C. In each case,
     :meth:`~core.ipc.LaunchedRun.shutdown` always runs -- signaling every
