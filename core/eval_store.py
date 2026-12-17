@@ -108,10 +108,10 @@ class ManifestError(Exception):
 
 
 class CorruptedCellError(Exception):
-    """Raised when a cell file has a newline-terminated line that fails to decode
-    as UTF-8 or parse as JSON -- real corruption (bit rot, a bug, a stray second
-    writer), not the crash-torn partial write :func:`_truncate_torn_tail` exists to
-    discard.
+    """Raised for invalid record fields or a complete line that fails to decode.
+
+    A well-formed JSON number can still be an impossible pair score. Reject
+    invalid records both before appending and when reopening durable evidence.
 
     Deliberately never conflated with an absent tail: only a file's *final* line
     lacking its trailing newline is a crash-torn write (plain binary file iteration
@@ -435,6 +435,12 @@ class GameRecordSnapshot:
     plies: int
     opening: int
 
+    def __post_init__(self) -> None:
+        if type(self.plies) is not int or self.plies <= 0:
+            raise CorruptedCellError("game plies must be a positive integer")
+        if type(self.opening) is not int:
+            raise CorruptedCellError("game opening must be an integer action id")
+
     def to_dict(self) -> dict[str, int]:
         """Return this snapshot as a flat, JSON-serializable dict."""
         return {"plies": self.plies, "opening": self.opening}
@@ -442,7 +448,7 @@ class GameRecordSnapshot:
     @classmethod
     def from_dict(cls, payload: Mapping[str, Any]) -> GameRecordSnapshot:
         """Reconstruct a snapshot from :meth:`to_dict`'s output (or its JSON round-trip)."""
-        return cls(plies=int(payload["plies"]), opening=int(payload["opening"]))
+        return cls(plies=payload["plies"], opening=payload["opening"])
 
 
 @dataclass(frozen=True)
@@ -466,6 +472,16 @@ class PairRecord:
     score_a: float
     games: tuple[GameRecordSnapshot, GameRecordSnapshot]
 
+    def __post_init__(self) -> None:
+        if type(self.pair_index) is not int or type(self.pair_seed) is not int:
+            raise CorruptedCellError("pair_index and pair_seed must be integers")
+        # Each game contributes zero, half a point or one point.
+        # Coercion would silently turn JSON booleans and strings into scores.
+        if type(self.score_a) not in (int, float) or self.score_a not in (0, 0.5, 1, 1.5, 2):
+            raise CorruptedCellError("score_a must be a half-point multiple from 0 to 2")
+        if len(self.games) != 2:
+            raise CorruptedCellError("a mirrored pair must contain exactly two games")
+
     def to_dict(self) -> dict[str, Any]:
         """Return this pair record as a flat, JSON-serializable dict."""
         return {
@@ -481,14 +497,15 @@ class PairRecord:
 
         Raises:
             ValueError: If ``payload["games"]`` does not have exactly 2 entries.
+            CorruptedCellError: If the pair or game fields violate the record format.
         """
         games_payload = payload["games"]
         if len(games_payload) != 2:
             raise ValueError(f"pair record must carry exactly 2 games, got {len(games_payload)}")
         return cls(
-            pair_index=int(payload["pair_index"]),
-            pair_seed=int(payload["pair_seed"]),
-            score_a=float(payload["score_a"]),
+            pair_index=payload["pair_index"],
+            pair_seed=payload["pair_seed"],
+            score_a=payload["score_a"],
             games=(
                 GameRecordSnapshot.from_dict(games_payload[0]),
                 GameRecordSnapshot.from_dict(games_payload[1]),
@@ -588,6 +605,17 @@ def _read_valid_lines(path: Path) -> tuple[list[str], int]:
             lines.append(text[:-1])
             consumed += len(raw_line)
     return lines, consumed
+
+
+def _decode_pairs(path: Path, lines: Sequence[str]) -> list[PairRecord]:
+    """Identify the bad line without losing the rest of the durable pair log."""
+    records = []
+    for number, line in enumerate(lines, start=2):  # The cell header is line 1.
+        try:
+            records.append(PairRecord.from_dict(json.loads(line)))
+        except (CorruptedCellError, KeyError, TypeError, ValueError) as exc:
+            raise CorruptedCellError(f"{path}:{number}: {exc}") from exc
+    return records
 
 
 def _truncate_torn_tail(path: Path) -> list[str]:
@@ -828,7 +856,7 @@ def _open_cell_for_resume(path: Path, expected_header: CellHeader) -> int:
     stored_header = CellHeader.from_dict(json.loads(lines[0]))
     _assert_known_schema_version(stored_header.schema_version, context=f"cell file {path}")
     _assert_header_matches(stored_header, expected_header, path)
-    records = [PairRecord.from_dict(json.loads(line)) for line in lines[1:]]
+    records = _decode_pairs(path, lines[1:])
     _validate_records(stored_header, records)
     # A full-but-not-yet-complete cell (crash between the final append and
     # complete_cell) returns pairs_per_cell so the caller plays nothing and goes
@@ -892,6 +920,7 @@ def read_cell(path: Path | str) -> tuple[CellHeader, list[PairRecord]]:
     Raises:
         ValueError: If the file is empty.
         SchemaVersionError: If the header's ``schema_version`` is unknown.
+        CorruptedCellError: If a pair contains an invalid score or game record.
     """
     path = Path(path)
     lines, consumed = _read_valid_lines(path)
@@ -901,7 +930,7 @@ def read_cell(path: Path | str) -> tuple[CellHeader, list[PairRecord]]:
         raise ValueError(f"cell file {path} is empty (no header line)")
     header = CellHeader.from_dict(json.loads(lines[0]))
     _assert_known_schema_version(header.schema_version, context=f"cell file {path}")
-    records = [PairRecord.from_dict(json.loads(line)) for line in lines[1:] if line.strip()]
+    records = _decode_pairs(path, lines[1:])
     _validate_records(header, records)
     return header, records
 
@@ -1183,7 +1212,7 @@ def load_snapshot(run_dir: Path | str) -> EvalSnapshot:
 
     For every cell the manifest marks complete, this also opens its file to hash
     its bytes and to cross-check that the file actually backs the manifest's claim
-    (its header's own triple matches the cell id it is filed under, and it carries
+    (its full form identity matches the cell id it is filed under, and it carries
     exactly the pinned pair count) -- a manifest/cell-file disagreement here is a
     corrupted store, not a race (completed cells never change), so it fails loudly
     rather than silently trusting the manifest.
@@ -1198,7 +1227,7 @@ def load_snapshot(run_dir: Path | str) -> EvalSnapshot:
         SchemaVersionError: If the manifest's or a cell file's ``schema_version`` is
             unknown.
         ManifestError: If a cell the manifest marks complete is missing on disk, its
-            header's triple disagrees with its cell id, or its recorded pair count
+            header identity disagrees with its cell id, or its recorded pair count
             does not equal its own header's pinned ``pairs_per_cell``.
         ProtocolMismatchError: If an evidence-prefix cell carries a protocol stamp
             other than the current registry's.
@@ -1228,17 +1257,8 @@ def load_snapshot(run_dir: Path | str) -> EvalSnapshot:
             raise ProtocolMismatchError(
                 f"cell {cid}: stored protocol does not match current registry"
             )
-        parsed = parse_cell_id(cid)
-        stored_triple = (
-            header.cell_id.candidate_version,
-            header.cell_id.rung,
-            header.cell_id.opponent_id,
-        )
-        parsed_triple = (parsed.candidate_version, parsed.rung, parsed.opponent_id)
-        if stored_triple != parsed_triple:
-            raise ManifestError(
-                f"cell {cid}: stored header's triple disagrees with its own filename"
-            )
+        if header.cell_id != parse_cell_id(cid):
+            raise ManifestError(f"cell {cid}: stored header identity disagrees with its filename")
         try:
             expected_pairs = header.eval_config["pairs_per_cell"]
         except KeyError:

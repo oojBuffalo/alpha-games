@@ -1142,3 +1142,71 @@ def test_complete_cell_syncs_recovered_cell_before_committing_manifest(tmp_path,
     commit = events.index("manifest_complete")
     assert "cell" in events[:commit]
     assert "cells_dir" in events[:commit]
+
+
+@pytest.mark.parametrize("score", [0, 0.5, 1.0, 1.5, 2])
+def test_every_mirrored_pair_score_round_trips(score):
+    record = _flat_record(0, score)
+    assert PairRecord.from_dict(json.loads(json.dumps(record.to_dict()))) == record
+
+
+@pytest.mark.parametrize("score", [-0.5, 0.25, 2.5, True, "1.0", math.nan, math.inf, -math.inf])
+def test_invalid_score_never_reaches_the_append_log(tmp_path, score):
+    path = _fill_cell(tmp_path, _make_header(), 1)
+    before = path.read_bytes()
+    with pytest.raises(CorruptedCellError, match="score_a"):
+        append_pair_record(path, _flat_record(1, score))
+    assert path.read_bytes() == before
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("score_a", 1.25),
+        ("score_a", "0.5"),
+        ("score_a", False),
+        ("score_a", math.nan),
+        ("pair_index", 0.75),
+        ("pair_index", False),
+        ("pair_seed", str(derive_seed(0, "pair", 0))),
+        ("plies", 0),
+        ("plies", 1.25),
+        ("opening", False),
+    ],
+)
+def test_invalid_pair_fields_cannot_be_coerced_on_read_or_resume(tmp_path, field, value):
+    header = _make_header()
+    path = _fill_cell(tmp_path, header, 2)
+    lines = path.read_bytes().splitlines(keepends=True)
+    pair = json.loads(lines[1])
+    if field in ("plies", "opening"):
+        pair["games"][0][field] = value
+    else:
+        pair[field] = value
+    lines[1] = json.dumps(pair).encode() + b"\n"
+    damaged = b"".join(lines)
+    path.write_bytes(damaged)
+    with pytest.raises(CorruptedCellError, match=field):
+        read_cell(path)
+    with pytest.raises(CorruptedCellError, match=field):
+        open_cell_for_resume(path, header)
+    assert path.read_bytes() == damaged
+
+
+def test_an_incomplete_pair_is_refused_before_serialization():
+    record = _flat_record(0)
+    with pytest.raises(CorruptedCellError, match="two games"):
+        dataclasses.replace(record, games=record.games[:1])
+
+
+@pytest.mark.parametrize("identity", ["rung7-v2-1", "rung7-v1-s64-1"])
+def test_completed_cell_cannot_be_relabelled_under_another_form(tmp_path, identity):
+    header = _make_header(candidate_version=1, rung=7, opponent_id="random")
+    path = cell_path(tmp_path, _write_and_complete_cell(tmp_path, header))
+    lines = path.read_bytes().splitlines(keepends=True)
+    payload = json.loads(lines[0])
+    payload["candidate_identity"] = identity
+    lines[0] = json.dumps(payload).encode() + b"\n"
+    path.write_bytes(b"".join(lines))
+    with pytest.raises(ManifestError, match="identity"):
+        load_snapshot(tmp_path)
