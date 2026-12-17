@@ -78,3 +78,85 @@ Retain the [reference order, coverage checks and stopping rule](https://github.c
 Report the October reference comparison and the implications of the
 new observed cadence separately. A throughput pass applies only to
 the training profile, device, worker and thread counts tested.
+
+## CUDA actor control
+
+The combined build passed 2,205 tests on the Mac and 2,206 on WSL.
+The five CUDA-only and four CPU-only skips were complementary. Ruff
+and formatting passed on both hosts. The RTX checks used PyTorch
+2.13.0+cu130 on the NVIDIA GeForce RTX 4060 Ti.
+
+[Per-game measurements](actor-cuda-games.json) list the original and
+updated times in that order. Each pair used the same model in evaluation
+mode with CUDA autocast. Only the batched conversion function changed.
+We synchronized before and after each game and alternated which function
+ran first. The 127 values and legal logit maps from the seven
+batch sizes matched exactly.
+
+| Game index | Moves | Stored | Skips | Simulations | Forwards | Original, s | Updated, s |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0 | 26 | 8 | 2 | 3712 | 111 | 5.552 | 2.622 |
+| 1 | 23 | 10 | 2 | 3904 | 119 | 6.717 | 3.237 |
+| 2 | 27 | 8 | 1 | 3776 | 114 | 6.761 | 3.617 |
+| 3 | 27 | 10 | 0 | 4160 | 127 | 6.929 | 3.472 |
+| 4 | 24 | 5 | 3 | 3008 | 87 | 5.343 | 2.983 |
+| 5 | 27 | 7 | 1 | 3584 | 104 | 6.005 | 2.973 |
+| 6 | 28 | 6 | 0 | 3456 | 111 | 6.173 | 3.284 |
+| 7 | 28 | 8 | 2 | 3840 | 114 | 6.866 | 3.439 |
+| Total | 210 | 62 | 11 | 29,440 | 887 | 50.345 | 25.626 |
+
+All eight game records matched including every move, stored sample,
+terminal result and the 887 batch lengths covering 26,923 leaves.
+The updated single actor took 49.10% less time. These games excluded
+learner work, disk writes and contention among actors. The sweep
+measures the complete loop separately.
+
+## Seven training controls on the earlier learner
+
+The [complete sweep](actor-leaf-batch.md) used `b0695d1`. All seven
+fresh launches stopped cleanly. The actors finished 2,483 games, including
+games already in flight at the stop. In each row the two counts mark
+the start and end of the 200-game interval. Both rates use those same
+completions. The learner column gives the counters at those same boundaries.
+The last three columns refer to the entire launch.
+
+| Leaves | Counts | Actor games/h | Monotonic games/h | Learner | End counter | Scale reductions | Updates since reduction |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 125–325 | 460.05 | 450.66 | 502–503 | 504 | 1 | 503 |
+| 2 | 127–327 | 918.11 | 898.03 | 251–252 | 253 | 1 | 251 |
+| 4 | 130–330 | 1627.36 | 1591.18 | 142–143 | 144 | 1 | 143 |
+| 8 | 130–330 | 2375.55 | 2326.00 | 95–96 | 97 | 1 | 96 |
+| 16 | 129–329 | 3582.56 | 3507.00 | 63–64 | 65 | 1 | 64 |
+| 32 | 127–327 | 4631.92 | 4526.16 | 51–51 | 52 | 1 | 51 |
+| 64 | 123–323 | 5111.52 | 5006.02 | 45–46 | 47 | 1 | 46 |
+
+The 95% cutoff for this sweep was 4,855.94 games per GPU-hour. Only 64 leaves
+met it. The [independent clock](actor-leaf-clocks.json) selected 64 as
+well. It observed each game record on arrival, with at most
+8.43 ms delay at the boundaries. The largest absolute difference
+between the two durations was 2.283% of the monotonic interval.
+Recomputing the seven config hashes, exact rates and selections on
+the Mac agreed with the GPU host. The selected cap matched the
+serial move on 42 of 50 fixed positions. This diagnostic does not
+measure playing strength.
+
+### Skipped optimizer calls
+
+A warning during the first launch led to a [checkpoint audit](actor-learner-audit.json).
+Every initial scaler used 65,536. It halved once in each launch and
+none ran long enough for growth at 2,000 consecutive updates. All 19
+batch-normalization counters matched the forward count in each saved
+checkpoint. The learner had counted 1,162 forward passes as steps across
+seven runs, including seven calls where the scaler skipped SGD.
+
+The streak of successful updates after the reduction locates the
+skipped call at the first batch in six runs and the second batch at
+cap 2. The cap-2 job gave no first-step warning. Its first member
+shows 198 consecutive successes at counter 200. No optimizer skip
+fell inside the timed windows. With zero or one timed learner step
+these windows say little about steady training or publish cadence.
+
+Preserve all seven runs and leave the production config unchanged
+here. The [updated plan](https://github.com/oojBuffalo/alpha-games/blob/de1df6f4aa9f67b094c551ac422ae8e858bd658f/docs/bench/amp-steps.md#validation-plan-recorded-before-the-corrected-runs)
+moves batch selection, independent acceptance, cadence measurement
+and evaluation preflight to fresh runs with the corrected learner.
