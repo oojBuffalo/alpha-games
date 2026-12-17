@@ -1,0 +1,106 @@
+# Frozen checkpoint evaluation on CUDA
+
+The harness captures the fixed batch-one forward of a published network
+once, then replays it with a fresh input for each leaf. Each process owns
+its networks, inputs, outputs and graphs. Capture takes place in an idle
+worker on a side stream following the [PyTorch capture rules](https://docs.pytorch.org/docs/2.12/notes/cuda.html#constraints).
+The evaluator gathers the current legal logits outside capture, under
+the same lock as replay. Returned values and logits are Python numbers.
+Only a frozen CUDA checkpoint opts in. Training and CPU evaluation keep
+their existing inference paths.
+
+## Comparison with eager inference
+
+On 2026-12-17 UTC, compare the two October members on the target GPU.
+Both paths use the same plane conversion. Use a uniform walk with Python
+seed 4096, restarting at terminal positions. Compare all 50 states on
+each member, then search indices 0, 10 and 20 with both uniform and
+learned priors. Use a fresh tree, S = 512 and no root noise.
+
+Every network value and legal logit matched exactly. Every action,
+visit count and action value agreed on all three alternating repeats.
+Each time below is the median for six searches, with CUDA synchronized
+before and after timing. The [original observations](frozen-cuda-probe.json)
+include the individual times and checkpoint hashes.
+
+| Member | Eager, s | Replay, s | Speedup | Load and capture, s |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 13.602 | 3.347 | 4.06× | 0.096 |
+| 2 | 12.444 | 3.730 | 3.34× | 0.080 |
+
+The synchronized searches exclude setup. Loading each additional frozen
+evaluator increased live tensor allocation by 18,378,240 bytes while
+the eager network was still resident. The execution benchmark
+includes setup and opponents.
+
+## Execution and decisions set before the grid
+
+Use the same [October checkpoints and 13 matchups](https://github.com/oojBuffalo/alpha-games/blob/968931b7859439657668c6b2616c2ebe9561d33f/docs/bench/anchor-evaluation.md)
+with evaluation seed 271828. Keep the production budget S = 512, all four
+network-free opponents and the historical matchup. Use the 16 GB RTX
+4060 Ti, i7-8700K and PyTorch 2.13.0+cu130 on WSL. Set `OMP_NUM_THREADS`,
+`MKL_NUM_THREADS` and `OPENBLAS_NUM_THREADS` to 1.
+
+1. Compare complete play against the previous measured version
+   `4393346` before timing. Use one CUDA worker and one torch thread.
+   Play one mirrored pair in every cell. Require identical seeds,
+   openings, moves, scores and utilities. Confirm terminal scores by
+   applying the chosen moves again. Exclude this instrumented comparison
+   from sizing.
+2. Run one clean trial per execution. For 1, 2, then 4 workers, try
+   1 then 2 intra-op threads each, CPU then CUDA at each combination.
+   Use `cmd_bench` with the unrounded result object. Its CLI equivalent is
+   `python3 scripts/run_eval.py "$CONFIG" --bench --bench-pairs 1 --workers "$W" --torch-threads "$T"`.
+   In each copy of `configs/m4_eval.json`, set `run_dir` to the reference
+   directory and `device` to `cpu` or `cuda`. Keep all other fields fixed.
+   Time all 26 games, including checkpoint loading and graph capture.
+   Check the two weights, configuration, run record and learner metrics
+   hashes before and after every trial.
+3. Compare 624 games at each unrounded rate against 1.128393 hours
+   using the exact cadence in the reference run. Also report the rate
+   required by later members with 720 games. Do not equate a projection
+   with measured production lag.
+4. Start the [paired preflight](https://github.com/oojBuffalo/alpha-games/blob/c25d5ae0c81d51097816403d8203f33a44d77c5b/docs/bench/m5_5-runbook.md)
+   with the fastest CUDA setting. If necessary, try the other feasible
+   settings by descending rate. Break ties by fewer workers, then fewer
+   threads, then CPU. Stop at the first execution that passes both tests
+   or after exhausting those settings. Even if sizing falls short across
+   the grid, keep the fastest CUDA comparison to measure contention.
+   Keep the immutable batch-32 training snapshot from the prior comparison,
+   seed 4096, 50 fresh warm-up games, 200 measured games and the strict
+   5% limit. Set the number of pairs per cell to 1,375 seconds divided
+   by the isolated trial time, rounded up and capped at 24. This reserves
+   a target of 2.5 times a 550-second training run for continuous play.
+   Increase the pair count if necessary to cover the complete window.
+   Only replace an invalid attempt, always with a whole new OFF/ON pair.
+   Preserve every valid result.
+
+These checks concern operational settings. The scoring protocol still
+requires all 24 pairs per cell. No measurement here authorizes production
+under a different device or a different worker or thread count.
+
+## Reconstructing the validation build
+
+The validation checkout contains the following commits. Start with the
+rollout branch and merge the other heads with Git's default merge strategy.
+The checks and benchmarks use the same source on the Mac and WSL.
+
+| Change | Source |
+| --- | --- |
+| Rules, training acceptance and UCT | [`dfa16b9`](https://github.com/oojBuffalo/alpha-games/commit/dfa16b9d6fe07092dac51b1151d8e435c3ba2cca) |
+| Evidence validation | [`c7f1811`](https://github.com/oojBuffalo/alpha-games/commit/c7f181164ec9d47b496f2d5bbccef0fcf44f5be8) |
+| Preflight command | [`c25d5ae`](https://github.com/oojBuffalo/alpha-games/commit/c25d5ae0c81d51097816403d8203f33a44d77c5b) |
+| Bounded checkpoint retention | [`e8ec1ad`](https://github.com/oojBuffalo/alpha-games/commit/e8ec1ada56b691f5f28ac879afedbeea2b81205d) |
+| Elo fitting | [`81bc020`](https://github.com/oojBuffalo/alpha-games/commit/81bc020a7aec57af8b60320cfc6faa7c7de71c88) |
+| Selection | [`c582a1c`](https://github.com/oojBuffalo/alpha-games/commit/c582a1c69900d9279a652dd185543540a2dd278a) |
+| Checkpoint plane conversion and graph replay | [`a9297b3`](https://github.com/oojBuffalo/alpha-games/commit/a9297b32de239fb19320238629dab101cd5c26f6) |
+
+Check the executable tree IDs with
+`git rev-parse HEAD:core HEAD:games HEAD:scripts HEAD:configs` in order.
+
+```text
+072d750dbe9bbc74be9f42354824878959b938dc
+a1049125113a2dc4a7012668de6270ce9585c643
+a467a8952717147d40a2841e5d3a5932c3cfe638
+48791e1caed3cbd0ad9625d256e0dcbfa965210d
+```
