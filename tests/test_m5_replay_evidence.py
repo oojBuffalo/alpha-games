@@ -227,3 +227,80 @@ def test_bad_payload_cannot_be_retired_as_valid_evidence(tmp_path):
     assert first.exists()
     assert not (tmp_path / "evicted").exists()
     assert all(row.status == "live" for row in ReplayWindow(tmp_path, TTT).shard_entries)
+
+
+@pytest.fixture
+def pending_delete(tmp_path, monkeypatch):
+    """A committed eviction whose payload survived a failed unlink."""
+    from pathlib import Path
+
+    cfg = make_run(tmp_path)
+    shards = tmp_path / "shards"
+    first = shards / "shard-run-0-0.npz"
+    unlink = Path.unlink
+
+    def interrupt(path, *args, **kwargs):
+        if path == first:
+            raise OSError("interrupted unlink")
+        unlink(path, *args, **kwargs)
+
+    window = ReplayWindow(shards, TTT, capacity=72)
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, "unlink", interrupt)
+        with pytest.raises(OSError, match="interrupted unlink"):
+            window.rescan()
+    assert first.is_file()
+    assert window.live_positions == 72
+    receipt = shards / "evicted" / (first.name + ".json")
+    return cfg, first, receipt
+
+
+def test_restart_preserves_evidence_for_a_legacy_pending_unlink(tmp_path, pending_delete):
+    cfg, first, receipt = pending_delete
+    expected = receipt.read_bytes()
+    receipt.unlink()  # old manifest marked the shard without writing evidence
+    assert verify_acceptance(tmp_path, TTT, cfg, spike=True).passed
+    assert not receipt.exists()
+    restored = ReplayWindow(first.parent, TTT, capacity=72)
+    before = manifest_path(first.parent).read_bytes()
+    restored.rescan()
+    assert not first.exists()
+    assert receipt.read_bytes() == expected
+    assert manifest_path(first.parent).read_bytes() == before
+    assert restored.live_positions == 72 and restored.positions_stored == 75
+    assert verify_acceptance(tmp_path, TTT, cfg, spike=True).passed
+
+
+def test_retry_preserves_payload_when_legacy_receipt_cannot_be_written(pending_delete, monkeypatch):
+    import core.replay_window as replay
+
+    _, first, receipt = pending_delete
+    held = first.read_bytes()
+    receipt.unlink()
+
+    def fail_write(path, payload):
+        assert path == receipt
+        raise OSError("no space")
+
+    window = ReplayWindow(first.parent, TTT, capacity=72)
+    with monkeypatch.context() as patch:
+        patch.setattr(replay, "_atomic_write_json", fail_write)
+        with pytest.raises(OSError, match="no space"):
+            window.rescan()
+    assert first.read_bytes() == held
+    window.rescan()
+    assert not first.exists() and receipt.exists()
+
+
+def test_retry_keeps_recoverable_payload_if_existing_evidence_is_damaged(pending_delete):
+    from core.replay_window import ReplayManifestError
+
+    _, first, receipt = pending_delete
+    held = first.read_bytes()
+    damaged = json.loads(receipt.read_bytes())
+    damaged["samples"][0][1] += 1
+    receipt.write_text(json.dumps(damaged))
+    with pytest.raises(ReplayManifestError, match="inconsistent eviction evidence"):
+        ReplayWindow(first.parent, TTT, capacity=72).rescan()
+    assert first.read_bytes() == held
+    assert json.loads(receipt.read_bytes()) == damaged

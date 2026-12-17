@@ -140,6 +140,9 @@ Keep the whole `shards/` directory when moving a PCR run, including
 learner writes a small JSON record with the original game index and
 model version of each sample, the shard identity, the adapter fingerprint
 digest and a checksum. The record contains no planes or policy targets.
+On restart the learner checks the record before retrying an interrupted
+delete. A surviving older payload can supply a missing record. A failed
+check or write leaves the payload in place.
 
 Verification counts the available payloads first, including the last
 actor writes. Only a missing shard marked evicted can use its matching
