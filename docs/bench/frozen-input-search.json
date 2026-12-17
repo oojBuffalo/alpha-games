@@ -1,0 +1,132 @@
+{
+  "checkpoints": {
+    "1": "5184ba808cdd5801eb1210ac46d966e4d5f8ab546ba9a25190da31896cdf2c4d",
+    "2": "88f8955cf6e9aa6b300adb563c4f844dfe6420e06ad6b7db51096bf0a132e5c4"
+  },
+  "driver_sha256": "7ef5fe12da803963900633e140a31319cff2186b05f50e6f77671b06442f7f28",
+  "forms": [
+    "network",
+    "uniform"
+  ],
+  "gpu": "NVIDIA GeForce RTX 4060 Ti",
+  "head": "d0c49f987ab98d2874a77142085e3cf2ce8a6cd2",
+  "members": {
+    "1": {
+      "cases": 51,
+      "fp32_le_sha256": "6b9d0fbe5b8cb4ff1d58e87d34fb161904cfba77d7f807497e2f699cc64291ec",
+      "legal_logits": 12984,
+      "median_seconds": {
+        "bytes": 2.276022287998785,
+        "tuple": 2.5643820269979187
+      },
+      "moves": [
+        393,
+        393,
+        2054,
+        909,
+        570,
+        570
+      ],
+      "outputs_sha256": "3356a517a5fb8aa295a9711855ad62e61fbfa0054b1791112aae63a24fea8fbd",
+      "reduction": 0.11244804243801065,
+      "restricted_choices": 414,
+      "search_hashes": [
+        "54968ba69bde87a117f115890f5940ddba61e428e9095dd76b213ed09ee514c3",
+        "f4141768238a4d42b48bbcd8d88a93acd7062093de1f075ad1fd03311fe1b5d4",
+        "40721041fb467b5a3d53cbf6626fe14ac444671253699c136f8a460b55b87e6b",
+        "b4563bbf962ef8dbc87ed8a1b2b92c7c382a693977973fb4e3c2c4456426a615",
+        "efc676b1286086b247b2d97f21a211f69c56a5ecda3470c5a0883eab3f8e5bde",
+        "40013e9ff3ba8f93cf32c7f1a49d2e0eaa22c50101f14ac3f08feb092ce258ca"
+      ],
+      "trials_seconds": [
+        {
+          "bytes": 2.2655815790058114,
+          "tuple": 2.5763275749995955
+        },
+        {
+          "bytes": 2.333842726002331,
+          "tuple": 2.5869924209982855
+        },
+        {
+          "bytes": 2.2732543719976093,
+          "tuple": 2.548118352999154
+        },
+        {
+          "bytes": 2.307712594003533,
+          "tuple": 2.5579256979981437
+        },
+        {
+          "bytes": 2.2730491980037186,
+          "tuple": 2.550097925995942
+        },
+        {
+          "bytes": 2.278790203999961,
+          "tuple": 2.5708383559976937
+        }
+      ]
+    },
+    "2": {
+      "cases": 51,
+      "fp32_le_sha256": "6b9d0fbe5b8cb4ff1d58e87d34fb161904cfba77d7f807497e2f699cc64291ec",
+      "legal_logits": 12984,
+      "median_seconds": {
+        "bytes": 2.64894376400116,
+        "tuple": 3.0036286745016696
+      },
+      "moves": [
+        393,
+        1667,
+        2078,
+        806,
+        10473,
+        4284
+      ],
+      "outputs_sha256": "9bfaec6f22a79f3edc0424d56dae35fa405fde47e978473e731840da2e9d9286",
+      "reduction": 0.1180854722527761,
+      "restricted_choices": 414,
+      "search_hashes": [
+        "c71da10af8edcff1ec74fbb19bc9b8404d26e35478e3ae67b881ed9923975c65",
+        "01ea42880f447b69385f266a87a8de4bc599158e7dc1226dea071624dd46166c",
+        "48c8c7b823440422fb4c95b64b06a548dd249304235bad34456918a0ef42ca8a",
+        "2d975bebe43569944814fa997514135467812ebb3443fd069c573d550aa6f220",
+        "ab9864ef7d75648921d0c32eac087fc52f10227f73d1bc9368b46eb6798e1238",
+        "79ef6dc8c06a8140ae3ce2e313697278dd0b0c43606a1b58ee19d6228e366483"
+      ],
+      "trials_seconds": [
+        {
+          "bytes": 2.6400134209980024,
+          "tuple": 3.075160116000916
+        },
+        {
+          "bytes": 2.655683566001244,
+          "tuple": 2.9828428530017845
+        },
+        {
+          "bytes": 2.6643522980011767,
+          "tuple": 2.991215330999694
+        },
+        {
+          "bytes": 2.6530666399994516,
+          "tuple": 3.0160420180036454
+        },
+        {
+          "bytes": 2.6448208880028687,
+          "tuple": 3.139109103998635
+        },
+        {
+          "bytes": 2.633055789003265,
+          "tuple": 2.976142047002213
+        }
+      ]
+    }
+  },
+  "positions": [
+    0,
+    10,
+    20
+  ],
+  "sims": 512,
+  "threads": 1,
+  "torch": "2.13.0+cu130",
+  "walk_seed": 4096
+}
