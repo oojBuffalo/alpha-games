@@ -35,6 +35,32 @@ the middle of the overlap with a minute on each side. Exclude the two
 seconds next to each transition. Use these sections for diagnosis only.
 All timing and tracing hooks stay outside the normal launch path.
 
+### Repeating the shorter trials
+
+The ordinary control used 630 new training games plus in-flight
+completions. It covered both one-minute intervals. In the first trial
+with blocking completion, the earliest actor stopped 45.06 seconds
+into the final minute. Keep both original transfer trials, including
+their pair and replay checks. Exclude the short trial from comparisons
+that require two complete minutes.
+
+Repeat both completion policies with the same inputs and hardware.
+Set the target to 850 new training games. Start the evaluation once
+at least 150 games have finished and 72 seconds have elapsed since
+the first observed game completion. Require all four actors to cover
+the complete intervals, using their monotonic timestamps. The
+evaluation workload and thresholds stay fixed. On this host, wall
+timestamps and monotonic timestamps can advance at different rates.
+Use one clock throughout each comparison.
+
+Match the four streams of calls to the four actor histories using
+the entire sequence of per-game counts of calls, observations and
+batch sizes. Require exactly one assignment. For each actor measure
+from the first network request of a game to the first request of
+its next game. Omit the final game and any interval crossing a
+boundary. Group by the same actor and game index across trials.
+Require matching training data and counters before comparing times.
+
 ## Check transfers before changing an actor
 
 Use the two October checkpoints and versions 0–3 from the corrected M5
