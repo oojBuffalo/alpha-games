@@ -68,3 +68,38 @@ restore before considering production. Carry the measured device,
 worker count, thread count and pairs per worker into both the ON arm
 and the actual launch. The 5% bound, publication lag checks, 24
 mirrored pairs per cell and all other protocol pins remain fixed.
+
+## Shared evaluation preflight
+
+Use the corrected third member, its two historical opponents and the
+[original evaluation profile](../../configs/m4_eval.json). Before the
+paired comparisons keep the observation rule, measured build, restore,
+reference, evaluation seed and Torch settings fixed. Use the
+[16-game restore](amp-eval-restore.json) and one intra-op thread.
+Run the real evaluator with production S and no scoring writes.
+
+For sizing, start with three workers and eight concurrent pairs per
+worker. Also test three by twelve, four by eight and two by sixteen.
+Play three pairs per matchup and check all 42 records against the
+four-worker control. Include graph capture and all network loads in the
+timed interval. Keep the small first-pair sample and report every
+setting, including those that are slower. Use an independent invocation
+of the uninstrumented CLI before the first simultaneous trial.
+
+Compare a full checkpoint's 672 games against the measured 18.24-minute
+interval. Later checkpoints require up to 720 games. Account for the
+extra search opponent and the cost of generating a report when judging
+headroom. Isolated sizing can rule out a setting. It cannot demonstrate
+that training and evaluation fit on the same machine.
+
+Use the [paired command](m5_5-runbook.md) with ten pairs per matchup
+on member three for the eligible executions. Start with the fewest
+workers that fit the interval, breaking ties by higher throughput. Keep
+the same worker count, thread count and pair concurrency from sizing
+through launch. If a setting misses the training or evaluation bound,
+retain the result and continue in order. Stop at the first setting with
+a valid training pass and sustainable evaluation. If monitoring cannot
+prove coverage, repeat both arms in a new directory with more pairs.
+Do not replace a valid breach. Check training against the strict 5%
+limit, then reassess the evaluator's rate during contention. Only an
+actual production run can demonstrate the publication lag bound.
