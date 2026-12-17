@@ -403,3 +403,78 @@ occupied 17,232 bytes by `sys.getsizeof`, excluding the two new slots
 per node. No order survives into the next search. The M5 training actors
 use PUCT and do not run these searches. Measure concurrent evaluation
 on the target host separately.
+
+## Aligned move enumeration
+
+The placement mask already encodes every legal action. The older
+decoder repeatedly chose a block below the highest remaining bit.
+The new one aligns each block on a multiple of 256. For a given
+block the absolute IDs and the mask of earlier blocks are constant.
+A bounded table stores these integers. It never holds a position,
+a generated list or a search result. The caller still receives a
+fresh list in ascending order.
+
+### Correctness checks
+
+The rules and encoding tests include the grid oracle, forced passes,
+both players, nonstandard boards and exhaustive micro perft. A
+separate comparison covered every single bit of the 17,836-slot head,
+all 65,536 patterns at each of six offsets, and masks exercising
+eviction and reuse. All 411,382 cases agreed with the original decoder
+and expected IDs even after clearing the returned list.
+
+### Timing setup
+
+These [measurements](aligned-moves.json) use the M3 Pro with CPython
+3.12.10 and one PyTorch thread. In the
+[combined build](https://github.com/oojBuffalo/alpha-games/commit/869f8c62e8401c672a7107119150c911835a4d3d)
+only the action decoder changed between comparisons. The original
+ran first on odd rounds, counting from one.
+
+For the extraction fixture, take the 13 cells in
+[frozen replay order](https://github.com/oojBuffalo/alpha-games/blob/869f8c62e8401c672a7107119150c911835a4d3d/docs/bench/frozen-cuda-replay.json), one mirrored pair
+per cell with `cell_seed(271828, cell_id)` and 512 simulations.
+Keep the ladder opponents. To isolate the host work replace the network
+with a deterministic function. For version `v`, the value is
+`((ids[0] * 7919 + len(ids) + v * 373) % 47 - 23) / 32`
+and the logit of action `a` is `((a * 937 + v) % 23 - 11) / 8`.
+Sample every 37th call to the decoder, starting with the first of
+163,533 calls. The digest covers each sampled mask in order as 2,240
+little-endian bytes. All 4,420 lists and 939,299 action IDs agreed.
+
+For the search fixture, use the [six full-board positions](https://github.com/oojBuffalo/alpha-games/blob/780c1f4b73b468a21939587469e846715eaeb4a2/docs/bench/serial-puct.md)
+at plies 0, 5, 10, 15, 20 and 24 of the sorted legal walk with
+`random.Random(4096)`. Use a fresh D5 network with
+`torch.manual_seed(17)` in evaluation mode. Record each leaf and its
+network reply from the original 512-simulation search, first with
+learned priors then with uniform priors per position. In each timed
+repetition start a new tree and return those replies only after
+checking the leaf state. Require identical choices, visit counts and
+action values and exhaust the replies in order. The twelve searches
+used 5,190 replies and 1,272,157 legal logits. The fixture excludes
+inference to measure time in the search itself.
+
+| Work per round | Original median (ms) | Aligned median (ms) | Time saved |
+| --- | ---: | ---: | ---: |
+| Extract 4,420 lists | 93.48 | 63.69 | 31.87% |
+| Six searches with learned priors | 234.79 | 220.71 | 6.00% |
+| Six searches with uniform priors | 169.97 | 154.48 | 9.12% |
+
+The aligned version took less time in every round (12 for extraction,
+eight per prior mode for search). Search times sum the six positions
+within each round before taking the median. Some measurements shared
+the Mac with test runs.
+
+### Independent check with live inference
+
+Repeat the 13 mirrored pairs on CPU using D5 networks initialized
+with seeds 17 and 4098 for members 1 and 2. Compare every decoded
+list with the original as play proceeds. All 173,077 lists
+(40,312,854 IDs) matched. Each of the 244 searches completed
+512 simulations. The two decoders produced the same control trace
+across 715 plies, 112,289 forward calls and 24,660,533 legal logits,
+including every root visit count.
+
+These checks establish local equivalence and timing. The full
+evaluation rate and concurrent training slowdown require separate
+measurements on the target hardware.
