@@ -1,0 +1,41 @@
+{
+  "authoritative": false,
+  "board": "MICRO_CONFIG",
+  "bootstrap": 1999,
+  "cells": 438,
+  "cells_sha256": "c8d6e05086ebd459c136e335d146b8277e2089d82f2184d56e7884adc77343a1",
+  "committed_pairs": 3680,
+  "curve": "4e04a6203ae645e93567448af48adb5d11468f585f0981374ad2391a101078b5",
+  "device": "cpu",
+  "eval_seed": 123,
+  "first": {
+    "pairs_per_worker": 12,
+    "workers": 2
+  },
+  "head": "4c144565486f466ec4ee7d60be9ea3e77c2e50e5",
+  "interrupted_after_member": 11,
+  "marker": {
+    "cell": "rung7-v1-s4-12|rung7-v1-s4-1.jsonl",
+    "observed": 8,
+    "sha256": "3664fc4c40cf98b4e1d887eff2a2f8ef50bf75c4aca9839dbe2e302d4a4660fd"
+  },
+  "matched_serial": true,
+  "member_prefix": 30,
+  "pairs": 10512,
+  "pairs_per_cell": 24,
+  "partial_cells": {
+    "rung7-v1-s4-12|rung7-v1-s4-1.jsonl": 8
+  },
+  "relaunch": {
+    "pairs_per_worker": 1,
+    "workers": 2
+  },
+  "relaunch_pairs": 0,
+  "resume": {
+    "pairs_per_worker": 8,
+    "workers": 3
+  },
+  "resumed_pairs": 6832,
+  "sims": 4,
+  "verdict": "89d3d0b2f79e54533177aca1ba95e361fd3c3d87e8f20135f1771fc184480488"
+}

@@ -1,0 +1,60 @@
+[
+  {
+    "allocation": "two",
+    "bench_pairs": 10,
+    "diagnostics": {
+      "harness_off": {
+        "games": 254,
+        "games_before_start_seconds": [],
+        "games_past_end_seconds": [],
+        "mismatches": [],
+        "step_numbers_outside": []
+      },
+      "harness_on": {
+        "games": 254,
+        "games_before_start_seconds": [],
+        "games_past_end_seconds": [],
+        "mismatches": [
+          {
+            "detection_seconds": 0.0013265609741210938,
+            "logged_steps": 19,
+            "mark": "start",
+            "observed_game": 52,
+            "observed_steps": 18,
+            "required_game": 50
+          }
+        ],
+        "step_numbers_outside": []
+      }
+    },
+    "exit": 2,
+    "files": "df171c540507d81ec949ffc8064f56703d007406425091e5d4e0a38854179d5b",
+    "head": "4c144565486f466ec4ee7d60be9ea3e77c2e50e5",
+    "pairs_per_worker": 8,
+    "reason": "unverified start boundary, repeat the full pair",
+    "stopped_in": "harness_on",
+    "workers": 3
+  },
+  {
+    "allocation": "two",
+    "bench_pairs": 12,
+    "diagnostics": {
+      "harness_off": {
+        "games": 254,
+        "games_before_start_seconds": [],
+        "games_past_end_seconds": [
+          0.081079
+        ],
+        "mismatches": [],
+        "step_numbers_outside": []
+      }
+    },
+    "exit": 2,
+    "files": "e10766e84f637702abe67ccf2de5a5faebd194ef4aed379fe712309e8edd49c5",
+    "head": "4c144565486f466ec4ee7d60be9ea3e77c2e50e5",
+    "pairs_per_worker": 8,
+    "reason": "unverified bounded stop",
+    "stopped_in": "harness_off",
+    "workers": 3
+  }
+]

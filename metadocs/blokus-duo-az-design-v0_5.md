@@ -434,6 +434,8 @@ comparison on the chosen build before production.
 
 **2026-12-17 — Concurrent evaluation pairs.** The [four executions](../docs/bench/shared-evaluation.md#results-on-the-rtx-4060-ti) sized at up to 3011.68 games/hour on the third checkpoint. The 140 pair records matched the ordinary worker pool. The lowest paired training slowdown was 26.68%. All four valid comparisons exceeded 5%. A separate invalid measurement had a learner timestamp outside the launch segment. Keep the same limits and the production hold. Check any further execution changes against the same FP32 controls before sizing them.
 
+**2026-12-17 — Evaluation on separate cores.** The [paired measurements](../docs/bench/evaluation-service.md#paired-training-comparisons) used separate physical cores for training and evaluation. All 7 settings fit the isolated 672-game projection. All exceeded 5% training loss. The smallest loss was 21.54%. Each comparison reproduced 140 reference pair records over 7,990 plies. Keep M5.5 on hold and retain the original bounds. Profile the actor and evaluation work under contention before the next change.
+
 ---
 
 ## 10. Resolved decisions (D1–D12)
