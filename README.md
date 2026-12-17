@@ -11,11 +11,12 @@ behind a stable `Game` interface, targeting a single consumer GPU.
 Proof-of-concept game: Blokus Duo (14×14, 2-player). The design doc is the source of truth —
 [`metadocs/blokus-duo-az-design-v0_5.md`](metadocs/blokus-duo-az-design-v0_5.md); `CLAUDE.md`
 is the compressed operational digest. The milestone plan lives in §12.
-The [RTX 4060 Ti sweep](docs/bench/m5-leaf-batch.md) selected **64 leaves**
-with the [corrected learner](docs/bench/amp-steps.md#full-board-sweep).
-The [independent acceptance run](docs/bench/m5-throughput.md) is pending.
-Production also needs a concurrent evaluator that keeps up with training
-and passes the [5% slowdown limit](docs/bench/m5_5-runbook.md).
+[M5 passed](docs/bench/m5-throughput.md) at **5,187.81 games/GPU-hour**
+on the RTX 4060 Ti using [leaf batch 64](docs/bench/m5-leaf-batch.md).
+In a fresh 5,204-game run, [trained checkpoints](docs/bench/amp-acceptance.md#observed-publish-interval)
+appeared every 18.24 minutes on average after member 1.
+M5.5 remains on hold pending evaluation sizing and the
+[concurrent measurement](docs/bench/m5_5-runbook.md).
 
 > [!IMPORTANT]
 > The design doc is the source of truth. Decisions D1–D12 are pinned — if the code needs to
@@ -125,9 +126,10 @@ was missed or a worker failed. A `child_failed` record preserves an unexpected
 exit code even if the remaining actors reached the target. Both verification
 and `--reuse` reject such a run. Start that point again in a fresh directory.
 
-The [acceptance and pacing run](docs/bench/m5-throughput.md) uses
-5,200 games to measure multiple publish intervals. A 350-game stop can
-establish the throughput floor when its window is complete.
+The [independent run](docs/bench/m5-throughput.md) passed all 16 checks.
+The window measured 43,811 stored positions/hour with no learner updates.
+The [clock and replay audit](docs/bench/amp-acceptance.md) covers the
+full run. Its publish interval uses the markers at 200-step boundaries.
 The [December 14 sweep](docs/bench/anchor-leaf-batch.md) and
 [acceptance run](docs/bench/anchor-throughput.md) used the earlier learner.
 
