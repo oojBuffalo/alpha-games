@@ -15,8 +15,11 @@ is the compressed operational digest. The milestone plan lives in §12.
 on the RTX 4060 Ti using [leaf batch 64](docs/bench/m5-leaf-batch.md).
 In a fresh 5,204-game run, [trained checkpoints](docs/bench/amp-acceptance.md#observed-publish-interval)
 appeared every 18.24 minutes on average after member 1.
-M5.5 remains on hold pending evaluation sizing and the
-[concurrent measurement](docs/bench/m5_5-runbook.md).
+The [fastest evaluation](docs/bench/frozen-read.md#sizing-against-both-publication-rates)
+reached **1,638.36 games/hour**. At that interval a 624-game member
+needs **2,052.59 games/hour**. M5.5 stays on hold. See the
+[training comparisons](docs/bench/frozen-read.md#training-with-evaluation-active)
+and [reproduction steps](docs/bench/m5_5-runbook.md).
 
 > [!IMPORTANT]
 > The design doc is the source of truth. Decisions D1–D12 are pinned — if the code needs to
@@ -155,7 +158,7 @@ Follow the [paired measurement runbook](docs/bench/m5_5-runbook.md) to
 measure the training slowdown from concurrent evaluation. Run
 `scripts/bench_eval_preflight.py` once per execution, using the same
 frozen training seed and published checkpoints. Preserve the result
-even if the slowdown exceeds 5%. The [sizing grid](docs/bench/anchor-evaluation.md)
+even if the slowdown exceeds 5%. The [current grid](docs/bench/frozen-read.md#sizing-against-both-publication-rates)
 also needs to show that evaluation can keep up with published checkpoints.
 
 ## Project Layout
