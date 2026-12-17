@@ -270,6 +270,40 @@ def make_scaler(device_type: str = "cpu") -> torch.amp.GradScaler:
     return torch.amp.GradScaler("cuda" if enabled else "cpu", enabled=enabled)
 
 
+def _backward_and_step(
+    loss: torch.Tensor, optimizer: torch.optim.Optimizer, scaler: torch.amp.GradScaler
+) -> None:
+    """Return only after one optimizer update, even if AMP has to lower its scale."""
+    if not scaler.is_enabled():
+        loss.backward()
+        optimizer.step()
+        return
+
+    # Both an SGD step and a GradScaler skip can return None. Observe the
+    # optimizer itself, without synchronizing a CUDA scale on every step.
+    updated = False
+
+    def mark_update(*_):
+        nonlocal updated
+        updated = True
+
+    with optimizer.register_step_post_hook(mark_update):
+        # The default 2**16 scale can back off well below 1. Bound retries
+        # so a permanently nonfinite gradient cannot hang the learner.
+        for _ in range(32):
+            # Reuse the one forward: no extra sample, augmentation or batch
+            # normalization update. The caller returns detached losses only.
+            scaler.scale(loss).backward(retain_graph=True)
+            scaler.step(optimizer)
+            scaler.update()
+            if updated:
+                return
+            optimizer.zero_grad(set_to_none=True)
+            if not 0 < scaler.get_scale() < math.inf or not torch.isfinite(loss).item():
+                break
+    raise FloatingPointError("AMP could not produce a finite optimizer update")
+
+
 def train_step(
     net: torch.nn.Module,
     optimizer: torch.optim.Optimizer,
@@ -300,6 +334,7 @@ def train_step(
         observability (§12 M3 counters), holding no graph references.
 
     Raises:
+        FloatingPointError: If AMP cannot complete the update in 32 attempts.
         ValueError: If the net's aux output disagrees with the batch's aux
             spec (e.g. an aux-emitting net on a no-aux batch), from
             ``composite_loss``.
@@ -312,9 +347,7 @@ def train_step(
         logits, value, aux_pred = net(batch.planes)
         policy = sparse_policy_loss(logits, batch.legal_ids, batch.visit_counts)
         parts = composite_loss(policy, value, batch.z, aux_pred, batch.aux, batch.aux_weights)
-    scaler.scale(parts.total).backward()
-    scaler.step(optimizer)
-    scaler.update()
+    _backward_and_step(parts.total, optimizer, scaler)
     return LossBreakdown(
         total=parts.total.detach(),
         value=parts.value.detach(),

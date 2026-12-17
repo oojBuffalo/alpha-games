@@ -1,0 +1,221 @@
+{
+  "batch_size": 256,
+  "driver_sha256": "1d4772cec70182aadefeb000719c6e611ef75fc076626b696ef439d347c305c0",
+  "gpu": "NVIDIA GeForce RTX 4060 Ti",
+  "head": "3d2ea19243439495daf4721e2c342a6f277aca18",
+  "manifest": "0bd221c135f0271ace978f189a5bd6db8ed7aaec3dc9cf9249c0e6f71550b760",
+  "previous": "2434e69760cfb75d89047059ae3759f167cd50a9",
+  "shards_from": "blokus_duo-20261214T091705597932-5d593a11f420",
+  "torch": "2.13.0+cu130",
+  "trials": {
+    "0": {
+      "clean": {
+        "batch_norm_layers": 19,
+        "final_scale": 32768.0,
+        "forwards": 1,
+        "learner_step": 1,
+        "learning_rates": [
+          0.0
+        ],
+        "loss": 7.225913047790527,
+        "optimizer_calls": 1,
+        "peak_bytes": 550483968,
+        "scale_per_backward": [
+          32768.0
+        ],
+        "scheduler_warning": false
+      },
+      "corrected": {
+        "batch_norm_layers": 19,
+        "final_scale": 32768.0,
+        "forwards": 1,
+        "learner_step": 1,
+        "learning_rates": [
+          0.0
+        ],
+        "loss": 7.225913047790527,
+        "optimizer_calls": 1,
+        "peak_bytes": 579369472,
+        "scale_per_backward": [
+          65536.0,
+          32768.0
+        ],
+        "scheduler_warning": false
+      },
+      "max_model_difference": 0.0,
+      "max_momentum_difference": 0.0,
+      "previous": {
+        "batch_norm_layers": 19,
+        "final_scale": 32768.0,
+        "forwards": 1,
+        "learner_step": 1,
+        "learning_rates": [],
+        "loss": 7.225913047790527,
+        "optimizer_calls": 0,
+        "peak_bytes": 550483968,
+        "scale_per_backward": [
+          65536.0
+        ],
+        "scheduler_warning": true
+      },
+      "shard_sha256": "0703d2baff77266df4ba4bf06e65c570a7446fc8fa8d3e8676bc1ad6a71d7816"
+    },
+    "1": {
+      "clean": {
+        "batch_norm_layers": 19,
+        "final_scale": 16384.0,
+        "forwards": 1,
+        "learner_step": 1,
+        "learning_rates": [
+          0.0
+        ],
+        "loss": 6.9992828369140625,
+        "optimizer_calls": 1,
+        "peak_bytes": 550483968,
+        "scale_per_backward": [
+          16384.0
+        ],
+        "scheduler_warning": false
+      },
+      "corrected": {
+        "batch_norm_layers": 19,
+        "final_scale": 16384.0,
+        "forwards": 1,
+        "learner_step": 1,
+        "learning_rates": [
+          0.0
+        ],
+        "loss": 6.9992828369140625,
+        "optimizer_calls": 1,
+        "peak_bytes": 579369472,
+        "scale_per_backward": [
+          65536.0,
+          32768.0,
+          16384.0
+        ],
+        "scheduler_warning": false
+      },
+      "max_model_difference": 0.0,
+      "max_momentum_difference": 0.0,
+      "previous": {
+        "batch_norm_layers": 19,
+        "final_scale": 32768.0,
+        "forwards": 1,
+        "learner_step": 1,
+        "learning_rates": [],
+        "loss": 6.9992828369140625,
+        "optimizer_calls": 0,
+        "peak_bytes": 550483968,
+        "scale_per_backward": [
+          65536.0
+        ],
+        "scheduler_warning": true
+      },
+      "shard_sha256": "59023780351c7dcd5a89d0bd2207a219732fb5a311025d56c87201a0626b1979"
+    },
+    "2": {
+      "clean": {
+        "batch_norm_layers": 19,
+        "final_scale": 32768.0,
+        "forwards": 1,
+        "learner_step": 1,
+        "learning_rates": [
+          0.0
+        ],
+        "loss": 7.2389373779296875,
+        "optimizer_calls": 1,
+        "peak_bytes": 550483968,
+        "scale_per_backward": [
+          32768.0
+        ],
+        "scheduler_warning": false
+      },
+      "corrected": {
+        "batch_norm_layers": 19,
+        "final_scale": 32768.0,
+        "forwards": 1,
+        "learner_step": 1,
+        "learning_rates": [
+          0.0
+        ],
+        "loss": 7.2389373779296875,
+        "optimizer_calls": 1,
+        "peak_bytes": 579369472,
+        "scale_per_backward": [
+          65536.0,
+          32768.0
+        ],
+        "scheduler_warning": false
+      },
+      "max_model_difference": 0.0,
+      "max_momentum_difference": 0.0,
+      "previous": {
+        "batch_norm_layers": 19,
+        "final_scale": 32768.0,
+        "forwards": 1,
+        "learner_step": 1,
+        "learning_rates": [],
+        "loss": 7.2389373779296875,
+        "optimizer_calls": 0,
+        "peak_bytes": 550483968,
+        "scale_per_backward": [
+          65536.0
+        ],
+        "scheduler_warning": true
+      },
+      "shard_sha256": "44e8a3ce82615543203081a426a5d049e317372a2f5f39529108cb0edb394da0"
+    },
+    "3": {
+      "clean": {
+        "batch_norm_layers": 19,
+        "final_scale": 32768.0,
+        "forwards": 1,
+        "learner_step": 1,
+        "learning_rates": [
+          0.0
+        ],
+        "loss": 7.594583988189697,
+        "optimizer_calls": 1,
+        "peak_bytes": 550483968,
+        "scale_per_backward": [
+          32768.0
+        ],
+        "scheduler_warning": false
+      },
+      "corrected": {
+        "batch_norm_layers": 19,
+        "final_scale": 32768.0,
+        "forwards": 1,
+        "learner_step": 1,
+        "learning_rates": [
+          0.0
+        ],
+        "loss": 7.594583988189697,
+        "optimizer_calls": 1,
+        "peak_bytes": 579369472,
+        "scale_per_backward": [
+          65536.0,
+          32768.0
+        ],
+        "scheduler_warning": false
+      },
+      "max_model_difference": 0.0,
+      "max_momentum_difference": 0.0,
+      "previous": {
+        "batch_norm_layers": 19,
+        "final_scale": 32768.0,
+        "forwards": 1,
+        "learner_step": 1,
+        "learning_rates": [],
+        "loss": 7.594583988189697,
+        "optimizer_calls": 0,
+        "peak_bytes": 550483968,
+        "scale_per_backward": [
+          65536.0
+        ],
+        "scheduler_warning": true
+      },
+      "shard_sha256": "79d71706ed63ea23739a632cf1eebb2581f1f1d9e9cc7542c29083ddfb227e8a"
+    }
+  }
+}
