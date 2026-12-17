@@ -287,3 +287,34 @@ def test_move_lists_and_pass_checks_match_both_oracle_players_through_terminal(c
         if game.is_terminal(state):
             break
         state = game.apply(state, rng.choice(game.legal_moves(state)))
+
+
+def test_decoded_blocks_keep_their_absolute_ids_and_own_no_mutable_result():
+    pattern = (1 << 255) | (1 << 9) | 1
+    # Identical bits at different offsets cannot share absolute action IDs.
+    actions = masks._action_ids(pattern | (pattern << 256))
+    assert actions == [0, 9, 255, 256, 265, 511]
+    actions[0] = -1
+    assert masks._action_ids(pattern) == [0, 9, 255]
+    assert masks._action_ids(pattern << 256) == [256, 265, 511]
+    # One changed bit in a reused block also changes its expansion.
+    assert masks._action_ids((pattern ^ 1) << 256) == [265, 511]
+
+
+def test_decoded_blocks_are_bounded_and_rebuild_after_eviction():
+    decode = masks._descending_ids
+    decode.cache_clear()
+    try:
+        assert decode.cache_info().maxsize == 4096
+        assert decode(2, 5) == (514, 512)
+        assert masks._action_ids(5 << 512) == [512, 514]
+        assert decode.cache_info().hits == 1
+        for pattern in range(6, 6 + 4096):
+            expected = [512 + i for i in range(pattern.bit_length()) if pattern & (1 << i)]
+            assert masks._action_ids(pattern << 512) == expected
+        previous = decode.cache_info()
+        assert previous.currsize == 4096
+        assert masks._action_ids(5 << 512) == [512, 514]
+        assert decode.cache_info().misses == previous.misses + 1
+    finally:
+        decode.cache_clear()

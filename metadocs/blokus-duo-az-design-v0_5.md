@@ -240,6 +240,14 @@ ordered list. Check block boundaries, dense and separated bits, both
 players, and full seeded searches against the prior enumeration. Time
 move extraction and complete searches separately.
 
+A worker may also retain the descending IDs of up to 4,096 such
+groups, keyed by block index and its exact 256-bit pattern. These
+entries contain only the integer expansion of that pattern. Compute
+legality anew for every new state. Keep the aggregate mask local, the
+cached sequences immutable and the returned lists independent. Check
+eviction and memory as well as the [search and game comparisons](../docs/bench/blokus-legality.md#decoding-repeated-groups-of-moves).
+This leaves the game, training and evaluation settings unchanged.
+
 196-bit board (one Python int for dev; 4×uint64 for a compiled hot path). Per in-bounds action precompute `piece_id, orientation_id, anchor, placement_bb, orthogonal_halo_bb, diagonal_halo_bb`. Post-opening legality:
 ```
 piece available

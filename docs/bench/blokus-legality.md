@@ -557,3 +557,38 @@ Allow about 81 MiB extra per worker that plays UCT, about 325 MiB
 if all four workers do. The test excludes the network, disk writes,
 worker startup and learner. Full evaluation and paired training
 measurements remain necessary.
+
+## Decoding repeated groups of moves
+
+The full legal mask changes between neighboring leaves. Many of its
+aligned 256-bit groups stay the same. The absolute IDs in one group
+depend only on its index and bits. Retain up to 4,096 group expansions
+per process, each an immutable tuple in descending order. Never retain
+a position, evaluator response or search node in that table. Build the
+ascending output list anew on every call.
+
+A preliminary host test on two seeded networks indicated less time
+spent in search. Use the following comparison to decide whether to
+keep the change.
+
+1. Compare all IDs with the uncached decoder across block boundaries,
+   repeated patterns, mutations of the returned list and more distinct
+   inputs than fit in the table. Include the full and micro oracle
+   checks. Measure retained allocations on the full-board sample and a
+   synthetic set of densely populated groups.
+2. Use the same [4,420 masks and six search positions](#timing-setup).
+   Clear the new table before every timed sample. Alternate order for
+   12 extraction rounds and eight search rounds. Repeat the search
+   check with network seeds 17 and 4098. Require the same leaves,
+   choices, visits and action values and a lower median with both
+   prior modes on both networks. Exclude network time in this test.
+3. Include the complete 13-pair schedule with 512 simulations, both
+   seeded D5 networks and mirrored openings. Check all lists against
+   the old decoder and compare the full decisions and visits with the
+   saved control. The replay checks use fresh network calls at every
+   leaf.
+4. Recheck host cost over complete games with the deterministic
+   function from the original extraction test. Alternate implementations
+   over four runs each, using every required cell and a cold group
+   table per run. Require identical records and a lower median.
+   Keep these host timings separate from hardware qualification.

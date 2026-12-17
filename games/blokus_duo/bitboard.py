@@ -172,18 +172,26 @@ def _action_block(index: int) -> tuple[int, int, tuple[int, ...]]:
     return start, (1 << start) - 1, tuple(range(start, start + _BLOCK_BITS))
 
 
+@lru_cache(maxsize=4096)
+def _descending_ids(index: int, group: int) -> tuple[int, ...]:
+    """Expand one aligned block. Its offset and bits fully determine the IDs."""
+    ids = _action_block(index)[2]
+    actions = []
+    while group:
+        bit = group.bit_length() - 1
+        actions.append(ids[bit])
+        group &= _BELOW_BIT[bit]
+    return tuple(actions)
+
+
 def _action_ids(mask: int) -> list[int]:
     """List set bits in ascending order, skipping empty blocks."""
     actions = []
     while mask:
-        start, earlier, ids = _action_block((mask.bit_length() - 1) // _BLOCK_BITS)
-        group = mask >> start
+        index = (mask.bit_length() - 1) // _BLOCK_BITS
+        start, earlier, _ = _action_block(index)
+        actions.extend(_descending_ids(index, mask >> start))
         mask &= earlier
-        # Only the bits below the current highest bit remain after emitting it.
-        while group:
-            bit = group.bit_length() - 1
-            actions.append(ids[bit])
-            group &= _BELOW_BIT[bit]
     actions.reverse()
     return actions
 
