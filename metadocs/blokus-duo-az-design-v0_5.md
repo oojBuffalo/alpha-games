@@ -211,6 +211,16 @@ Discard both sets at the end of the rollout. Keep search edges sparse.
 Check every rank against the grid oracle and compare seeded search
 statistics and final random streams before timing.
 
+**Full move lists.** On boards up to size 14, reuse the rollout's initial
+legality calculation for the complete sorted move list. Enumerate set
+bits from high to low in blocks of at most 256 bits and reverse once.
+The block width affects only temporary integer operations. Keep the
+orientation-based early exit for pass checks and the orientation scan
+for larger boards. Check both players against the grid oracle, including
+terminal positions and nonstandard piece sets, before benchmarking.
+The [timings](../docs/bench/blokus-legality.md) for earlier implementations
+remain tied to those builds.
+
 196-bit board (one Python int for dev; 4×uint64 for a compiled hot path). Per in-bounds action precompute `piece_id, orientation_id, anchor, placement_bb, orthogonal_halo_bb, diagonal_halo_bb`. Post-opening legality:
 ```
 piece available
