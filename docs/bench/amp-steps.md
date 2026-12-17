@@ -96,3 +96,88 @@ a467a8952717147d40a2841e5d3a5932c3cfe638
    and then continuously active. Preserve the 5% limit and the
    [predeclared order](https://github.com/oojBuffalo/alpha-games/blob/1e16964a020ad85074f7541b93d186e6388bc175/docs/bench/frozen-cuda-evaluation.md#execution-and-decisions-set-before-the-grid).
    Only a matching execution can qualify production.
+
+## Recovery checks on the Mac
+
+The CPU tests use an enabled CPU `GradScaler` to exercise rejection of
+nonfinite gradients. Before the change a forced overflow returned after
+one failed backward. The two-batch test sampled both batches but called
+SGD just once. A persistent failure still produced a checkpoint. All
+three tests now pass. When scaling is active the optimizer post-step
+hook must fire before training returns, with at most 32 attempts to
+avoid looping forever on a broken batch.
+
+A separate micro-board replay exercised the full counter schedule on
+CPython 3.12.10. This checks training mechanics only. It used a small
+CPU network and a fixed replay window below the pacing threshold.
+
+- Use `write_real_micro_shards` with defaults from
+  [the learner tests](../../tests/test_learner.py). Both runs used the same
+  48 positions. Use `make_micro_driver` with run seed 4096, batch size 4,
+  learning rate 0.001, warm-up 600, cosine horizon 6,000, replay capacity
+  250,000 and replay warm-up 1,024. Enable the default CPU gradient
+  scaler at driver construction, including restarts. Use one torch thread.
+- The first run was uninterrupted. For the second, replace the first
+  stem weight's gradient with infinity on the first backward at zero-based
+  step indices 199, 200, 2398, 2400 and 3999 and on the first **two**
+  backwards at 0, 2399 and 5999.
+- Restart after step 2,399 and again immediately after publishing
+  member 12 at step 2,400, leaving the rolling resume file at 2,399.
+  The second recovery chose the newer published checkpoint. The loss
+  scale at each restart was 4,096 and 1,024 respectively.
+
+| Counter | Control | Injected overflows |
+| --- | ---: | ---: |
+| Forward calls | 6,000 | 6,000 |
+| Backward calls | 6,000 | 6,011 |
+| Optimizer calls | 6,000 | 6,000 |
+| Recorded learner steps | 6,000 | 6,000 |
+| Training publishes | 30 | 30 |
+
+All 6,000 learning rates and all four loss terms per step matched.
+The 31 checkpoints including initialization matched exactly in all
+1,116 model tensors and all optimizer states. The optimizer hook
+recorded consecutive indices 0 through 5,999. Both drivers refused
+a further step at the end of the schedule.
+
+## First optimizer step on the 4060 Ti
+
+The combined `3d2ea19` build passed 2,208 Mac tests and 2,212
+WSL tests. The eight CUDA skips on the Mac and four no-CUDA skips
+on WSL were complementary. All 2,216 cases ran at least once. Ruff
+and formatting passed on both hosts.
+
+Run four experiments, one per actor. Copy only that actor’s first
+shard from the [earlier seed](#why-the-first-update-matters) into
+each trial. Each trial starts from fresh D5 weights with
+run seed 4096. Draw and augment 256 positions from that one shard
+with the normal learner. Use the initial warm-up learning rate of
+zero. The optimizer still initializes momentum at this rate.
+
+For each shard, measure three fresh drivers. Use the previous training
+function from `2434e69`, the corrected function with the same initial
+scale, and the previous function starting at the first scale that
+succeeded. Count calls with an independent SGD post-step hook, record
+the scale on each backward pass and compare the resume snapshots.
+The [record](amp-step-probe.json) includes input hashes, step counts,
+losses, warnings and peak allocated bytes for all 12 runs.
+
+| Actor | Loss | Scales tried by corrected step | Prior SGD calls | Corrected SGD calls |
+| ---: | ---: | --- | ---: | ---: |
+| 0 | 7.225913 | 65,536 → 32,768 | 0 | 1 |
+| 1 | 6.999283 | 65,536 → 32,768 → 16,384 | 0 | 1 |
+| 2 | 7.238937 | 65,536 → 32,768 | 0 | 1 |
+| 3 | 7.594584 | 65,536 → 32,768 | 0 | 1 |
+
+All three drivers recorded step 1, one forward and identical losses.
+All four uncorrected runs at 65,536 emitted the scheduler warning.
+The corrected runs and the successful single-pass controls recorded
+identical learning rates, scaler states, model parameters, running
+statistics and momentum. All 19 batch-normalization counters were 1.
+The extra backward passes raised the measured peak from 550,483,968
+to 579,369,472 allocated bytes, about 27.55 MiB on this batch.
+
+The [seven uncorrected controls](https://github.com/oojBuffalo/alpha-games/blob/dfffa92cf7aa0d7dc20fd7c60a82918c25e1f9ab/docs/bench/actor-hardware.md#skipped-optimizer-calls)
+also show why a warning check alone is inadequate. All seven runs
+lost an SGD update. The cap-2 run lost it on its second batch,
+after the scheduler had already seen a successful first call.
