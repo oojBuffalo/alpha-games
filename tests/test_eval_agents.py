@@ -190,6 +190,41 @@ def test_cuda_checkpoint_replays_fresh_inputs_and_restricted_legal_logits(
         trials[0][0](game, initial)
 
 
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA graph readback requires CUDA")
+@pytest.mark.parametrize("game", [MICRO, OTHELLO])
+def test_cuda_checkpoint_reads_only_value_and_current_legal_logits(tmp_path, game, monkeypatch):
+    path = _write_checkpoint(tmp_path, game, version=1, seed=1)
+    evaluate, _ = load_eval_network(path, game, "cuda")
+    initial = game.initial_state()
+    legal = list(game.legal_moves(initial))
+    expected_value, expected_logits = evaluate(game, initial)
+
+    reads = []
+    tolist = torch.Tensor.tolist
+    item = torch.Tensor.item
+
+    def read(tensor):
+        if tensor.is_cuda:
+            reads.append(tuple(tensor.shape))
+        return tolist(tensor)
+
+    def read_scalar(tensor, *args, **kwargs):
+        if tensor.is_cuda:
+            pytest.fail("a separate scalar read synchronized the CUDA graph")
+        return item(tensor, *args, **kwargs)
+
+    monkeypatch.setattr(torch.Tensor, "tolist", read)
+    monkeypatch.setattr(torch.Tensor, "item", read_scalar)
+    for actions in (legal[::-1], [legal[-1]], [], legal):
+        view = _OpeningRestricted(game, lambda a: True)
+        monkeypatch.setattr(view, "legal_moves", lambda state, ids=actions: ids)
+        value, logits = evaluate(view, initial)
+        assert reads == [(1 + len(actions),)]
+        reads.clear()
+        assert value == expected_value
+        assert list(logits.items()) == [(a, expected_logits[a]) for a in actions]
+
+
 def test_checkpoint_evaluation_converts_shared_planes_once_per_state(tmp_path, monkeypatch):
     game = BlokusDuo()
     path, direct = _write_checkpoint(tmp_path, game, version=1, seed=1, return_source=True)

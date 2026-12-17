@@ -104,3 +104,120 @@ a1049125113a2dc4a7012668de6270ce9585c643
 a467a8952717147d40a2841e5d3a5932c3cfe638
 48791e1caed3cbd0ad9625d256e0dcbfa965210d
 ```
+
+## Complete games under both builds
+
+The combined validation build `c16bf4f` passed Ruff and formatting.
+The Mac ran 2,191 tests with five skips and the RTX host ran 2,192
+with four skips. Together the two runs exercised all 2,196 tests.
+
+With one CUDA worker and one torch thread, `4393346` and `c16bf4f`
+agreed on all 13 pair seeds, both openings of each pair, every agent,
+mover and action across 731 plies, and all 26 terminal utility vectors.
+An independent replay through the cell-grid oracle verified every
+choice was legal, including 74 consecutive moves by the same player.
+It also checked the mirrored start squares, final scores and pair
+points. The replay derived each pair seed from the scheduled cell
+identity, evaluation seed 271828 and pair index 0.
+
+The [replay record](frozen-cuda-replay.json) lists action IDs in play
+order, scores and utilities in seat order, and pair seeds as decimal
+strings to preserve 64-bit precision. In each pair the candidate moves
+first in game one and second in game two. Each time array follows the
+build order at the top of the file. The pair times cover `play_pairs`.
+The full instrumented benchmarks took 776.646 and 197.715 seconds,
+including setup and replay checks. These observations compare all
+combined changes. The independent grid below supplies the sizing rates.
+
+## Isolated execution grid
+
+The [12 unrounded results](frozen-cuda-grid.json) cover 312 complete games.
+Each clean process ran one pair per cell at S = 512. Times include
+loading the checkpoints and, on CUDA, capturing the graphs. Projecting
+from each 26-game sample to all 24 pairs per cell, member 2 needs
+553.00 games/hour to finish 624 games in 1.128393 hours.
+The 720-game members need 638.08 games/hour at that cadence.
+
+| Device, workers × threads | Elapsed, s | Games/hour | 624 games, h | 720 games, h | Member 2 feasible |
+| --- | ---: | ---: | ---: | ---: | --- |
+| CPU 1 × 1 | 1437.640 | 65.11 | 9.584 | 11.059 | No |
+| CUDA 1 × 1 | 200.903 | 465.90 | 1.339 | 1.545 | No |
+| CPU 1 × 2 | 1058.311 | 88.44 | 7.055 | 8.141 | No |
+| CUDA 1 × 2 | 197.956 | 472.83 | 1.320 | 1.523 | No |
+| CPU 2 × 1 | 764.761 | 122.39 | 5.098 | 5.883 | No |
+| CUDA 2 × 1 | 117.547 | 796.28 | 0.784 | 0.904 | Yes |
+| CPU 2 × 2 | 599.483 | 156.13 | 3.997 | 4.611 | No |
+| CUDA 2 × 2 | 119.672 | 782.14 | 0.798 | 0.921 | Yes |
+| CPU 4 × 1 | 574.277 | 162.99 | 3.829 | 4.418 | No |
+| CUDA 4 × 1 | 84.448 | 1108.37 | 0.563 | 0.650 | Yes |
+| CPU 4 × 2 | 522.127 | 179.27 | 3.481 | 4.016 | No |
+| CUDA 4 × 2 | 83.133 | 1125.90 | 0.554 | 0.639 | Yes |
+
+Four settings met the reference cadence for member 2, all on CUDA.
+At 1,125.90 games/hour the fastest execution, four workers and two
+threads each, projects to 33.25 minutes for member 2.
+
+The same four settings would also fit 720 games at a constant game
+rate. The actual schedule has 576 games for member 1, 624 for
+member 2, 672 each for members 3–9 and 720 each for members 10–30.
+The 21,024 games include a changing mix of opponents. In the
+single-worker replay, the historical pair took 27.71 seconds against
+a mean of 15.15 across all 13 pairs. These projections omit that mix
+change, GPU contention and changes to the training cadence.
+
+The paired test order from unrounded rates is CUDA 4 × 2, 4 × 1,
+2 × 1 and 2 × 2, stopping at the first pass.
+
+## Training with evaluation active
+
+Each trial ran training alone, then repeated it with evaluation active
+from an independent copy of the same snapshot. The starting counts
+were 16 games and 14 learner steps. The measurement covered 200 games after 50
+new completions, from count 66 through count 266. Each rate is 720,000
+divided by the monotonic elapsed seconds. A loss strictly above 5%
+breaches §9 pin 11. The two step counts are changes within those windows.
+
+| Evaluation | OFF games/GPU-h | ON games/GPU-h | Slowdown | Steps OFF / ON | Verdict | Evidence |
+| --- | ---: | ---: | ---: | ---: | --- | --- |
+| CUDA 4 × 2 | 1907.46 | 1395.68 | 26.83% | 58 / 58 | Breach | [Windows](frozen-cuda-w4-t2.json) |
+| CUDA 4 × 1 | 1919.30 | 1404.34 | 26.83% | 56 / 58 | Breach | [Windows](frozen-cuda-w4-t1.json) |
+| CUDA 2 × 1 | 1870.58 | 1656.49 | 11.45% | 59 / 59 | Breach | [Windows](frozen-cuda-w2-t1.json) |
+| CUDA 2 × 2 | 1903.31 | 1672.42 | 12.13% | 55 / 59 | Breach | [Windows](frozen-cuda-w2-t2.json) |
+
+### Independent checks
+
+The wall-clock cross-check uses the timestamps of the same completions
+in all four actor logs. For an evaluation call covering [A, B] with
+measured play duration D, B − D is the latest possible start and A + D
+the earliest possible end. The margins below use those bounds. Each
+evaluation game count covers the complete benchmark call, including
+play outside the measured training window.
+
+| Evaluation | OFF wall games/h | ON wall games/h | Eval games | Before, s | After, s |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| CUDA 4 × 2 | 1939.11 | 1421.49 | 442 | 129.864 | 798.660 |
+| CUDA 4 × 1 | 1954.12 | 1431.83 | 442 | 131.040 | 794.516 |
+| CUDA 2 × 1 | 1907.30 | 1689.48 | 312 | 113.377 | 911.239 |
+| CUDA 2 × 2 | 1938.45 | 1707.52 | 312 | 112.797 | 922.168 |
+
+The largest boundary detection delay was 5.104 ms. The actor clock
+reported shorter spans by up to 2.056% of the monotonic span. The independent audit matched every boundary
+to its learner counter and durable actor record and checked the closed
+training segments, AMP state and original input hashes. Recomputing
+each verdict from its JSON on the Mac gave the same result.
+
+The actor timestamps imply losses of 26.69%, 26.73%, 11.42% and
+11.91% respectively. Both clocks agree on all four verdicts.
+Monotonic time determines the paired result.
+
+### Decision
+
+All four executions that could fit the October member 2 cadence
+exceeded the 5% throughput limit during concurrent training. The
+smallest measured loss was 11.45% with two CUDA workers and one
+thread each. A single worker missed the cadence in the isolated grid.
+This build therefore has no qualifying execution for the production
+run. The 1,508 evaluation games in the four matched trials measure
+contention only. They count toward neither the official scores nor a
+lag observation. These results predate the incremental UCT rollout,
+placement list and actor input changes.
