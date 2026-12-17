@@ -125,3 +125,37 @@ instrumented times cannot isolate the effect of the new representation.
 Keep the measurements from the [previous attempt](frozen-read.md)
 with their original execution. A production decision requires its
 own end-to-end measurements.
+
+### Search results on the RTX 4060 Ti
+
+The [combined build](https://github.com/oojBuffalo/alpha-games/tree/d0c49f987ab98d2874a77142085e3cf2ce8a6cd2)
+passed 2,342 tests on the GPU host with four skips. Both checkpoints
+matched eager evaluation for all 51 inputs and all 12,984 ordered
+legal logits per checkpoint. This included 414 legal choices under
+the mirrored opening restriction. Independent enumeration of the
+polyominoes on the Mac reproduced the ordered input bytes after FP32
+conversion, the move counts and the legal roots for the search checks.
+
+In the [six rounds per checkpoint](frozen-input-search.json) both paths
+produced identical values, legal logits, root visits, action values and
+choices. Each time below is the median for the group of six searches
+at 512 simulations. A positive reduction means the group took less
+time with the byte representation.
+
+| Member | Ordinary planes, s | Bytes, s | Reduction |
+| ---: | ---: | ---: | ---: |
+| 1 | 2.5644 | 2.2760 | 11.24% |
+| 2 | 3.0036 | 2.6489 | 11.81% |
+
+### Complete reference replay
+
+The [instrumented replay](frozen-input-replay.json) used 13 mirrored pairs
+and one worker. All 731 actions, openings, pair seeds and outcomes
+matched the [original trace](frozen-cuda-replay.json). The 111,665
+network calls returned 22,457,378 legal logits. The measured time
+inside conversion was 6.71 seconds. The 26 games took
+126.75 seconds including the measurement overhead.
+
+This replay checks behavior across the combined changes. The table
+above isolates the input change. Neither test measures production lag
+or interference with simultaneous training.
