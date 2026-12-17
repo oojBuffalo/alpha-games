@@ -62,7 +62,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from core.eval_profile import EvalProfile  # noqa: E402
-from core.eval_protocol import PLATEAU_CONFIRMATION_COUNT  # noqa: E402
+from core.eval_protocol import BOOTSTRAP_B_PRODUCTION, PLATEAU_CONFIRMATION_COUNT  # noqa: E402
 from core.eval_run import (  # noqa: E402
     BenchResult,
     EvalConfig,
@@ -125,7 +125,7 @@ def _resolve_watched_game(run_dir: Path | str) -> tuple[Game, EvalProfile, Worke
     return game, profile, build_eval_worker_setup(stored.run)
 
 
-def _build_report(config: EvalConfig) -> dict:
+def _build_report(config: EvalConfig, *, bootstrap_workers: int = 1) -> dict:
     """Regenerate the §1 report artifacts from one fresh snapshot, plus the eval lag.
 
     Shared by :func:`cmd_report` and :func:`cmd_launch`'s own loop hook, so
@@ -135,6 +135,7 @@ def _build_report(config: EvalConfig) -> dict:
 
     Args:
         config: The harness's resolved :class:`~core.eval_run.EvalConfig`.
+        bootstrap_workers: CPU processes for the independent Elo fits.
 
     The caller must hold :func:`~core.eval_run.report_lock` for the run, so
     the snapshot load and both artifact writes form one transaction.
@@ -148,6 +149,7 @@ def _build_report(config: EvalConfig) -> dict:
         B=config.bootstrap_b,
         eval_seed=config.eval_seed,
         production_schedule=config.production_schedule,
+        bootstrap_workers=bootstrap_workers,
     )
     lag = eval_lag(config.run_dir, watched_k_total(config.run_dir))
     return {"verdict": verdict, "eval_lag": lag}
@@ -282,7 +284,11 @@ def cmd_launch(
                     "(report already current)"
                 )
                 return
-            report = _build_report(config)
+            # Short reports finish quickly in the parent. Bound larger fits by the launch size.
+            fits = 1
+            if execution is not None and config.bootstrap_b == BOOTSTRAP_B_PRODUCTION:
+                fits = min(4, execution.workers)
+            report = _build_report(config, bootstrap_workers=fits)
         print(
             f"[run_eval] checkpoint {member_version} complete -- eval_lag="
             f"{report['eval_lag']} authoritative={report['verdict']['authoritative']}"
