@@ -175,6 +175,7 @@ def pair(tmp_path, monkeypatch):
         device="cuda",
         change=None,
         concurrency=None,
+        last_update=None,
     )
     execution = bench.EvalExecution(workers=4, torch_threads=2)
     calls = []
@@ -191,6 +192,10 @@ def pair(tmp_path, monkeypatch):
         for step in range(6, 31):
             learner.append(
                 {"series": "learner_step", "value": step, "timestamp": (step - 5) * 10 - 1}
+            )
+        if root.parent.name == "harness_on" and settings.last_update is not None:
+            learner.append(
+                {"series": "learner_step", "value": 31, "timestamp": settings.last_update}
             )
         actors = [EpochMetricsWriter(root, f"actor-{i}") for i in range(4)]
         for writer in actors:
@@ -295,6 +300,7 @@ def test_both_arms_restore_the_seed_and_preserve_valid_breaches(pair, seconds, b
     [
         ("amp", 0, "missing active AMP"),
         ("elapsed", 100, "cover ON"),
+        ("last_update", 252.181, r"learner step 31.*252\.181.*outside.*segment.*252"),
         ("device", "cpu", "requested execution"),
         ("concurrency", True, "requested execution"),
         ("concurrency", 2, "requested execution"),
@@ -308,6 +314,14 @@ def test_invalid_trial_cannot_publish_evidence(pair, key, value, message):
     assert (pair.output / "harness_off" / "observed.json").is_file()
     assert not (pair.output / "windows.json").exists()
     assert not (pair.output / "verdict.json").exists()
+
+
+def test_final_step_at_segment_end_keeps_the_observed_counter(pair):
+    # The worker can finish another update during the bounded stop. Validation
+    # includes this update, but the measured window still ends at game 262.
+    pair.settings.last_update = 252
+    result = pair.run()
+    assert result["throughput_windows"]["harness_on"]["end_learner_steps"] == 30
 
 
 def test_changed_reference_blocks_on_and_preserves_completed_off(pair):

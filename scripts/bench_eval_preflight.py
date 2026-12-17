@@ -153,12 +153,20 @@ def reconcile(actors, learner, warmup, count, marks, snapshot, segment):
         or not all(start["timestamp"] <= stamp <= end["timestamp"] for stamp in games)
     ):
         raise ValueError("unverified bounded stop")
-    if not steps or any(
-        r["value"] != snapshot["restored_steps"] + i
-        or not start["timestamp"] <= r["timestamp"] <= end["timestamp"]
-        for i, r in enumerate(steps, 1)
-    ):
+    if not steps:
         raise ValueError("learner did not continue from the restored step")
+    for expected, row in enumerate(steps, snapshot["restored_steps"] + 1):
+        if row["value"] != expected:
+            raise ValueError(
+                "learner did not continue from the restored step "
+                f"(expected {expected}, found {row['value']})"
+            )
+        stamp = row["timestamp"]
+        if not start["timestamp"] <= stamp <= end["timestamp"]:
+            raise ValueError(
+                f"learner step {expected} has timestamp {stamp} outside the training "
+                f"segment [{start['timestamp']}, {end['timestamp']}], repeat both arms"
+            )
     for label, ordinal in (("start", warmup), ("end", warmup + count)):
         stamp = marks[label + "_actor_timestamp"]
         step = step_at(steps, stamp)

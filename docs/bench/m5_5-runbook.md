@@ -87,6 +87,12 @@ logs and a successful observation in `observed.json`. A completed
 benchmark saves `active.json`. Only `windows.json` indicates both arms
 passed validation.
 
+Check the failed arm's learner and orchestrator logs. A gap in the
+step numbers and a timestamp outside the launch segment are different
+failures. Even with consecutive steps, a timestamp before segment
+start or after segment end invalidates the comparison. Keep the logs.
+Do not clip the final step or change its timestamp to obtain a verdict.
+
 Retry both arms in a new directory, increasing `--bench-pairs` if
 coverage was short. Never repeat a valid breach to replace it with a
 better result. For a subsequent execution, reuse the original seed,
