@@ -195,6 +195,36 @@ def test_seed_label_constants_match_play_pairs_actual_derivation():
         assert seen_b == {expected_seed_b}
 
 
+@pytest.mark.parametrize(
+    ("field", "bad"),
+    [
+        ("cell_seed", True),
+        ("cell_seed", "1"),
+        ("cell_seed", 1.75),
+        ("candidate_version", 12.5),
+        ("rung", 7.2),
+        ("protocol_version", 2.1),
+        ("run_id", 23),
+        ("opponent_id", None),
+        ("eval_config", {"pairs_per_cell": True}),
+        ("eval_config", {"eval_sims": 512.0}),
+        ("candidate_fingerprint", []),
+    ],
+)
+def test_cell_header_refuses_coercion(field, bad):
+    raw = _make_header(cell_seed=1).to_dict()
+    raw[field] = bad
+    with pytest.raises(CorruptedCellError, match=field):
+        CellHeader.from_dict(raw)
+
+
+def test_cell_header_rejects_noninteger_schema_version():
+    raw = _make_header().to_dict()
+    raw["schema_version"] = float(eval_protocol.SCHEMA_VERSION)
+    with pytest.raises(SchemaVersionError):
+        CellHeader.from_dict(raw)
+
+
 def test_build_header_stamps_the_current_protocol_registry():
     header = _make_header()
     assert header.schema_version == eval_protocol.SCHEMA_VERSION
