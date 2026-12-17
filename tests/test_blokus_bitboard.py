@@ -244,6 +244,29 @@ def test_ordered_action_ids_keep_boundary_and_widely_separated_bits(ids):
     assert masks._action_ids(sum(1 << action for action in ids)) == ids
 
 
+def test_action_lists_span_the_whole_head_and_caller_mutations_stay_local():
+    size = 14 * 14 * 91
+    all_ids = (1 << size) - 1
+    assert masks._action_ids(all_ids) == list(range(size))
+    for start in range(0, size, 256):
+        edges = (0, start - 1, start, start + 1, start + 255, size - 1)
+        ids = sorted({i for i in edges if 0 <= i < size})
+        mask = sum(1 << i for i in ids)
+        actual = masks._action_ids(mask)
+        assert actual == ids
+        actual.clear()
+        assert masks._action_ids(mask) == ids
+        assert masks._action_ids(1 << start) == [start]
+
+
+def test_action_lists_keep_exact_order_for_sparse_and_dense_masks():
+    rng = random.Random(173)
+    for width in (8, 255, 256, 257, 511, 512, 513, 17_836):
+        for population in (1, width // 8, width // 2, width - 1):
+            ids = rng.sample(range(width), population)
+            assert masks._action_ids(sum(1 << i for i in ids)) == sorted(ids)
+
+
 @pytest.mark.parametrize("config", [FULL_CONFIG, MICRO_CONFIG])
 def test_move_lists_and_pass_checks_match_both_oracle_players_through_terminal(config, monkeypatch):
     def unexpected_rollout(_):

@@ -166,19 +166,29 @@ def _covering_actions(groups, cells: int) -> int:
     return actions
 
 
+_BLOCK_BITS = 256
+_BELOW_BIT = tuple((1 << bit) - 1 for bit in range(_BLOCK_BITS))
+
+
+@lru_cache(maxsize=128)
+def _action_block(index: int) -> tuple[int, int, tuple[int, ...]]:
+    """Start, mask of earlier blocks and absolute action IDs. The full board uses 70 blocks."""
+    start = index * _BLOCK_BITS
+    return start, (1 << start) - 1, tuple(range(start, start + _BLOCK_BITS))
+
+
 def _action_ids(mask: int) -> list[int]:
-    """List set bits in ascending order, skipping empty stretches between groups."""
+    """List set bits in ascending order, skipping empty blocks."""
     actions = []
     while mask:
-        # Clear at most 256 bits at once. Clearing individual bits from the
-        # entire mask would copy a board's worth of action bits on every move.
-        offset = max(0, mask.bit_length() - 256)
-        group = mask >> offset
-        mask ^= group << offset
+        start, earlier, ids = _action_block((mask.bit_length() - 1) // _BLOCK_BITS)
+        group = mask >> start
+        mask &= earlier
+        # Only the bits below the current highest bit remain after emitting it.
         while group:
             bit = group.bit_length() - 1
-            actions.append(offset + bit)
-            group ^= 1 << bit
+            actions.append(ids[bit])
+            group &= _BELOW_BIT[bit]
     actions.reverse()
     return actions
 
