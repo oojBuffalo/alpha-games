@@ -23,6 +23,7 @@ import random
 
 import pytest
 
+from games.blokus_duo import bitboard as masks
 from games.blokus_duo.actions import OPENING_ACTIONS, action_codec, encode
 from games.blokus_duo.bitboard import BitboardEngine, cells_to_bb
 from games.blokus_duo.config import FULL_CONFIG, MICRO_CONFIG
@@ -199,14 +200,14 @@ def test_repeated_legal_moves_reuse_one_enumeration_without_sharing_lists(config
     expected = reference.legal_actions(state, 1)
     assert expected and expected != reference.legal_actions(state, 0)
     calls = 0
-    generate = engine._legal_anchors
+    generate = engine._placement_masks
 
     def counted(board, player):
         nonlocal calls
         calls += 1
         return generate(board, player)
 
-    monkeypatch.setattr(engine, "_legal_anchors", counted)
+    monkeypatch.setattr(engine, "_placement_masks", counted)
     first = engine.legal_actions(state, 1)
     assert first == expected
     first.clear()
@@ -233,3 +234,33 @@ def test_occupancy_rows_preserve_width_bit_order_and_board_edges():
         assert plane == game._occupancy_plane(cells)
         assert plane[0] is plane[1]
         assert isinstance(plane[0], tuple)
+
+
+@pytest.mark.parametrize(
+    "ids",
+    [[], [0], [255, 256], [0, 1, 255, 256, 511, 700, 17_835], list(range(1025))],
+)
+def test_ordered_action_ids_keep_boundary_and_widely_separated_bits(ids):
+    assert masks._action_ids(sum(1 << action for action in ids)) == ids
+
+
+@pytest.mark.parametrize("config", [FULL_CONFIG, MICRO_CONFIG])
+def test_move_lists_and_pass_checks_match_both_oracle_players_through_terminal(config, monkeypatch):
+    def unexpected_rollout(_):
+        pytest.fail("move lists must not allocate the rollout-only placement index")
+
+    monkeypatch.setattr(masks, "_rollout_tables", unexpected_rollout)
+    engine = BitboardEngine(config)
+    oracle = OracleEngine(config)
+    game = BlokusDuo(oracle)
+    state = game.initial_state()
+    rng = random.Random(4096)
+    while True:
+        board = bb_state(state, config.board_size)
+        for player in (0, 1):
+            expected = oracle.legal_actions(state, player)
+            assert engine.legal_actions(board, player) == expected
+            assert engine.has_legal_action(board, player) == bool(expected)
+        if game.is_terminal(state):
+            break
+        state = game.apply(state, rng.choice(game.legal_moves(state)))

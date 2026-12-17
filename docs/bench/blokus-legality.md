@@ -1,10 +1,14 @@
 # Blokus Duo move generation
 
+The [placement list results](#enumerating-the-placement-masks) cover
+the current implementation. The earlier measurements below describe
+the steps leading to it.
+
 The search and evaluation paths both ask for legal moves. The previous
 engine checked each placement separately. Resolving a pass also built
 and sorted a complete list just to test whether it was empty.
 
-For each orientation, the current engine precomputes a board-sized mask
+For each orientation, the anchor implementation precomputes a board-sized mask
 of valid anchors from the action codec. A cell at offset `d` from an
 anchor covers a blocked square exactly when that anchor is set in
 `blocked >> d`. Union these masks over the shape's cells to exclude
@@ -270,3 +274,66 @@ references also held by the placement tables. One configuration stays
 cached per worker. These CPU timings cover only the UCT opponent.
 The complete hardware trials must measure the effect on evaluation
 and concurrent training separately.
+
+## Enumerating the placement masks
+
+A full move list can reuse the two masks that initialize a rollout.
+Intersect the unblocked placements of the remaining pieces with
+placements that make the required contact. Take the highest 256 bits
+at a time and clear them in the original mask. Read the actions from
+high to low in each group, then reverse the complete list once. The
+group width bounds work on large Python integers. It never limits
+the number of actions returned.
+
+The early-exit pass check still visits orientations. Boards larger
+than 14×14 use the orientation scan for their lists too. Only UCT
+requests the extra table of placement effects. Search nodes still
+store edges for legal moves alone.
+
+### Checks against the grid
+
+Use the board configurations from the [rollout tests](../../tests/test_blokus_rollouts.py).
+Restart `random.Random(4096)` for each board and keep the stream
+across games. Choose uniformly from the oracle's sorted move list.
+At every position including terminal, compare both players' complete
+ordered lists and pass decisions to the oracle. Check each successor
+state and both terminal scores. All comparisons matched.
+
+| Board | Games | Moves | Skips | Player positions | Legal IDs |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 14×14 full | 120 | 3,236 | 201 | 6,712 | 1,532,062 |
+| 5×5 micro | 2,000 | 12,364 | 594 | 28,728 | 292,775 |
+| 5×5 with I2 and V3 | 500 | 1,948 | 0 | 4,896 | 19,353 |
+| 4×4 with I1 | 100 | 200 | 0 | 600 | 500 |
+| 3×3 with all pieces | 250 | 571 | 16 | 1,642 | 39,476 |
+| 15×15 with I1 and I2 | 250 | 1,000 | 0 | 2,500 | 11,098 |
+| **Total** | **3,220** | **19,319** | **811** | **45,078** | **1,895,264** |
+
+### Search timings
+
+Compare the implementation at `f0a91a0` with placement enumeration
+on the M3 Pro, CPython 3.12.10, one torch thread. For each build and
+repetition, start a fresh process. Alternate which build runs first.
+Generate positions with `random.Random(4096)` on the full board. Run a
+fresh noiseless search at plies 0, 10 and 20 with both uniform and
+learned priors, 512 simulations each. Time only the six `MCTS.run`
+calls with `time.perf_counter()`. Keep the leaf cap the same within
+each comparison.
+
+| Evaluator | Leaf cap | Repeats | Before, median s | After, median s |
+| --- | ---: | ---: | ---: | ---: |
+| Fixed logits | 1 | 6 | 0.496 | 0.389 |
+| Fixed logits | 32 | 6 | 0.698 | 0.476 |
+| Full D5 on CPU | 1 | 4 | 12.810 | 12.798 |
+| Full D5 on CPU | 32 | 4 | 28.403 | 28.103 |
+
+The fixed evaluator encodes each state and returns 0.125 and legal
+logits `(action % 601) * 0.004`. The D5 network uses torch seed 4098,
+the default scalar evaluator at cap 1 and its batched sibling at cap 32.
+All actions, visit maps and action values matched the corresponding
+baseline on every repeat.
+
+Isolating the host work shows a 22% and 32% time saving at caps 1 and
+32 respectively. With the full CPU network the medians moved by about
+1% or less. Neither result establishes the impact on a CUDA actor or
+on the concurrent workload.

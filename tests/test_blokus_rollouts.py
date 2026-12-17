@@ -55,6 +55,7 @@ def test_rollout_from_each_prefix_matches_list_play(config, monkeypatch):
 
     if config is LARGER:
         monkeypatch.setattr(bitboard, "_rollout_tables", oversized_table)
+        monkeypatch.setattr(bitboard, "_action_tables", oversized_table)
     game = BlokusDuo(config=config)
     state = game.initial_state()
     prefix = random.Random(4096)

@@ -1,9 +1,9 @@
 """Blokus rules over board-sized integers (design §6.3).
 
 Bit r*W + c denotes a board cell. The perft generator uses precomputed
-placement and halo masks per action. The game engine checks all anchors
-of one orientation together, using the same occupancy and contact rules.
-Both paths share only the action codec and piece data with the oracle.
+placement and halo masks per action. The game engine uses placement masks indexed
+by action ID for move lists and checks anchors by orientation for forced
+passes. Both paths share only the action codec and piece data with the oracle.
 """
 
 from __future__ import annotations
@@ -102,17 +102,16 @@ def _anchor_tables(config: BlokusConfig):
 
 
 @lru_cache(maxsize=1)
-def _rollout_tables(config: BlokusConfig):
+def _action_tables(config: BlokusConfig):
     """Index in-bounds placements by covered square and piece for one board size.
 
     Each bit is the codec's flat action ID. Precompute the union for every
-    group of four squares so a rollout can look up contacts and exclusions
+    group of four squares to look up contacts and exclusions
     without walking the full set of occupied squares. The last group is padded.
     """
     covered = [0] * (config.board_size**2)
     pieces = []
-    tables = build_piece_action_tables(config)
-    for rows in tables:
+    for rows in build_piece_action_tables(config):
         actions = 0
         for action, placement, _, _ in rows:
             bit = 1 << action
@@ -130,17 +129,23 @@ def _rollout_tables(config: BlokusConfig):
         for mask in covered[start : start + 4]:
             unions += [value | mask for value in unions]
         groups.append(tuple(unions))
-    groups = tuple(zip(groups[::2], groups[1::2], strict=True))
-    # Share the three action masks for each square across all placements.
+    return tuple(zip(groups[::2], groups[1::2], strict=True)), tuple(pieces)
+
+
+@lru_cache(maxsize=1)
+def _rollout_tables(config: BlokusConfig):
+    """Only a rollout needs per-placement references to the three square effects."""
+    groups, pieces = _action_tables(config)
     n = config.board_size
     effects = []
-    for i, occupied in enumerate(covered[: n * n]):
+    for i in range(n * n):
+        occupied = _covering_actions(groups, 1 << i)
         cell = (divmod(i, n),)
         sides = _covering_actions(groups, _halo(cell, _ORTH, n))
         corners = _covering_actions(groups, _halo(cell, _DIAG, n))
         effects.append((occupied, occupied | sides, corners))
     placements = {}
-    for piece, rows in enumerate(tables):
+    for piece, rows in enumerate(build_piece_action_tables(config)):
         for action, placement, _, _ in rows:
             cells = []
             bits = placement
@@ -149,7 +154,7 @@ def _rollout_tables(config: BlokusConfig):
                 cells.append(effects[i])
                 bits ^= 1 << i
             placements[action] = piece, placement, tuple(cells)
-    return groups, tuple(pieces), placements
+    return pieces, placements
 
 
 def _covering_actions(groups, cells: int) -> int:
@@ -158,6 +163,23 @@ def _covering_actions(groups, cells: int) -> int:
     for (low, high), byte in zip(groups, cells.to_bytes(len(groups), "little"), strict=True):
         if byte:
             actions |= low[byte & 15] | high[byte >> 4]
+    return actions
+
+
+def _action_ids(mask: int) -> list[int]:
+    """List set bits in ascending order, skipping empty stretches between groups."""
+    actions = []
+    while mask:
+        # Clear at most 256 bits at once. Clearing individual bits from the
+        # entire mask would copy a board's worth of action bits on every move.
+        offset = max(0, mask.bit_length() - 256)
+        group = mask >> offset
+        mask ^= group << offset
+        while group:
+            bit = group.bit_length() - 1
+            actions.append(offset + bit)
+            group ^= 1 << bit
+    actions.reverse()
     return actions
 
 
@@ -243,22 +265,25 @@ class BitboardEngine:
                 if legal:
                     yield orientation, legal
 
+    def _placement_sets(self, state, player: int) -> tuple[int, int]:
+        """Return unblocked placements of available pieces and the subset with contact."""
+        groups, pieces = _action_tables(self.config)
+        blocked, targets = self._placement_masks(state, player)
+        available = 0
+        for piece in state[2 + player]:
+            available |= pieces[piece]
+        free = available & ~_covering_actions(groups, blocked)
+        return free, free & _covering_actions(groups, targets)
+
     def uniform_rollout(self, state, rng: Random):
         """Update legal placement sets locally until neither side can play."""
         if state[7]:
             return state
-        groups, pieces, placements = _rollout_tables(self.config)
-        # A free placement fits the inventory and avoids all blocked cells.
-        # A legal placement is free and also makes the required contact.
+        pieces, placements = _rollout_tables(self.config)
         free = [0, 0]
         legal = [0, 0]
         for player in (0, 1):
-            blocked, targets = self._placement_masks(state, player)
-            available = 0
-            for piece in state[2 + player]:
-                available |= pieces[piece]
-            free[player] = available & ~_covering_actions(groups, blocked)
-            legal[player] = free[player] & _covering_actions(groups, targets)
+            free[player], legal[player] = self._placement_sets(state, player)
 
         parts = list(state)
         mover = parts[6]
@@ -303,14 +328,19 @@ class BitboardEngine:
         if last is not None and last[0] is state and last[1] == player:
             return last[2].copy()
 
-        actions = []
-        count = self._codec.num_orientations
-        for orientation, anchors in self._legal_anchors(state, player):
-            while anchors:
-                cell = anchors.bit_length() - 1
-                actions.append(cell * count + orientation)
-                anchors ^= 1 << cell
-        actions.sort()
+        if self._board_size <= FULL_CONFIG.board_size:
+            _, legal = self._placement_sets(state, player)
+            actions = _action_ids(legal)
+        else:
+            # Avoid indexing the whole action space on larger custom boards.
+            actions = []
+            count = self._codec.num_orientations
+            for orientation, anchors in self._legal_anchors(state, player):
+                while anchors:
+                    cell = anchors.bit_length() - 1
+                    actions.append(cell * count + orientation)
+                    anchors ^= 1 << cell
+            actions.sort()
         self._last_moves = (state, player, actions)
         return actions.copy()
 
