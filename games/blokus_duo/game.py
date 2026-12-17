@@ -34,6 +34,7 @@ from games.blokus_duo.symmetry import symmetry_group
 from games.blokus_duo.targets import value_target_spec, value_targets
 
 _TO_PLAY, _TERMINAL = 6, 7
+_BINARY_DIGITS = bytes.maketrans(b"01", b"\x00\x01")
 
 
 @lru_cache(maxsize=1024)
@@ -259,16 +260,31 @@ class BlokusDuo(Game):
             ``input_planes`` nested ``H×W`` tuples over ``{0, 1}`` — stdlib-pure;
             the training boundary converts with ``numpy.asarray``.
         """
+        return tuple(self._planes(state, self._occupancy_plane, self._zeros, self._ones))
+
+    def encode_state_bytes(self, state: State) -> bytearray | None:
+        """Write the bitboard planes directly, with one byte per cell."""
+        if not isinstance(state[0], int):
+            return None
+        area = self._board_size**2
+
+        def occupancy(bits: int) -> bytes:
+            # Bit zero occupies the first cell. Keep leading empty rows.
+            return f"{bits:0{area}b}"[::-1].encode().translate(_BINARY_DIGITS)
+
+        return bytearray().join(self._planes(state, occupancy, bytes(area), b"\x01" * area))
+
+    def _planes(self, state: State, occupancy, zeros, ones):
+        """Both transports use the same mover, inventory order and flag convention."""
         mover = state[_TO_PLAY]
-        planes = [self._occupancy_plane(state[p]) for p in (mover, 1 - mover)]
-        for p in (mover, 1 - mover):
+        players = (mover, 1 - mover)
+        planes = [occupancy(state[p]) for p in players]
+        for p in players:
             inv = state[2 + p]
-            planes.extend(
-                self._ones if piece in inv else self._zeros for piece in range(self._num_pieces)
-            )
+            planes.extend(ones if piece in inv else zeros for piece in range(self._num_pieces))
         if self._has_monomino:
-            planes.extend(self._ones if state[4 + p] else self._zeros for p in (mover, 1 - mover))
-        return tuple(planes)
+            planes.extend(ones if state[4 + p] else zeros for p in players)
+        return planes
 
     def encode_action(self, move: Any) -> Action:
         """Encode absolute placement cells as a flat action id."""

@@ -1,0 +1,105 @@
+{
+  "action_file_sha256": "07102708f7cc1723d5f3a4cb04c416aede866b3c94a723bc77879a978494a5c0",
+  "by_agent": {
+    "largest-piece": {
+      "elapsed": 38224126,
+      "forwards": 0,
+      "logits": 0,
+      "moves": 86,
+      "process": 37157400,
+      "wall_eval": 0,
+      "wall_tensor": 0
+    },
+    "mobility": {
+      "elapsed": 3916036527,
+      "forwards": 0,
+      "logits": 0,
+      "moves": 100,
+      "process": 3789884600,
+      "wall_eval": 0,
+      "wall_tensor": 0
+    },
+    "random": {
+      "elapsed": 12877209,
+      "forwards": 0,
+      "logits": 0,
+      "moves": 84,
+      "process": 12642900,
+      "wall_eval": 0,
+      "wall_tensor": 0
+    },
+    "rung5-v1-2": {
+      "elapsed": 244180012,
+      "forwards": 102,
+      "logits": 21992,
+      "moves": 102,
+      "process": 233738200,
+      "wall_eval": 241488033,
+      "wall_tensor": 7710047
+    },
+    "rung6-v1-2": {
+      "elapsed": 36045811567,
+      "forwards": 41711,
+      "logits": 8525379,
+      "moves": 97,
+      "process": 34929490300,
+      "wall_eval": 26782538869,
+      "wall_tensor": 2418371736
+    },
+    "rung7-v1-1": {
+      "elapsed": 10463283077,
+      "forwards": 12249,
+      "logits": 2390673,
+      "moves": 29,
+      "process": 10135737100,
+      "wall_eval": 7562118211,
+      "wall_tensor": 716203851
+    },
+    "rung7-v1-2": {
+      "elapsed": 52772572660,
+      "forwards": 57603,
+      "logits": 11519334,
+      "moves": 136,
+      "process": 51117797100,
+      "wall_eval": 37182492586,
+      "wall_tensor": 3566589241
+    },
+    "uct-rollout-v1": {
+      "elapsed": 22534079586,
+      "forwards": 0,
+      "logits": 0,
+      "moves": 97,
+      "process": 21818010700,
+      "wall_eval": 0,
+      "wall_tensor": 0
+    }
+  },
+  "elapsed_seconds": 126.75024756999483,
+  "head": "d0c49f987ab98d2874a77142085e3cf2ce8a6cd2",
+  "instrumented": true,
+  "script": "77c867d3dac12bab21016ad2356f27eb7f5a0dc055adb02b5e1f0f4879798e7a",
+  "timings": [
+    0.1674657230032608,
+    0.8909413820001646,
+    0.025955921999411657,
+    7.54465288999927,
+    10.128033738998056,
+    7.361082953000732,
+    10.781806973005587,
+    17.03474095999991,
+    10.406089130003238,
+    8.573213269999542,
+    10.734404757997254,
+    21.694893172003503,
+    20.726825140001893
+  ],
+  "totals": {
+    "converted": 111665,
+    "forwards": 111665,
+    "logits": 22457378,
+    "wall_eval": 71768637699,
+    "wall_tensor": 6708874875
+  },
+  "traces_sha256": "a82ad9922c2a60e442b8d0918a99ccf5b08de8faee4002034036c08c0d74f13a",
+  "units": "ns"
+}
