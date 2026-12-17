@@ -673,3 +673,57 @@ Alternate control and candidate order across four rounds. Use a
 fresh game instance and a warm rollout index in each sample.
 Include the complete games and report the median for each engine.
 Hold the game rules, paired seeds and search settings fixed.
+
+### Ordinary placements and forced passes
+
+The [host record](search-transitions.json) compares the previous
+[combined build](https://github.com/oojBuffalo/alpha-games/tree/ebfe6d21e6521d12941b972ce574d54f6a8ebb09)
+with the [new engine](https://github.com/oojBuffalo/alpha-games/tree/48e7b4bdeb724d515f1f3bf5e9e9b684f8f94b4b).
+The instance begins with the ordinary geometry. Its first uniform
+playout activates the update path for future moves. A playout never
+adds its random intermediate positions to the table. To keep space
+bounded, the engine clears the table when fewer than two slots
+remain for a parent and child. Misses use the board and remaining inventories.
+
+With seed 731388, all 36,216 ordinary moves and 1,628 forced skips
+matched across 3,112 games. Of those games, 2,088 used the grid
+oracle, including 40 on the full board. The other 1,024 used the
+previous bitboard. Both players' 78,656 move lists agreed through
+terminal states, covering 13,833,457 IDs. In 508 additional rollouts,
+the terminal tuples and random streams matched and the saved
+positions were unchanged.
+
+With the placement index already warm, a full table of 256 positions
+retained 2,315,400 bytes (2.21 MiB) by Python allocation tracing.
+The recursively counted keys and values, including shared objects
+once, occupied 2,319,592 bytes with the dictionary. The second count
+overlaps the first. Neither includes the separate rollout index.
+An instance that never rolls out does not build the rollout index.
+
+### Complete games after the first rollout
+
+In a 26-game replay with the same CPU D5 seeds (17 and 4098), the
+previous engine checked the successor tuple for each of the
+228,734 placements. Rebuilding both players' masks from the board
+gave exact agreement on 215,456 incremental updates. All
+285,272 legal lists and 64,952,682 IDs agreed, including repeated
+requests for the same state. The replay matched the saved 715 plies,
+244 network searches, root visits, action values and pair outcomes.
+It covered 112,289 network requests and 24,660,533 legal logits.
+
+For timing, the [deterministic scorer](#timing-setup) removed neural
+inference from the comparison. Each timed series used the same
+717 plies and 116,327 evaluations. The move decoder started empty
+in each sample. These are seconds for all 13 mirrored pairs on the Mac.
+
+| Round | First engine | Previous, s | Updated, s |
+| ---: | --- | ---: | ---: |
+| 1 | Previous | 16.291 | 14.067 |
+| 2 | Updated | 16.283 | 14.098 |
+| 3 | Previous | 16.343 | 13.980 |
+| 4 | Updated | 16.361 | 14.268 |
+| Median | | 16.317 | 14.083 |
+
+Median elapsed time fell 13.69%. The comparison measures CPU work
+in a sequence of complete games. It does not measure concurrent
+training, CUDA throughput or live report lag.
