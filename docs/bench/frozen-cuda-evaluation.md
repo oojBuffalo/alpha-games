@@ -167,3 +167,57 @@ change, GPU contention and changes to the training cadence.
 
 The paired test order from unrounded rates is CUDA 4 × 2, 4 × 1,
 2 × 1 and 2 × 2, stopping at the first pass.
+
+## Training with evaluation active
+
+Each trial ran training alone, then repeated it with evaluation active
+from an independent copy of the same snapshot. The starting counts
+were 16 games and 14 learner steps. The measurement covered 200 games after 50
+new completions, from count 66 through count 266. Each rate is 720,000
+divided by the monotonic elapsed seconds. A loss strictly above 5%
+breaches §9 pin 11. The two step counts are changes within those windows.
+
+| Evaluation | OFF games/GPU-h | ON games/GPU-h | Slowdown | Steps OFF / ON | Verdict | Evidence |
+| --- | ---: | ---: | ---: | ---: | --- | --- |
+| CUDA 4 × 2 | 1907.46 | 1395.68 | 26.83% | 58 / 58 | Breach | [Windows](frozen-cuda-w4-t2.json) |
+| CUDA 4 × 1 | 1919.30 | 1404.34 | 26.83% | 56 / 58 | Breach | [Windows](frozen-cuda-w4-t1.json) |
+| CUDA 2 × 1 | 1870.58 | 1656.49 | 11.45% | 59 / 59 | Breach | [Windows](frozen-cuda-w2-t1.json) |
+| CUDA 2 × 2 | 1903.31 | 1672.42 | 12.13% | 55 / 59 | Breach | [Windows](frozen-cuda-w2-t2.json) |
+
+### Independent checks
+
+The wall-clock cross-check uses the timestamps of the same completions
+in all four actor logs. For an evaluation call covering [A, B] with
+measured play duration D, B − D is the latest possible start and A + D
+the earliest possible end. The margins below use those bounds. Each
+evaluation game count covers the complete benchmark call, including
+play outside the measured training window.
+
+| Evaluation | OFF wall games/h | ON wall games/h | Eval games | Before, s | After, s |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| CUDA 4 × 2 | 1939.11 | 1421.49 | 442 | 129.864 | 798.660 |
+| CUDA 4 × 1 | 1954.12 | 1431.83 | 442 | 131.040 | 794.516 |
+| CUDA 2 × 1 | 1907.30 | 1689.48 | 312 | 113.377 | 911.239 |
+| CUDA 2 × 2 | 1938.45 | 1707.52 | 312 | 112.797 | 922.168 |
+
+The largest boundary detection delay was 5.104 ms. The actor clock
+reported shorter spans by up to 2.056% of the monotonic span. The independent audit matched every boundary
+to its learner counter and durable actor record and checked the closed
+training segments, AMP state and original input hashes. Recomputing
+each verdict from its JSON on the Mac gave the same result.
+
+The actor timestamps imply losses of 26.69%, 26.73%, 11.42% and
+11.91% respectively. Both clocks agree on all four verdicts.
+Monotonic time determines the paired result.
+
+### Decision
+
+All four executions that could fit the October member 2 cadence
+exceeded the 5% throughput limit during concurrent training. The
+smallest measured loss was 11.45% with two CUDA workers and one
+thread each. A single worker missed the cadence in the isolated grid.
+This build therefore has no qualifying execution for the production
+run. The 1,508 evaluation games in the four matched trials measure
+contention only. They count toward neither the official scores nor a
+lag observation. These results predate the incremental UCT rollout,
+placement list and actor input changes.
