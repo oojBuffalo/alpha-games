@@ -2516,11 +2516,10 @@ def build_liveness_report(
 ) -> dict[str, Any]:
     """Return the liveness report, refreshing ``liveness.json`` when no harness is live.
 
-    Reading never needs the writer lock: while a harness holds it, the report is
-    computed from the harness's own durable ``liveness.jsonl`` samples (which
-    the live harness also refreshes into ``liveness.json`` at every publish)
-    and nothing is written. Recording matched off/on evidence is a write and
-    takes the lock.
+    While a harness holds the writer lock, readers compute the report from its
+    durable ``liveness.jsonl`` samples without writing. The live harness updates
+    ``liveness.json`` on each publish and as the complete prefix advances.
+    Recording matched off/on evidence is a write and takes the lock.
 
     Args:
         run_dir: The watched run's root directory.
@@ -2631,6 +2630,7 @@ class _LivenessMonitor:
         self.k_total = k_total
         self.eval_device = eval_device
         self.throughput_counts, self.config_hash = _stored_throughput_profile(run_dir)
+        self.refresh_requested = threading.Event()
         self.path = eval_dir(run_dir) / "liveness.jsonl"
         self.tail = _MetricsTail(run_dir, k_total)
         self.samples = []
@@ -2744,14 +2744,16 @@ def _monitor_liveness(run_dir, k_total, poll_interval, *, eval_device=None):
     monitor = _LivenessMonitor(run_dir, k_total, eval_device=eval_device)
     stop = threading.Event()
     failing = False
-    # Set by a new sample (or a forced report) and cleared only once report()
-    # succeeds, so a failed liveness.json write is retried on every later tick
-    # rather than waiting for the next publish.
+    # The monitor alone writes the report. Keep a failed refresh pending
+    # even if training has already published its last checkpoint.
     report_pending = False
 
     def tick(force_report=False):
         nonlocal failing, report_pending
         try:
+            if monitor.refresh_requested.is_set():
+                monitor.refresh_requested.clear()
+                report_pending = True
             if monitor.sample() or force_report:
                 report_pending = True
             if report_pending:
@@ -2932,14 +2934,21 @@ def run_watch_loop(
     completed_members: set[int] = set()
     stopped_reason = "single_pass"
 
-    reports = _ReportCoalescer(on_member_complete)
     with (
-        _monitor_liveness(run_dir, k_total, poll_interval, eval_device=config.device),
+        _monitor_liveness(run_dir, k_total, poll_interval, eval_device=config.device) as monitor,
         _execution_pool(execution, worker_setup, ckpt_dir=ckpt_dir, config=config) as (
             pool,
             torch_threads,
         ),
     ):
+
+        def completed(version: int) -> None:
+            # Update lag even while a long report is running or no hook is installed.
+            monitor.refresh_requested.set()
+            if on_member_complete is not None:
+                on_member_complete(version)
+
+        reports = _ReportCoalescer(completed)
         write_eval_execution(
             run_dir,
             device=config.device,

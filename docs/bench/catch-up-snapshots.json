@@ -1,0 +1,240 @@
+{
+  "after": {
+    "build": "2718c5e4a65ee7460b45153883ac819d4ab1891d",
+    "during_scoring": 24,
+    "matched": 24,
+    "observations": [
+      {
+        "computed": 23,
+        "live": 23,
+        "observed_at": 1797544621.796451,
+        "prefix": 7,
+        "proof": "6d8639ac83851738206b6696d34a65532ca9c3aed5bbf026917eb1189c08e800",
+        "scored": 6
+      },
+      {
+        "computed": 22,
+        "live": 22,
+        "observed_at": 1797544640.824647,
+        "prefix": 8,
+        "proof": "e16787872dbe9b8c2adf930a41d3240505c167487470a6cf83c1f8bfeebb5c44",
+        "scored": 7
+      },
+      {
+        "computed": 21,
+        "live": 21,
+        "observed_at": 1797544667.474407,
+        "prefix": 9,
+        "proof": "8464dcbbedd2f284381ed88c73a75546ffc8a74edd826ffffc2d3e21cf83c8ea",
+        "scored": 8
+      },
+      {
+        "computed": 20,
+        "live": 20,
+        "observed_at": 1797544696.3715498,
+        "prefix": 10,
+        "proof": "4ebbee75a1151615878774054a9d56561f8e9dd43c8391b049aa4f06e9bbb077",
+        "scored": 9
+      },
+      {
+        "computed": 19,
+        "live": 19,
+        "observed_at": 1797544725.768678,
+        "prefix": 11,
+        "proof": "41565c555e7632329bbadc6b48ea7c45ed16d91522f7d1f23705eb6d9489c961",
+        "scored": 10
+      },
+      {
+        "computed": 18,
+        "live": 18,
+        "observed_at": 1797544758.499407,
+        "prefix": 12,
+        "proof": "d67c2d81daa2377d4cd67366f0f4942edd39453dd992e2edeb49ab6c005bfcb6",
+        "scored": 11
+      },
+      {
+        "computed": 17,
+        "live": 17,
+        "observed_at": 1797544794.0805912,
+        "prefix": 13,
+        "proof": "38091403e024f80522186184399351ee8546c54f351fb369f867b93a0a2809a4",
+        "scored": 12
+      },
+      {
+        "computed": 16,
+        "live": 16,
+        "observed_at": 1797544833.8233988,
+        "prefix": 14,
+        "proof": "7c8e1d3f8aab347761a00b4d359c926a1fc313a0ab1794ae5e792c0473a36d2e",
+        "scored": 13
+      },
+      {
+        "computed": 15,
+        "live": 15,
+        "observed_at": 1797544877.909757,
+        "prefix": 15,
+        "proof": "917795c13bdfdb40b9c56bc1cff39e9688e45acd36a2caa2fed448df71df0f83",
+        "scored": 14
+      },
+      {
+        "computed": 14,
+        "live": 14,
+        "observed_at": 1797544924.3551471,
+        "prefix": 16,
+        "proof": "c14fe771d0f5747b71b955f054364184c983e29b919ad07a1a334391f1d5ddb6",
+        "scored": 15
+      },
+      {
+        "computed": 13,
+        "live": 13,
+        "observed_at": 1797544975.156725,
+        "prefix": 17,
+        "proof": "e37aa214332682ab3637c826774f02a9fb2e8a4ff4a48f392378830e88d4a63c",
+        "scored": 16
+      },
+      {
+        "computed": 12,
+        "live": 12,
+        "observed_at": 1797545026.532531,
+        "prefix": 18,
+        "proof": "f2c3acca4defd7f211b01c90be41aaa92a96450c9b031a43a3644a3eb124fdce",
+        "scored": 17
+      },
+      {
+        "computed": 11,
+        "live": 11,
+        "observed_at": 1797545081.059722,
+        "prefix": 19,
+        "proof": "11c037ee857a8ad646c25a493a14597b60bf229be720607f4882cb0ac96c783a",
+        "scored": 18
+      },
+      {
+        "computed": 10,
+        "live": 10,
+        "observed_at": 1797545138.562132,
+        "prefix": 20,
+        "proof": "b919993b42c5f975ed4dc99ffdd902babb454332fda83577b2689099d640c27e",
+        "scored": 19
+      },
+      {
+        "computed": 9,
+        "live": 9,
+        "observed_at": 1797545199.208596,
+        "prefix": 21,
+        "proof": "8e831e25453e146fc5fc0261602cf132fba449be4df6ad6e055e82606fb95413",
+        "scored": 20
+      },
+      {
+        "computed": 8,
+        "live": 8,
+        "observed_at": 1797545263.7827961,
+        "prefix": 22,
+        "proof": "08c8a49fb2bf8bd20cf89240cd67e4ab698894930479237c5141843c16cc5f24",
+        "scored": 21
+      },
+      {
+        "computed": 7,
+        "live": 7,
+        "observed_at": 1797545332.869855,
+        "prefix": 23,
+        "proof": "67a43f4d491164590780e2af3d5d2563814ca7b4997b20fd0c5a19f50d955929",
+        "scored": 22
+      },
+      {
+        "computed": 6,
+        "live": 6,
+        "observed_at": 1797545407.713251,
+        "prefix": 24,
+        "proof": "d9853bd599922cf76b645b7d6ff3de550271ef436db04f617436fdb2538778c7",
+        "scored": 23
+      },
+      {
+        "computed": 5,
+        "live": 5,
+        "observed_at": 1797545486.62846,
+        "prefix": 25,
+        "proof": "2c0756b692da3553e39af0a412c0e856787248f7adf33b4cab305a2c357bfde6",
+        "scored": 24
+      },
+      {
+        "computed": 4,
+        "live": 4,
+        "observed_at": 1797545565.856926,
+        "prefix": 26,
+        "proof": "0e7a32c28b5e77dc5db898c210ee74f3c505a937a6f6f162396f94c80671493e",
+        "scored": 25
+      },
+      {
+        "computed": 3,
+        "live": 3,
+        "observed_at": 1797545651.724034,
+        "prefix": 27,
+        "proof": "977fe165e514ec26f0864af5a6b3019af7dbf4a78a125fd5ffe40fcdb36ddd22",
+        "scored": 26
+      },
+      {
+        "computed": 2,
+        "live": 2,
+        "observed_at": 1797545739.6633291,
+        "prefix": 28,
+        "proof": "32b393a10bf8b823e2ed2cce5f5ea9570e581f0f491da04cbdb2512aa2d74e77",
+        "scored": 27
+      },
+      {
+        "computed": 1,
+        "live": 1,
+        "observed_at": 1797545829.4576619,
+        "prefix": 29,
+        "proof": "2c942adf814f6f3328cca0d818a6f663554f22a9687ea2d54d2daa46a8f4abb1",
+        "scored": 28
+      },
+      {
+        "computed": 0,
+        "live": 0,
+        "observed_at": 1797545926.030824,
+        "prefix": 30,
+        "proof": "ff412e602fd5c7f528505e285d450319acb5263b4d3f6cd90fbdce1d7d9729b2",
+        "scored": 29
+      }
+    ]
+  },
+  "before": {
+    "build": "4c144565486f466ec4ee7d60be9ea3e77c2e50e5",
+    "during_scoring": 0,
+    "matched": 0,
+    "observations": [
+      {
+        "computed": 13,
+        "live": 23,
+        "observed_at": 1797544048.4847848,
+        "prefix": 17,
+        "proof": "dd5ee9b344c2611a0144ef568a91530ad7732fa1c89f3162c94946f29eb38703",
+        "scored": 16
+      },
+      {
+        "computed": 10,
+        "live": 23,
+        "observed_at": 1797544174.952875,
+        "prefix": 20,
+        "proof": "56186e9f4b5f898bbf82698a3d0037f2f228ab82e9c744c6c8aeab87985c60f2",
+        "scored": 19
+      },
+      {
+        "computed": 7,
+        "live": 23,
+        "observed_at": 1797544375.793432,
+        "prefix": 23,
+        "proof": "9dc6953466826693cbbee0e9fb483e153b051867305943f3f3f2bbfdbc86cca3",
+        "scored": 22
+      },
+      {
+        "computed": 5,
+        "live": 23,
+        "observed_at": 1797544619.6985989,
+        "prefix": 25,
+        "proof": "c6fafa3cc8b509184a07c4688d29db423f49a08b291e5e86820fc7ae6b6875ce",
+        "scored": 24
+      }
+    ]
+  }
+}
