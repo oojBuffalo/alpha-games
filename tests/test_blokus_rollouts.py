@@ -136,3 +136,22 @@ def test_rank_selection_preserves_repeated_uniform_draws_and_rng_state():
             assert chosen == source.choice(actions)
         assert source.getstate() == stream.getstate()
         state = game.apply(state, chosen)
+
+
+@pytest.mark.parametrize("config", [MICRO_CONFIG, NO_MONO, ONLY_MONO])
+def test_rollout_effects_match_every_pair_of_placements(config):
+    rows = [
+        (action, index, squares, sides, corners)
+        for index, piece in enumerate(bitboard.build_piece_action_tables(config))
+        for action, squares, sides, corners in piece
+    ]
+    effects = bitboard._rollout_tables(config)
+    assert set(effects) == {action for action, *_ in rows}
+    for action, piece, squares, sides, corners in rows:
+        placed, cells, own, other, contacts = effects[action]
+        assert (placed, cells) == (piece, squares)
+        for candidate, index, target, _, _ in rows:
+            bit = 1 << candidate
+            assert bool(own & bit) == (index != piece and not target & (squares | sides))
+            assert bool(other & bit) == (not target & squares)
+            assert bool(contacts & bit) == bool(target & corners)

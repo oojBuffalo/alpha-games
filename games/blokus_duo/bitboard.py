@@ -134,27 +134,22 @@ def _action_tables(config: BlokusConfig):
 
 @lru_cache(maxsize=1)
 def _rollout_tables(config: BlokusConfig):
-    """Only a rollout needs per-placement references to the three square effects."""
+    """Index fixed placement effects only for workers that run uniform playouts."""
     groups, pieces = _action_tables(config)
-    n = config.board_size
-    effects = []
-    for i in range(n * n):
-        occupied = _covering_actions(groups, 1 << i)
-        cell = (divmod(i, n),)
-        sides = _covering_actions(groups, _halo(cell, _ORTH, n))
-        corners = _covering_actions(groups, _halo(cell, _DIAG, n))
-        effects.append((occupied, occupied | sides, corners))
+    in_bounds = 0
+    for mask in pieces:
+        in_bounds |= mask
+
     placements = {}
     for piece, rows in enumerate(build_piece_action_tables(config)):
-        for action, placement, _, _ in rows:
-            cells = []
-            bits = placement
-            while bits:
-                i = bits.bit_length() - 1
-                cells.append(effects[i])
-                bits ^= 1 << i
-            placements[action] = piece, placement, tuple(cells)
-    return pieces, placements
+        for action, placement, sides, corners in rows:
+            # Complement inside the finite action space so the hot loop only
+            # intersects positive integers. The opponent keeps its own piece.
+            own = in_bounds ^ (pieces[piece] | _covering_actions(groups, placement | sides))
+            other = in_bounds ^ _covering_actions(groups, placement)
+            contacts = _covering_actions(groups, corners)
+            placements[action] = piece, placement, own, other, contacts
+    return placements
 
 
 def _covering_actions(groups, cells: int) -> int:
@@ -305,7 +300,7 @@ class BitboardEngine:
         """Update legal placement sets locally until neither side can play."""
         if state[7]:
             return state
-        pieces, placements = _rollout_tables(self.config)
+        placements = _rollout_tables(self.config)
         free = [0, 0]
         legal = [0, 0]
         for player in (0, 1):
@@ -316,21 +311,13 @@ class BitboardEngine:
         while legal[mover]:
             rank = rng.choice(range(legal[mover].bit_count()))
             action = _action_at_rank(legal[mover], rank)
-            piece, placement, cells = placements[action]
+            piece, placement, own, opponent, added = placements[action]
             other = 1 - mover
-            # First placement retires the start squares. Later moves retain
-            # all previous contacts that survive the new exclusions.
-            contacts = legal[mover] if parts[mover] else 0
-            conflicts = pieces[piece]
-            overlaps = 0
-            for occupied, blocked, corners in cells:
-                overlaps |= occupied
-                conflicts |= blocked
-                contacts |= corners
-            free[mover] &= ~conflicts
+            # Only the first placement retires the start-square contacts.
+            contacts = legal[mover] | added if parts[mover] else added
+            free[mover] &= own
             legal[mover] = free[mover] & contacts
-            # The opponent gains no contacts and loses only overlaps.
-            free[other] &= ~overlaps
+            free[other] &= opponent
             legal[other] &= free[other]
             self._place_bits(parts, piece, placement)
             if legal[other]:
