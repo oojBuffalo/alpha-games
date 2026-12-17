@@ -2012,7 +2012,8 @@ LIVENESS_OBSERVATION_RULE = {
     "lag": (
         "newest published member minus the snapshot's complete-member prefix as of "
         "each checkpoint_published marker, one sample per member publish; breach = "
-        "lag > max_lag at breach_consecutive consecutive samples; lag must reach 0 "
+        "lag > max_lag at breach_consecutive consecutive member versions; "
+        "a complete series requires one matching marker per member; lag must reach 0 "
         "after training ends"
     ),
     "throughput": (
@@ -2026,7 +2027,7 @@ LIVENESS_OBSERVATION_RULE = {
         "execution is insufficient data"
     ),
     "in_run_series": (
-        "per-publish-interval games_per_hour and learner_steps_per_sec, for "
+        "games_per_hour and learner_steps_per_sec between adjacent members, for "
         "monitoring only; the throughput bound is judged on the A/B alone"
     ),
 }
@@ -2067,21 +2068,28 @@ class _MetricsTail:
                     try:
                         for record in parse_metrics_line(line):
                             self._ingest(record)
-                    except (ValueError, KeyError, TypeError):
+                    except (ValueError, KeyError, TypeError, OverflowError):
                         logging.getLogger(__name__).warning(
                             "skipping malformed metrics line in %s", path
                         )
         return self
 
     def _ingest(self, record):
+        if not isinstance(record, dict):
+            raise ValueError("metrics record must be a JSON object")
         kind = record.get("kind")
         if kind == CHECKPOINT_PUBLISHED_KIND:
             version = record["model_version"]
+            timestamp = record["timestamp"]
+            if type(version) is not int or type(timestamp) not in (int, float):
+                raise ValueError("invalid publish marker")
+            if not math.isfinite(timestamp):
+                raise ValueError("nonfinite publish time")
             if 1 <= version <= self.k_total:
                 known = self.markers.get(version)
-                if known is None or record["timestamp"] < known["timestamp"]:
+                if known is None or timestamp < known["timestamp"]:
                     self.markers[version] = {
-                        "timestamp": record["timestamp"],
+                        "timestamp": timestamp,
                         "learner_step": record.get("learner_step"),
                     }
         elif kind == KIND_DELTA and record.get("series") == SERIES_GAMES_COMPLETED:
@@ -2095,6 +2103,8 @@ class _MetricsTail:
         rows = []
         versions = sorted(self.markers)
         for previous, current in zip(versions, versions[1:], strict=False):
+            if current != previous + 1:
+                continue
             start, end = self.markers[previous], self.markers[current]
             seconds = end["timestamp"] - start["timestamp"]
             games = sum(
@@ -2202,6 +2212,59 @@ def build_liveness_report(
         )
 
 
+def _lag_at(manifest, version, timestamp):
+    """Reconstruct the complete prefix at one publish event, including after a crash."""
+    for member in range(1, version + 1):
+        required = manifest["members"].get(str(member), {}).get("required_cells", [])
+        if not required or any(
+            manifest["cells"][cid]["completed_at"] is None
+            or manifest["cells"][cid]["completed_at"] > timestamp
+            for cid in required
+        ):
+            return version - (member - 1)
+    return 0
+
+
+def _lag_status(samples, published, markers, manifest, k_total):
+    """Only adjacent members can breach. A pass needs the full marker history."""
+    by_version = {}
+    for sample in samples:
+        version = sample["published_version"]
+        if type(version) is int:
+            by_version.setdefault(version, []).append(sample)
+
+    complete = len(samples) == k_total
+    streak = 0
+    breached = False
+    for version in range(1, k_total + 1):
+        rows = by_version.get(version, ())
+        if len(rows) != 1 or version not in published:
+            complete = False
+            streak = 0
+            continue
+        sample = rows[0]
+        lag = sample.get("lag")
+        stamp = sample.get("timestamp")
+        marker = (
+            sample.get("source") == "publish_marker"
+            and type(stamp) in (float, int)
+            and markers.get(version) == stamp
+        )
+        # A later checkpoint observation can establish a lower bound on lag,
+        # but only the publish marker can certify the full series.
+        valid = (
+            type(lag) is int
+            and type(stamp) in (float, int)
+            and math.isfinite(stamp)
+            and (marker or sample.get("source") == "checkpoint_observation")
+            and lag == _lag_at(manifest, version, stamp)
+        )
+        complete &= valid and marker
+        streak = streak + 1 if valid and lag > LIVENESS_MAX_LAG else 0
+        breached |= streak >= LIVENESS_BREACH_CONSECUTIVE
+    return breached, complete
+
+
 class _LivenessMonitor:
     """Observe every newly published member while game play blocks the writer."""
 
@@ -2222,7 +2285,11 @@ class _LivenessMonitor:
                 with self.path.open("r+b") as stream:
                     stream.truncate(len(complete))
             self.samples = [json.loads(line) for line in complete.splitlines() if line.strip()]
-        self.seen = {sample["published_version"] for sample in self.samples}
+        self.seen = {
+            v
+            for sample in self.samples
+            if type(v := sample["published_version"]) is int and 1 <= v <= self.k_total
+        }
 
     def sample(self) -> int:
         """Record a sample for each newly published member; return how many."""
@@ -2243,19 +2310,9 @@ class _LivenessMonitor:
                 continue
             observed_at = time.time()
             published_at = markers.get(version, observed_at)
-            prefix = 0
-            for member in range(1, self.k_total + 1):
-                required = manifest["members"].get(str(member), {}).get("required_cells", [])
-                if not required or any(
-                    manifest["cells"][cid]["completed_at"] is None
-                    or manifest["cells"][cid]["completed_at"] > published_at
-                    for cid in required
-                ):
-                    break
-                prefix = member
             sample = {
                 "published_version": version,
-                "lag": max(0, version - prefix),
+                "lag": _lag_at(manifest, version, published_at),
                 "timestamp": published_at,
                 "observed_at": observed_at,
                 "source": "publish_marker" if version in markers else "checkpoint_observation",
@@ -2285,15 +2342,12 @@ class _LivenessMonitor:
             throughput = compare_liveness_throughput(None)
             throughput["throughput_reason"] = f"insufficient_data: {exc}"
         ordered = sorted(self.samples, key=lambda sample: sample["published_version"])
-        consecutive = 0
-        breached = False
-        for sample in ordered:
-            consecutive = consecutive + 1 if sample["lag"] > LIVENESS_MAX_LAG else 0
-            breached |= consecutive >= LIVENESS_BREACH_CONSECUTIVE
-        training_complete = self.k_total in schedulable_versions(self.run_dir, self.k_total)
+        published = schedulable_versions(self.run_dir, self.k_total)
+        training_complete = self.k_total in published
         final_lag = eval_lag(self.run_dir, self.k_total)
-        samples_complete = self.seen == set(range(1, self.k_total + 1)) and all(
-            sample.get("source") == "publish_marker" for sample in self.samples
+        markers = self.tail.poll().publish_timestamps()
+        breached, samples_complete = _lag_status(
+            ordered, published, markers, _read_manifest(self.run_dir), self.k_total
         )
         payload = {
             "constants": {
@@ -2306,7 +2360,7 @@ class _LivenessMonitor:
             "observation_rule": LIVENESS_OBSERVATION_RULE,
             "samples": len(self.samples),
             "lag_samples": ordered,
-            "interval_throughput": self.tail.poll().interval_series(),
+            "interval_throughput": self.tail.interval_series(),
             "lag_breached": breached if breached or samples_complete else None,
             "lag_samples_complete": samples_complete,
             "lag_bound_met": (not breached and final_lag == 0) if samples_complete else None,
@@ -2879,11 +2933,15 @@ def _publish_cadence_hours(run_dir: Path, k_total: int) -> float | None:
 
     Returns:
         The mean of consecutive-member wall-clock timestamp gaps, or
-        ``None`` if fewer than two members ``1..k_total`` have a
-        ``checkpoint_published`` marker yet -- an undefined cadence with only
-        zero or one data point, never a fabricated ``0.0``.
+        ``None`` with fewer than two points, a missing marker through
+        the latest publication or a nonpositive interval.
     """
     markers = _publish_timestamps(run_dir, k_total)
+    available = schedulable_versions(run_dir, k_total)
+    latest = max((*available, *markers), default=0)
+    if len(markers) != latest:
+        # A gap spanning multiple publishes would overstate the time per member.
+        return None
     timestamps = [markers[v] for v in sorted(markers)]
     gaps = [b - a for a, b in zip(timestamps, timestamps[1:], strict=False)]
     if not gaps or any(not math.isfinite(gap) or gap <= 0 for gap in gaps):
