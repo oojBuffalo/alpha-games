@@ -4,7 +4,8 @@
 on the RTX 4060 Ti with four workers and two intra-op threads each. At
 this rate, 624 games take 2.07 hours. The reference training run published
 checkpoints 1.13 hours apart. Keeping pace would require 553 games/hour.
-Every trial returned `feasible: false`.
+Every trial returned `feasible: false`. Only one CPU worker passed
+the [concurrent throughput test](#concurrent-evaluation).
 
 The best isolated rate rose 3.47× from the
 [placement-scan benchmark](m4-execution-sizing.md). The faster training
@@ -86,13 +87,59 @@ and scoring events.
 
 ## Concurrent evaluation
 
-The first paired trial uses the fastest CUDA execution above. Restore
-the same batch-32 snapshot in both arms, discard 50 new games, then
-time the next 200 with the monotonic clock. Evaluation stays idle
-throughout OFF and plays at S = 512 throughout ON. A slowdown above
-5% requires the one-worker, one-thread CUDA fallback, then the same
-CPU setting. Stop at the first pass. Replace an incomplete pair in full.
+**2026-12-17 UTC.** Only the one-worker CPU trial passed the 5% test.
+Training slowed by 4.73%. At its isolated rate of 53.37 games/hour,
+scoring one 624-game member takes an estimated 11.69 hours. Production
+requires the same execution to pass both tests.
 
-A throughput verdict requires both complete windows, positive learner
-step counts and evidence of continuous play during ON. The isolated
-table cannot establish that verdict.
+Each row restores the same batch-32 training snapshot twice, first with
+evaluation idle (OFF), then with evaluation playing continuously (ON).
+Both arms train on CUDA. The device in the first column applies only to
+evaluation, followed by workers × intra-op threads. The first trial uses
+the fastest CUDA setting in the isolated grid. The [registered order](https://github.com/oojBuffalo/alpha-games/pull/123)
+then calls for one CUDA worker and finally one CPU worker, stopping at
+the first pass. The December 14 attempt left an incomplete ON arm.
+Neither arm of that attempt contributes a rate.
+
+| Evaluation | OFF games/GPU-h | ON games/GPU-h | Slowdown | Learner steps OFF / ON | Verdict | Evidence |
+| --- | ---: | ---: | ---: | ---: | --- | --- |
+| CUDA 4 × 2 | 1864.33 | 1244.75 | 33.23% | 57 / 61 | Breach | [Windows](anchor-cuda-w4-t2.json) |
+| CUDA 1 × 1 | 1846.56 | 1685.07 | 8.75% | 62 / 59 | Breach | [Windows](anchor-cuda-w1-t1.json) |
+| CPU 1 × 1 | 1772.00 | 1688.18 | 4.73% | 58 / 61 | Pass | [Windows](anchor-cpu-w1-t1.json) |
+
+The snapshot restored 16 completed games, 14 learner steps and 90 replay
+positions. Discard 50 further games in each arm. Read the monotonic clock
+and learner counter at completions 66 and 266. Divide 720,000 by elapsed
+seconds for each rate. Degradation is 1 − ON/OFF. Only a value strictly
+above 0.05 breaches §9 pin 11. The evidence links include the training
+and evaluation seeds, hashes, hardware and original counter readings.
+
+### Timing and coverage
+
+Both halves used the same build (`4393346`) as the isolated sweep.
+The matched trials used the October checkpoints, evaluation seed 271828
+and S = 512. The table shows the actor wall-clock cross-check alongside
+the number of evaluation games and the minimum guaranteed seconds of
+active play on each side of the ON measurement.
+
+| Evaluation | OFF wall games/h | ON wall games/h | Eval games | Before, s | After, s |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| CUDA 4 × 2 | 1864.35 | 1244.75 | 104 | 148.983 | 460.874 |
+| CUDA 1 × 1 | 1846.57 | 1685.07 | 52 | 112.325 | 1127.653 |
+| CPU 1 × 1 | 1772.01 | 1688.17 | 26 | 110.476 | 1244.813 |
+
+For a benchmark call starting at A and ending at B with play duration D,
+the latest possible start of play is B − D. Its earliest possible end is
+A + D. Both bounds cover the entire training window even if all overhead
+fell on one side. The largest detection delay at any boundary was
+5.25 ms. The two clocks differed in span by at most 0.0008%.
+
+An independent check merged the four actor logs per arm, verified each
+boundary against the completion timestamp and reconciled learner steps
+through that instant. During the four-worker ON arm, one adjacent pair of
+observations arrived in reverse timestamp order away from the two
+boundaries. All boundary ordinals matched the sorted logs.
+All runs stopped cleanly. The restore tree and five October inputs
+retained their source hashes. A separate check on the Mac reproduced the
+rates and decisions from the unrounded files. No production lag samples
+were collected.

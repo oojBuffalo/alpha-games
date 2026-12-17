@@ -266,6 +266,8 @@ Blokus Duo declares a **Klein four-group**: identity, 180° rotation, main-diago
 
 **2026-12-14 — anchor-mask sizing.** The [12 isolated trials](../docs/bench/anchor-evaluation.md) selected four CUDA workers with two threads each at 301.13 games/hour. The projected 2.07 hours per member exceeds the October reference cadence of 1.13 hours. No execution met the sizing criterion. This projection is separate from the matched throughput comparison and observed lag.
 
+**2026-12-17 — anchor-mask paired results.** The [complete comparison](../docs/bench/anchor-evaluation.md#concurrent-evaluation) measured training slowdowns of 33.23% for CUDA 4 × 2, 8.75% for CUDA 1 × 1 and 4.73% for CPU 1 × 1. Only the CPU execution met pin 11. Its isolated projection is 11.69 hours per 624-game member. Keep production on hold. A later build must meet the sizing and throughput criteria under the same execution. No production publish-time lag has been measured.
+
 ---
 
 ## 10. Resolved decisions (D1–D12)
