@@ -168,7 +168,14 @@ def pair(tmp_path, monkeypatch):
     monkeypatch.setattr(bench, "require_gpu", lambda: "test")
     monkeypatch.setattr(bench, "ProcessPoolExecutor", lambda n, **kwargs: ThreadPoolExecutor(n))
     settings = SimpleNamespace(
-        bench_end=460, elapsed=240, on_duration=100, amp=1, device="cuda", change=None
+        bench_end=460,
+        elapsed=240,
+        on_duration=100,
+        amp=1,
+        device="cuda",
+        change=None,
+        concurrency=None,
+        last_update=None,
     )
     execution = bench.EvalExecution(workers=4, torch_threads=2)
     calls = []
@@ -185,6 +192,10 @@ def pair(tmp_path, monkeypatch):
         for step in range(6, 31):
             learner.append(
                 {"series": "learner_step", "value": step, "timestamp": (step - 5) * 10 - 1}
+            )
+        if root.parent.name == "harness_on" and settings.last_update is not None:
+            learner.append(
+                {"series": "learner_step", "value": 31, "timestamp": settings.last_update}
             )
         actors = [EpochMetricsWriter(root, f"actor-{i}") for i in range(4)]
         for writer in actors:
@@ -233,6 +244,9 @@ def pair(tmp_path, monkeypatch):
                 device=settings.device,
                 workers=execution.workers,
                 torch_threads=execution.torch_threads,
+                pairs_per_worker=execution.pairs_per_worker
+                if settings.concurrency is None
+                else settings.concurrency,
                 pairs_per_cell=24,
                 bench_pairs_per_cell=n_pairs,
                 cells_benched=13,
@@ -276,6 +290,7 @@ def test_both_arms_restore_the_seed_and_preserve_valid_breaches(pair, seconds, b
     assert on["config_identity"] == compute_config_hash(bench.load_launch_config(bench.CONFIG))
     assert on["eval_checkpoint"]["member"] == 2 and on["eval_games"] == 104
     assert not off["eval_active"] and on["eval_active"]
+    assert on["eval_pairs_per_worker"] == 1
     with pytest.raises(ValueError, match="new trial"):
         pair.run()
 
@@ -285,7 +300,10 @@ def test_both_arms_restore_the_seed_and_preserve_valid_breaches(pair, seconds, b
     [
         ("amp", 0, "missing active AMP"),
         ("elapsed", 100, "cover ON"),
+        ("last_update", 252.181, r"learner step 31.*252\.181.*outside.*segment.*252"),
         ("device", "cpu", "requested execution"),
+        ("concurrency", True, "requested execution"),
+        ("concurrency", 2, "requested execution"),
     ],
 )
 def test_invalid_trial_cannot_publish_evidence(pair, key, value, message):
@@ -296,6 +314,14 @@ def test_invalid_trial_cannot_publish_evidence(pair, key, value, message):
     assert (pair.output / "harness_off" / "observed.json").is_file()
     assert not (pair.output / "windows.json").exists()
     assert not (pair.output / "verdict.json").exists()
+
+
+def test_final_step_at_segment_end_keeps_the_observed_counter(pair):
+    # The worker can finish another update during the bounded stop. Validation
+    # includes this update, but the measured window still ends at game 262.
+    pair.settings.last_update = 252
+    result = pair.run()
+    assert result["throughput_windows"]["harness_on"]["end_learner_steps"] == 30
 
 
 def test_changed_reference_blocks_on_and_preserves_completed_off(pair):
@@ -383,6 +409,8 @@ def test_cli_reports_a_valid_pass_or_breach(pair, monkeypatch, seconds, code):
             "cuda",
             "--workers",
             "4",
+            "--pairs-per-worker",
+            "6",
             "--torch-threads",
             "2",
             "--bench-pairs",
@@ -390,4 +418,9 @@ def test_cli_reports_a_valid_pass_or_breach(pair, monkeypatch, seconds, code):
         ],
     )
     assert bench.main() == code
-    assert (pair.output / "windows.json").is_file()
+    assert (
+        json.loads((pair.output / "windows.json").read_text())["harness_on"][
+            "eval_pairs_per_worker"
+        ]
+        == 6
+    )

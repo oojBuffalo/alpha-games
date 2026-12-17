@@ -2184,8 +2184,9 @@ def test_liveness_constants_golden():
         eval_protocol.LIVENESS_BREACH_CONSECUTIVE,
         eval_protocol.LIVENESS_MAX_THROUGHPUT_DEGRADATION,
         eval_protocol.LIVENESS_OBSERVATION_RULE_VERSION,
-    ) == (4, 2, 0.05, 5)
-    assert eval_run.LIVENESS_OBSERVATION_RULE["version"] == 5
+    ) == (4, 2, 0.05, 6)
+    assert eval_run.LIVENESS_OBSERVATION_RULE["version"] == 6
+    assert "pairs per worker" in eval_run.LIVENESS_OBSERVATION_RULE["throughput"]
     assert set(eval_run.LIVENESS_OBSERVATION_RULE) == {
         "version",
         "lag",
@@ -3215,7 +3216,9 @@ def test_liveness_report_judges_the_ab_against_the_latest_launch_execution(tmp_p
 
 
 @pytest.mark.parametrize("mode", ["--report", "--plateau", "--liveness"])
-@pytest.mark.parametrize("flag", [["--workers", "2"], ["--torch-threads", "2"]])
+@pytest.mark.parametrize(
+    "flag", [["--workers", "2"], ["--torch-threads", "2"], ["--pairs-per-worker", "3"]]
+)
 def test_execution_flags_apply_to_launch_and_bench_only(mode, flag, capsys):
     with pytest.raises(SystemExit) as excinfo:
         run_eval.main(["unused.json", mode, *flag])

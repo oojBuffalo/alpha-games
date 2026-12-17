@@ -1,0 +1,532 @@
+{
+  "arms": [
+    {
+      "all_record_sha256": "1d9ef322cd7239c441778475dc966033b3fa1d6f3577cbc290bb958e9a71b426",
+      "breach": true,
+      "complete_games_per_hour": 2203.17584140616,
+      "completions_during_window": {
+        "by_type": {
+          "history": 5,
+          "rung5": 7,
+          "rung6": 5,
+          "rung7": 8
+        },
+        "games_per_hour": 1043.0157448006887,
+        "pairs": 25
+      },
+      "coverage_seconds": [
+        43.64275542199903,
+        237.63583827899856
+      ],
+      "driver": "0d52afbe5031a7fa5ddf8fdd0860a6dced130284e4327efc41526a150ed7d7a2",
+      "epochs_sha256": "1b07f59b458f8d43e22b92d0554461507a9ddb8b3179cd6fb2b7c35165f54554",
+      "head": "00a2d791ad54e2c0e696db21db1e8565573fd581",
+      "loss": 0.26679456983054084,
+      "matched_record_sha256": "8db44b6b043cacdb2a046653abe8a4b535198c6d40bc0fbe6c7bfaee8c71e6dd",
+      "pairs_per_worker": 16,
+      "per_cell": 10,
+      "threads": 1,
+      "training": {
+        "harness_off": {
+          "elapsed": 126.53402222199657,
+          "games": 255,
+          "games_per_hour": 5690.169231614261,
+          "steps": 19,
+          "updates": 34,
+          "wall_rate": 5882.828196564377
+        },
+        "harness_on": {
+          "elapsed": 172.57649359300558,
+          "games": 254,
+          "games_per_hour": 4172.062979202755,
+          "steps": 17,
+          "updates": 33,
+          "wall_rate": 4303.765094687819
+        }
+      },
+      "windows_path": "shared-w2-p16.json",
+      "windows_sha256": "db3ae3bac68104c5cacc11b016325ae12664f97afbe505ef7ef3a4a0a1c12c54",
+      "workers": 2
+    },
+    {
+      "all_record_sha256": "1d9ef322cd7239c441778475dc966033b3fa1d6f3577cbc290bb958e9a71b426",
+      "breach": true,
+      "complete_games_per_hour": 2703.2193039298063,
+      "completions_during_window": {
+        "by_type": {
+          "history": 20,
+          "rung5": 15,
+          "rung6": 4,
+          "rung7": 8
+        },
+        "games_per_hour": 1894.9962544344478,
+        "pairs": 47
+      },
+      "coverage_seconds": [
+        45.11896611099655,
+        145.41071239099983
+      ],
+      "driver": "8898f68adda5178e7f249fa8823b6a690a554734049e53405bfc86f9017c8665",
+      "epochs_sha256": "a8ed9df1b1e95a21315b15dff5bfc24dc68dc4bf11c247a4767ad6a793450778",
+      "head": "00a2d791ad54e2c0e696db21db1e8565573fd581",
+      "loss": 0.2904865803029082,
+      "matched_record_sha256": "8db44b6b043cacdb2a046653abe8a4b535198c6d40bc0fbe6c7bfaee8c71e6dd",
+      "pairs_per_worker": 8,
+      "per_cell": 10,
+      "threads": 1,
+      "training": {
+        "harness_off": {
+          "elapsed": 126.70174976000271,
+          "games": 256,
+          "games_per_hour": 5682.636596288665,
+          "steps": 18,
+          "updates": 34,
+          "wall_rate": 5879.053456429365
+        },
+        "harness_on": {
+          "elapsed": 178.57555085299828,
+          "games": 254,
+          "games_per_hour": 4031.9069243286126,
+          "steps": 19,
+          "updates": 34,
+          "wall_rate": 4156.154450491219
+        }
+      },
+      "windows_path": "shared-w3-p8.json",
+      "windows_sha256": "93c9ab2dcf074512e809a481dbd59d777cda7aef977f855aa076c6e9bad60277",
+      "workers": 3
+    },
+    {
+      "all_record_sha256": "71abf4063b7a5beaffa768563f29f4de3a707196df6c82b39f2b9b1ba3854bd2",
+      "breach": true,
+      "complete_games_per_hour": 2832.80276735793,
+      "completions_during_window": {
+        "by_type": {
+          "history": 12,
+          "rung5": 12,
+          "rung6": 5,
+          "rung7": 9
+        },
+        "games_per_hour": 1498.5025126735225,
+        "pairs": 38
+      },
+      "coverage_seconds": [
+        46.442804621001414,
+        194.1129770930056
+      ],
+      "driver": "0911798cecd13dd4c686e0cc991fde783c5349d1380807ef89d91561bbe00fa3",
+      "epochs_sha256": "f3af9405022140b8038544ccdc7e12f1e69c538c682b3af0f5422de65fb507fc",
+      "head": "00a2d791ad54e2c0e696db21db1e8565573fd581",
+      "loss": 0.3052025376480455,
+      "matched_record_sha256": "8db44b6b043cacdb2a046653abe8a4b535198c6d40bc0fbe6c7bfaee8c71e6dd",
+      "pairs_per_worker": 12,
+      "per_cell": 12,
+      "threads": 1,
+      "training": {
+        "harness_off": {
+          "elapsed": 126.85770233400399,
+          "games": 255,
+          "games_per_hour": 5675.650644407149,
+          "steps": 17,
+          "updates": 31,
+          "wall_rate": 5873.677119743105
+        },
+        "harness_on": {
+          "elapsed": 182.58227642999555,
+          "games": 255,
+          "games_per_hour": 3943.4276649303224,
+          "steps": 17,
+          "updates": 33,
+          "wall_rate": 4063.1258083376792
+        }
+      },
+      "windows_path": "shared-w3-p12.json",
+      "windows_sha256": "e7cdd1525725cfa3c3a82dddf989d7d0793a32cf4254b20a50896660baf3cbd5",
+      "workers": 3
+    },
+    {
+      "all_record_sha256": "1d9ef322cd7239c441778475dc966033b3fa1d6f3577cbc290bb958e9a71b426",
+      "breach": true,
+      "complete_games_per_hour": 2995.7892866460234,
+      "completions_during_window": {
+        "by_type": {
+          "history": 17,
+          "rung5": 19,
+          "rung6": 10,
+          "rung7": 11
+        },
+        "games_per_hour": 2244.6434158590096,
+        "pairs": 57
+      },
+      "coverage_seconds": [
+        46.71632032499474,
+        102.92344770599448
+      ],
+      "driver": "0fa62e36a2fbc95e3f3fada70acb2791e88914be6768c2c65d0568458aefacf6",
+      "epochs_sha256": "7911e21f750d1559a73615c8ad260ab2cc42a2e7f8d507000de64da944e5b22a",
+      "head": "00a2d791ad54e2c0e696db21db1e8565573fd581",
+      "loss": 0.3134025218471145,
+      "matched_record_sha256": "8db44b6b043cacdb2a046653abe8a4b535198c6d40bc0fbe6c7bfaee8c71e6dd",
+      "pairs_per_worker": 8,
+      "per_cell": 10,
+      "threads": 1,
+      "training": {
+        "harness_off": {
+          "elapsed": 125.53423988999566,
+          "games": 254,
+          "games_per_hour": 5735.486992480525,
+          "steps": 18,
+          "updates": 33,
+          "wall_rate": 5939.4301335835935
+        },
+        "harness_on": {
+          "elapsed": 182.83527668600436,
+          "games": 254,
+          "games_per_hour": 3937.9709050158067,
+          "steps": 18,
+          "updates": 33,
+          "wall_rate": 4082.466061319869
+        }
+      },
+      "windows_path": "shared-w4-p8.json",
+      "windows_sha256": "cd9bc8914ed2061978627675d0d0f85abc5fa0f8ccabd9071235a1c06ebe01a7",
+      "workers": 4
+    }
+  ],
+  "cadence_hours": 0.30400633914603126,
+  "cli": {
+    "feasible": false,
+    "games_per_hour": 2203.1,
+    "pairs_per_worker": 16,
+    "per_cell": 3,
+    "printed_checkpoint_hours": 0.31,
+    "publish_cadence_hours": 0.30400633914603126,
+    "seconds_per_game": 1.634,
+    "sha256": "be7b9e5aba9eeb1e65cc5fe6680daf8b14ad0bbdef96ca4b7273b8e8c4b6975f",
+    "threads": 1,
+    "workers": 2
+  },
+  "common_sha256": "1d9ef322cd7239c441778475dc966033b3fa1d6f3577cbc290bb958e9a71b426",
+  "controls": {
+    "candidate": {
+      "0": "0ed10d104bf666e302110ffcfdc010aa7795d79b9195467ed187e80c7f0b9796",
+      "1": "959c18023c6588fe67e135c3ae6ff556770b0354833d70049231582a71d9818d",
+      "2": "ddb16322cc626401d07af3ac1b041b1eba3ab5cc27113f8ff92ed89c3ebe1556",
+      "3": "011056c6f0335de018a101445d7c7d036208b6a6db7d36056b0f69055efff935"
+    },
+    "original": {
+      "driver": "4c0b01a9defe7a9c5df01b5924f2e5a6d97afe4d829737fb69fbabb4489994f4",
+      "head": "ebfe6d21e6521d12941b972ce574d54f6a8ebb09",
+      "reference_profile": "9743cb4fb17dc785c49965cfcc6408090f2fe859baa8c5d47bfac56c6c4a39cd",
+      "trials": [
+        {
+          "call": 193.55245968099916,
+          "games_per_hour": 1585.4779967778554,
+          "p": 1,
+          "per_cell": 3,
+          "record_sha256": "8db44b6b043cacdb2a046653abe8a4b535198c6d40bc0fbe6c7bfaee8c71e6dd",
+          "seconds": 190.73112374600169,
+          "w": 4
+        }
+      ]
+    },
+    "with_transitions": {
+      "driver": "babce801cb85375ce2a7ecebf9d70f94a68e0dbbd3f7116ee76fde41ca8d80f1",
+      "head": "91fd101faab6efa1abc14b8e6232454aa9173a77",
+      "reference_profile": "9743cb4fb17dc785c49965cfcc6408090f2fe859baa8c5d47bfac56c6c4a39cd",
+      "trials": [
+        {
+          "call": 192.49450007799896,
+          "games_per_hour": 1604.061365576704,
+          "p": 1,
+          "per_cell": 3,
+          "record_sha256": "8db44b6b043cacdb2a046653abe8a4b535198c6d40bc0fbe6c7bfaee8c71e6dd",
+          "seconds": 188.52146588000323,
+          "w": 4
+        }
+      ]
+    }
+  },
+  "matched_games": 280,
+  "matched_plies": 7990,
+  "matched_record_count": 140,
+  "october": {
+    "benchmark": {
+      "bench_pairs_per_cell": 1,
+      "candidate_version": 2,
+      "cells_benched": 13,
+      "device": "cuda",
+      "elapsed_seconds": 38.36940875299479,
+      "eval_sims": 512,
+      "feasible": true,
+      "games_per_checkpoint": 624,
+      "games_per_hour": 2439.443375386763,
+      "games_played": 26,
+      "pairs_per_cell": 24,
+      "pairs_per_worker": 8,
+      "projected_hours_per_checkpoint": 0.25579605835329855,
+      "publish_cadence_hours": 1.1283931054671605,
+      "seconds_per_game": 1.4757464904997994,
+      "torch_threads": 1,
+      "workers": 3
+    },
+    "control": "ad71e2e450f898b70a54db67a4c4bfffec4bc383d884e7a364413b711e0390b2",
+    "driver": "cc5657a7aea51364b501ffdde415cb7db6a0f1deef26e1d5fb3755c530900c24",
+    "elapsed": 40.91258285100048,
+    "gpu": "NVIDIA GeForce RTX 4060 Ti",
+    "head": "00a2d791ad54e2c0e696db21db1e8565573fd581",
+    "plies": 731,
+    "record_set": "7d372a5ce4c0612bbcc255b26b32cfafff9464e0109632e8852224e587bbd95b",
+    "records": 13,
+    "trace": "a82ad9922c2a60e442b8d0918a99ccf5b08de8faee4002034036c08c0d74f13a"
+  },
+  "pilot": {
+    "first": {
+      "driver": "1bf99b89fb637eeb47e5253af856ba0b7fc2f1a484dca65fd13e64e29f6b1e3c",
+      "head": "b58d22a72a833c13f4db2811583bf29644993784",
+      "reference_profile": "9743cb4fb17dc785c49965cfcc6408090f2fe859baa8c5d47bfac56c6c4a39cd",
+      "trials": [
+        {
+          "call": 46.16261075300281,
+          "games_per_hour": 2318.525892542869,
+          "p": 8,
+          "per_cell": 1,
+          "record_sha256": "60bf05b4be3e67c9e886a53809e82f4f40b55f318198f38a103c7d0c67e75c0f",
+          "seconds": 43.475900064004236,
+          "w": 3
+        }
+      ]
+    },
+    "october": {
+      "benchmark": {
+        "bench_pairs_per_cell": 1,
+        "candidate_version": 2,
+        "cells_benched": 13,
+        "device": "cuda",
+        "elapsed_seconds": 38.9971705220014,
+        "eval_sims": 512,
+        "feasible": true,
+        "games_per_checkpoint": 624,
+        "games_per_hour": 2400.1741343565636,
+        "games_played": 26,
+        "pairs_per_cell": 24,
+        "pairs_per_worker": 8,
+        "projected_hours_per_checkpoint": 0.2599811368133427,
+        "publish_cadence_hours": 1.1283931054671605,
+        "seconds_per_game": 1.4998911739231306,
+        "torch_threads": 1,
+        "workers": 3
+      },
+      "control": "ad71e2e450f898b70a54db67a4c4bfffec4bc383d884e7a364413b711e0390b2",
+      "driver": "6c364039c66ac964181f6a9994124e7111cf0a130ea87be9f823b9d9bdfa2af9",
+      "elapsed": 41.53931136400206,
+      "gpu": "NVIDIA GeForce RTX 4060 Ti",
+      "head": "b58d22a72a833c13f4db2811583bf29644993784",
+      "plies": 731,
+      "record_set": "7d372a5ce4c0612bbcc255b26b32cfafff9464e0109632e8852224e587bbd95b",
+      "records": 13,
+      "trace": "a82ad9922c2a60e442b8d0918a99ccf5b08de8faee4002034036c08c0d74f13a"
+    },
+    "three": {
+      "driver": "4819525f54c804f0aeb728c452e1bf5118202a975a033d52304294aa4b2bec1f",
+      "head": "b58d22a72a833c13f4db2811583bf29644993784",
+      "reference_profile": "9743cb4fb17dc785c49965cfcc6408090f2fe859baa8c5d47bfac56c6c4a39cd",
+      "trials": [
+        {
+          "call": 102.72499550299835,
+          "games_per_hour": 3029.243922336587,
+          "p": 8,
+          "per_cell": 3,
+          "record_sha256": "8db44b6b043cacdb2a046653abe8a4b535198c6d40bc0fbe6c7bfaee8c71e6dd",
+          "seconds": 99.82689005999418,
+          "w": 3
+        }
+      ]
+    }
+  },
+  "profile": "9743cb4fb17dc785c49965cfcc6408090f2fe859baa8c5d47bfac56c6c4a39cd",
+  "reference_ten": {
+    "benchmark": {
+      "bench_pairs_per_cell": 10,
+      "candidate_version": 3,
+      "cells_benched": 14,
+      "device": "cuda",
+      "elapsed_seconds": 620.6918573900039,
+      "eval_sims": 512,
+      "feasible": false,
+      "games_per_checkpoint": 672,
+      "games_per_hour": 1623.9942380404646,
+      "games_played": 280,
+      "pairs_per_cell": 24,
+      "pairs_per_worker": 1,
+      "projected_hours_per_checkpoint": 0.4137945715933359,
+      "publish_cadence_hours": 0.30400633914603126,
+      "seconds_per_game": 2.216756633535728,
+      "torch_threads": 1,
+      "workers": 4
+    },
+    "driver": "96d4fbc41e4786124f3c7942305005108a878499ddf7ed25833e07b5ad89d291",
+    "elapsed": 623.5642687679938,
+    "head": "00a2d791ad54e2c0e696db21db1e8565573fd581",
+    "record_sha256": "1d9ef322cd7239c441778475dc966033b3fa1d6f3577cbc290bb958e9a71b426"
+  },
+  "rejected": {
+    "driver": "eaf0cefa3917dd4805434167a86343ff73f844c1eab875b14c307db47134eec9",
+    "exit_code": 2,
+    "file_sha256": {
+      "driver.py": "eaf0cefa3917dd4805434167a86343ff73f844c1eab875b14c307db47134eec9",
+      "harness_on-learner.jsonl": "12d3ada2be2e5b4007fd448129694a3d79f235c59bb0abb5ee9e29887948bd7b",
+      "harness_on-observed.json": "4206ecbd17fe9138fe2ecec6c0b113b2ba15f7a5416fc11192a58af412e011dc",
+      "harness_on-orchestrator.jsonl": "6c6ed08c1be0706ac0f4e0b64f7615a19f3b6967f4292e814f8148fade638765",
+      "played.json": "9d64bfcafb4f7dfed31ada2d307322fcaf47b3733c28166a58c8bbee323ab9ae",
+      "report.log": "6b6e17ba099db6845ee9f0b263bc7ec8ea3ab5320ba5a4655c2d41d47cdf6501"
+    },
+    "first_step": 5,
+    "head": "00a2d791ad54e2c0e696db21db1e8565573fd581",
+    "last_step": 38,
+    "last_step_timestamp": 1797536353.0609264,
+    "observed_games": 280,
+    "pairs_per_worker": 12,
+    "per_cell": 10,
+    "record_sha256": "1d9ef322cd7239c441778475dc966033b3fa1d6f3577cbc290bb958e9a71b426",
+    "seconds_after_end": 0.18111205101013184,
+    "segment_end": 1797536352.8798144,
+    "side": "harness_on",
+    "threads": 1,
+    "workers": 3
+  },
+  "search": {
+    "driver": "a8e1f8920ce389e0d1de9da066dbf4eb59ddd2c11efee757e53ffccee00e17c4",
+    "gpu": "NVIDIA GeForce RTX 4060 Ti",
+    "head": "00a2d791ad54e2c0e696db21db1e8565573fd581",
+    "members": {
+      "1": {
+        "calls": 3626,
+        "cases": 51,
+        "checked_logits": 221189,
+        "checked_rows": 854,
+        "decision_digest": "e40bca73d63f4bab851ec27c640318b77761961a5832463fc2dd15be9133015b",
+        "groups": {
+          "1": 5,
+          "3": 3,
+          "4": 20,
+          "5": 3,
+          "6": 220,
+          "7": 3,
+          "8": 272
+        },
+        "moves": [
+          393,
+          393,
+          2054,
+          909,
+          570,
+          570,
+          1615,
+          393
+        ],
+        "outputs_sha256": "3356a517a5fb8aa295a9711855ad62e61fbfa0054b1791112aae63a24fea8fbd",
+        "search_hashes": [
+          "54968ba69bde87a117f115890f5940ddba61e428e9095dd76b213ed09ee514c3",
+          "f4141768238a4d42b48bbcd8d88a93acd7062093de1f075ad1fd03311fe1b5d4",
+          "40721041fb467b5a3d53cbf6626fe14ac444671253699c136f8a460b55b87e6b",
+          "b4563bbf962ef8dbc87ed8a1b2b92c7c382a693977973fb4e3c2c4456426a615",
+          "efc676b1286086b247b2d97f21a211f69c56a5ecda3470c5a0883eab3f8e5bde",
+          "40013e9ff3ba8f93cf32c7f1a49d2e0eaa22c50101f14ac3f08feb092ce258ca",
+          "e28c2ebec124012a263199267681b8ac243ec580c9a60ed4ccd9a771bef8671c",
+          "5de395fd5eea0b11a0453586485a121bd68a921e5dd30111b784dc095b12b71b"
+        ]
+      },
+      "2": {
+        "calls": 4096,
+        "cases": 51,
+        "checked_logits": 221189,
+        "checked_rows": 854,
+        "decision_digest": "d2b7a8d9d8678d9f6ebc7dbded15879ad06cdf7a9ab147bbd937177860f90b25",
+        "groups": {
+          "1": 1,
+          "2": 4,
+          "3": 1,
+          "4": 3,
+          "5": 13,
+          "6": 4,
+          "7": 1,
+          "8": 497
+        },
+        "moves": [
+          393,
+          1667,
+          2078,
+          806,
+          10473,
+          4284,
+          5354,
+          1667
+        ],
+        "outputs_sha256": "9bfaec6f22a79f3edc0424d56dae35fa405fde47e978473e731840da2e9d9286",
+        "search_hashes": [
+          "c71da10af8edcff1ec74fbb19bc9b8404d26e35478e3ae67b881ed9923975c65",
+          "01ea42880f447b69385f266a87a8de4bc599158e7dc1226dea071624dd46166c",
+          "48c8c7b823440422fb4c95b64b06a548dd249304235bad34456918a0ef42ca8a",
+          "2d975bebe43569944814fa997514135467812ebb3443fd069c573d550aa6f220",
+          "ab9864ef7d75648921d0c32eac087fc52f10227f73d1bc9368b46eb6798e1238",
+          "79ef6dc8c06a8140ae3ce2e313697278dd0b0c43606a1b58ee19d6228e366483",
+          "c1542dddc5a76945a8bd96d741c32e369c3acf01b124b78ef3900cd8be61a51f",
+          "0cb32252742a81270dc5f0c94df25a57688c2dde97198cdb92c2908da89ab3e1"
+        ]
+      }
+    },
+    "sims": 512,
+    "source": {
+      "checkpoints/ckpt-1.pt": "5184ba808cdd5801eb1210ac46d966e4d5f8ab546ba9a25190da31896cdf2c4d",
+      "checkpoints/ckpt-2.pt": "88f8955cf6e9aa6b300adb563c4f844dfe6420e06ad6b7db51096bf0a132e5c4",
+      "config.json": "151d2879565eaa26f3b5db70b44509a2f94b5067cd930cfe456c5dbef9e265e3",
+      "metrics/learner-0.jsonl": "cd5a41142588e3b9236cad5782ee5396997e56f7e821f78951aeff20956f6761",
+      "run_record.json": "264a513af458ab6fd603fb362f283d9fa0f4998d72d3d00aae61cbf1fcd72985"
+    },
+    "torch": "2.13.0+cu130"
+  },
+  "sizing": {
+    "driver": "3fec429753c766a28e8b1e5b5097de8510dc9df56136217a36d5e190f32a93e1",
+    "head": "00a2d791ad54e2c0e696db21db1e8565573fd581",
+    "reference_profile": "9743cb4fb17dc785c49965cfcc6408090f2fe859baa8c5d47bfac56c6c4a39cd",
+    "trials": [
+      {
+        "call": 104.32692289399711,
+        "games_per_hour": 2972.133472025203,
+        "p": 8,
+        "per_cell": 3,
+        "record_sha256": "8db44b6b043cacdb2a046653abe8a4b535198c6d40bc0fbe6c7bfaee8c71e6dd",
+        "seconds": 101.7450941710049,
+        "w": 3
+      },
+      {
+        "call": 106.20318769900041,
+        "games_per_hour": 2918.0669473335347,
+        "p": 12,
+        "per_cell": 3,
+        "record_sha256": "8db44b6b043cacdb2a046653abe8a4b535198c6d40bc0fbe6c7bfaee8c71e6dd",
+        "seconds": 103.63024750899785,
+        "w": 3
+      },
+      {
+        "call": 103.18186362199776,
+        "games_per_hour": 3011.6832875133873,
+        "p": 8,
+        "per_cell": 3,
+        "record_sha256": "8db44b6b043cacdb2a046653abe8a4b535198c6d40bc0fbe6c7bfaee8c71e6dd",
+        "seconds": 100.40896439999779,
+        "w": 4
+      },
+      {
+        "call": 138.52786142299738,
+        "games_per_hour": 2222.602844004531,
+        "p": 16,
+        "per_cell": 3,
+        "record_sha256": "8db44b6b043cacdb2a046653abe8a4b535198c6d40bc0fbe6c7bfaee8c71e6dd",
+        "seconds": 136.0566962360026,
+        "w": 2
+      }
+    ]
+  }
+}

@@ -153,12 +153,20 @@ def reconcile(actors, learner, warmup, count, marks, snapshot, segment):
         or not all(start["timestamp"] <= stamp <= end["timestamp"] for stamp in games)
     ):
         raise ValueError("unverified bounded stop")
-    if not steps or any(
-        r["value"] != snapshot["restored_steps"] + i
-        or not start["timestamp"] <= r["timestamp"] <= end["timestamp"]
-        for i, r in enumerate(steps, 1)
-    ):
+    if not steps:
         raise ValueError("learner did not continue from the restored step")
+    for expected, row in enumerate(steps, snapshot["restored_steps"] + 1):
+        if row["value"] != expected:
+            raise ValueError(
+                "learner did not continue from the restored step "
+                f"(expected {expected}, found {row['value']})"
+            )
+        stamp = row["timestamp"]
+        if not start["timestamp"] <= stamp <= end["timestamp"]:
+            raise ValueError(
+                f"learner step {expected} has timestamp {stamp} outside the training "
+                f"segment [{start['timestamp']}, {end['timestamp']}], repeat both arms"
+            )
     for label, ordinal in (("start", warmup), ("end", warmup + count)):
         stamp = marks[label + "_actor_timestamp"]
         step = step_at(steps, stamp)
@@ -307,6 +315,8 @@ def active_evidence(result, config, execution, pairs, candidate):
         or result["device"] != config.device
         or result["workers"] != execution.workers
         or result["torch_threads"] != execution.torch_threads
+        or type(result.get("pairs_per_worker", 1)) is not int
+        or result.get("pairs_per_worker", 1) != execution.pairs_per_worker
         or result["eval_sims"] != config.eval_sims
     ):
         raise ValueError("evaluation did not run under the requested execution")
@@ -314,6 +324,7 @@ def active_evidence(result, config, execution, pairs, candidate):
         eval_device=config.device,
         eval_workers=execution.workers,
         eval_torch_threads=execution.torch_threads,
+        eval_pairs_per_worker=execution.pairs_per_worker,
         eval_sims=config.eval_sims,
         eval_checkpoint=candidate,
         eval_games=result["games_played"],
@@ -388,6 +399,7 @@ def run(
         eval_execution={
             "workers": execution.workers,
             "torch_threads": execution.torch_threads,
+            "pairs_per_worker": execution.pairs_per_worker,
             "device": device,
         },
     )
@@ -407,6 +419,7 @@ def main():
         "--device", choices=("cpu", "cuda"), required=True, help="evaluation device"
     )
     parser.add_argument("--workers", type=int, required=True)
+    parser.add_argument("--pairs-per-worker", type=int, default=1, help="active pairs per process")
     parser.add_argument("--torch-threads", type=int, required=True)
     parser.add_argument("--bench-pairs", type=int, required=True, help="mirrored pairs per cell")
     args = parser.parse_args()
@@ -416,7 +429,11 @@ def main():
             args.reference,
             args.output,
             args.device,
-            EvalExecution(workers=args.workers, torch_threads=args.torch_threads),
+            EvalExecution(
+                workers=args.workers,
+                torch_threads=args.torch_threads,
+                pairs_per_worker=args.pairs_per_worker,
+            ),
             args.bench_pairs,
         )
     except (ValueError, OSError, RuntimeError) as exc:

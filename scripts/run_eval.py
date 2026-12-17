@@ -35,11 +35,9 @@ Usage::
     # number, measured rather than asserted. Writes nothing to the eval store.
     python3 scripts/run_eval.py configs/m4_eval.json --bench
 
-    # Launch and --bench both take the harness execution (design doc §9
-    # "Harness execution"): --workers spawned pair workers, each at
-    # --torch-threads intra-op threads. Neither is material -- a relaunch may
-    # change them -- and both are recorded on the bench result and the
-    # launch's eval/execution.json.
+    # Launch and --bench record their worker, pair and thread counts.
+    # For grouped inference pass --pairs-per-worker greater than one.
+    # A relaunch can change execution. Liveness requires a matching A/B.
     python3 scripts/run_eval.py configs/m4_eval.json --bench --workers 4 --torch-threads 3
 
 ``core/`` never imports ``games.*`` (design doc §Repo layout); this script is the
@@ -363,6 +361,7 @@ def _render_bench(result: BenchResult) -> str:
             f"candidate_version: {result.candidate_version}",
             f"device: {result.device}  eval_sims: {result.eval_sims}",
             f"workers: {result.workers}  torch_threads: {result.torch_threads}",
+            f"pairs_per_worker: {result.pairs_per_worker}",
             f"cells_benched: {result.cells_benched}  "
             f"games_played: {result.games_played} "
             f"({result.bench_pairs_per_cell} pair(s)/cell sampled)",
@@ -451,7 +450,13 @@ def build_arg_parser() -> argparse.ArgumentParser:
         "--workers",
         type=_positive_int,
         default=1,
-        help="pair worker processes for launch/--bench (default: 1, in-process)",
+        help="pair worker processes for launch/--bench (default: 1)",
+    )
+    parser.add_argument(
+        "--pairs-per-worker",
+        type=_positive_int,
+        default=1,
+        help="independent pairs per worker with shared inference above one (launch/--bench)",
     )
     parser.add_argument(
         "--torch-threads",
@@ -503,12 +508,16 @@ def main(argv: list[str] | None = None) -> int:
     if not args.bench and "--bench-pairs" in flags:
         parser.error("--bench-pairs requires --bench")
     if args.report or args.plateau or args.liveness:
-        invalid = flags & {"--workers", "--torch-threads"}
+        invalid = flags & {"--workers", "--torch-threads", "--pairs-per-worker"}
         if invalid:
             parser.error(
                 f"execution flags apply to launch/--bench only: {', '.join(sorted(invalid))}"
             )
-    execution = EvalExecution(workers=args.workers, torch_threads=args.torch_threads)
+    execution = EvalExecution(
+        workers=args.workers,
+        torch_threads=args.torch_threads,
+        pairs_per_worker=args.pairs_per_worker,
+    )
 
     if args.throughput_windows and not args.liveness:
         parser.error("--throughput-windows requires --liveness")
