@@ -356,6 +356,32 @@ For a captured forward, the harness may upload the current legal IDs before repl
 
 **Validation before timing.** On each of the frozen October checkpoints, compare eager and captured values and legal logits on 50 positions from a uniform walk seeded with 4096. Restart on terminal states. At indices 0, 10 and 20, compare selected actions, visit counts and action values from fresh searches in both prior modes with S = 512. Require exact agreement on the target GPU before benchmarking. Include checkpoint loading and capture in the timed harness, under the same clock as eager execution.
 
+**Concurrent pairs within a worker.** For a new execution a worker
+may run multiple mirrored pairs at once. Set `--pairs-per-worker P`
+to choose that count. The default of one retains the original path.
+At larger values, use a separate game instance per active pair and
+let the parent evaluate independent requests for the same frozen
+member together. Never send a second leaf from a search until that
+search has received and backed up its first response. Keep both
+prior modes, the actual opening restriction, legal order and S fixed.
+The parent still checks the member identities and owns all evaluated
+files. Workers own their games and search trees.
+
+A grouped CUDA launch can upload the packed observations and legal
+IDs, convert exact bytes to FP32 and gather the legal policy logits
+inside a graph. Preserve FP32 through readback. Keep distinct graph
+storage per checkpoint, shape and in-flight group. Do not reuse an
+input or readback buffer until the group is complete. The
+[execution plan](../docs/bench/shared-evaluation.md) defines the
+equivalence checks and the fallback for unsupported inputs.
+
+Record P with the measured worker and thread counts for a grouped
+bench, launch and ON arm. Missing P in an existing record means one.
+Require these settings to match for pin 11. Keep P out of cell
+identity, scoring, report fingerprints and the relaunch guard.
+Matching fast isolated runs cannot establish concurrent throughput
+or lag.
+
 `W` and `T` are **execution settings**, not protocol: they change no game, so they are neither material for the relaunch guard nor fingerprinted, and they appear in no cell header. They are recorded wherever they shape an operational number: on every `--bench` result, whose projection becomes games per checkpoint ÷ aggregate wall-clock games/hour so that `W` workers are measured rather than assumed; on the harness's per-launch execution record; and on the A/B's ON arm (pin 11). Sizing order: a `--bench` sweep over `W × T` on each device picks the production execution, the M5.5 A/B then runs under it, and production launches under the same execution.
 
 **2026-12-13 — evaluation sizing and CUDA preflight.** The [12-point sweep](../docs/bench/m4-execution-sizing.md) selected four CUDA workers with two threads each. That execution projects to 7.19 hours per 624-game member. The [matched A/B](../docs/bench/m5_5-preflight.md) fell from 615.85 to 429.59 games/GPU-hour, a **30.24% slowdown** that exceeds pin 11's 5% limit. Do not start production with this execution. The lag projection is a planning warning. No production publish samples exist yet.
