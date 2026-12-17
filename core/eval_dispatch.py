@@ -13,6 +13,7 @@ import json
 import multiprocessing
 import selectors
 import threading
+import time
 import traceback
 from collections import deque
 from collections.abc import Callable
@@ -31,6 +32,8 @@ Play = Callable[[str, int, int], PairRecord]
 _READY = bytes(4) + b"R"
 _RESULT = bytes(4) + b"M"
 _ERROR = bytes(4) + b"E"
+
+_GROUP_WAIT = 0.002
 
 
 class EvalWorkerError(RuntimeError):
@@ -114,7 +117,9 @@ class GroupedPairPool:
         load: Callable[[int, bool], FrozenBatch],
         historical_version: Callable[[str], int | None],
         pair_seed: Callable[[str, int], int],
+        group_cuda: bool = False,
     ):
+        self._group_cuda = group_cuda
         self._load = load
         self._historical_version = historical_version
         self._pair_seed = pair_seed
@@ -126,6 +131,7 @@ class GroupedPairPool:
         self._active: dict[Connection, _Task] = {}
         self._results: deque[tuple[str, PairRecord]] = deque()
         self._waiting: dict[int, deque[tuple[Connection, bytes]]] = {}
+        self._deadlines: dict[int, float] = {}
         self._flights: deque[_Flight] = deque()
         self._slots = deque([0, 1])
         self._member = None
@@ -160,8 +166,7 @@ class GroupedPairPool:
                 for port in group:
                     port.close()
 
-    def _messages(self):
-        timeout = 0 if self._waiting or self._flights else None
+    def _messages(self, timeout: float | None = None):
         for key, _ in self._selector.select(timeout):
             port = key.data
             if port is None:
@@ -225,15 +230,55 @@ class GroupedPairPool:
         version = request_version(packet)
         if version != task.version and version != task.history:
             raise EvalWorkerError("request outside the scheduled pair")
-        self._waiting.setdefault(version, deque()).append((port, packet))
+        if version not in self._waiting:
+            self._requeue(version, deque())
+        self._waiting[version].append((port, packet))
+
+    def _requeue(self, version: int, requests: deque[tuple[Connection, bytes]]) -> None:
+        self._waiting[version] = requests
+        if self._group_cuda:
+            self._deadlines[version] = time.monotonic() + _GROUP_WAIT
+
+    def _enough_leaves(self) -> bool:
+        # Each pair can contribute one leaf. Near the tail, flush
+        # once all but one can use the same network, or everyone is waiting.
+        count = len(self._active)
+        target = min(MAX_GROUP, max(1, count - 1))
+        return sum(map(len, self._waiting.values())) >= count or any(
+            len(q) >= target for q in self._waiting.values()
+        )
+
+    def _receive(self, timeout: float | None) -> bool:
+        received = False
+        for port, packet in self._messages(timeout):
+            self._handle(port, packet)
+            received = True
+        return received
+
+    def _collect(self) -> None:
+        self._receive(0 if self._waiting or self._flights else None)
+        if not self._group_cuda or not self._waiting or self._flights or self._results:
+            return
+        # A single deadline bounds the whole group, even with a trickle
+        # of requests. Keep checking the same worker-exit sentinels.
+        deadline = next(iter(self._deadlines.values()))
+        while not self._results and not self._enough_leaves():
+            remaining = deadline - time.monotonic()
+            if remaining <= 0 or not self._receive(remaining):
+                break
 
     def _dispatch(self) -> None:
-        # Requeue any remainder after the other networks to avoid starvation.
         version = next(iter(self._waiting))
+        if self._group_cuda:
+            # Prefer the fullest network only until the oldest reaches its
+            # deadline. A remainder goes to the back for a fair next turn.
+            if time.monotonic() < self._deadlines[version]:
+                version = max(self._waiting, key=lambda v: len(self._waiting[v]))
+            del self._deadlines[version]
         queue = self._waiting.pop(version)
         group = [queue.popleft() for _ in range(min(len(queue), MAX_GROUP))]
         if queue:
-            self._waiting[version] = queue
+            self._requeue(version, queue)
         slot = self._slots.popleft()
         finish = self._models[version].submit([packet for _, packet in group], slot)
         self._flights.append(_Flight(slot, [port for port, _ in group], finish))
@@ -250,9 +295,12 @@ class GroupedPairPool:
             while not self._results:
                 if not self._active:
                     self._start_member()
-                for port, packet in self._messages():
-                    self._handle(port, packet)
-                if self._waiting:
+                self._collect()
+                # Release the earlier transfer before waiting for more
+                # work. Its replies can make additional pairs runnable.
+                if self._group_cuda and self._flights and not self._enough_leaves():
+                    self._reply()
+                elif self._waiting:
                     self._dispatch()
                     if not self._slots:
                         self._reply()

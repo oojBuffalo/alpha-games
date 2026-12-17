@@ -1547,9 +1547,22 @@ def _pair_player(
 
 def _grouped_player(setup: WorkerSetup, eval_seed: int, eval_sims: int, exchange: Exchange) -> Play:
     game, profile = setup()
-    return _pair_player(
+    play = _pair_player(
         game, profile, _RemoteAgents(LeafCodec(game), exchange, eval_sims), eval_seed
     )
+    prepare = profile.prepare_grouped
+    if prepare is None:
+        return play
+
+    def play_ready(cell: str, version: int, index: int) -> PairRecord:
+        nonlocal prepare
+        if prepare is not None:
+            # Keep first-use work on the benchmark clock. Idle lanes need no tables.
+            prepare(game)
+            prepare = None
+        return play(cell, version, index)
+
+    return play_ready
 
 
 def _pair_worker_main(
@@ -1908,6 +1921,7 @@ def _execution_pool(
                 prepare=partial(_grouped_player, worker_setup, config.eval_seed, config.eval_sims),
                 load=partial(load_frozen_batch, ckpt_dir=ckpt_dir, game=game, device=config.device),
                 historical_version=_historical_opponent_version,
+                group_cuda=config.device == "cuda",
                 pair_seed=lambda cell, index: derive_seed(
                     cell_seed(config.eval_seed, cell), "pair", index
                 ),

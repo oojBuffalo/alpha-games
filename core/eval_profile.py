@@ -21,9 +21,10 @@ with zero edits to this module or to ``core/eval_run.py``.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 
+from core.game import Game
 from core.runner import AgentFactory, OpeningBalancer
 
 
@@ -45,10 +46,14 @@ class EvalProfile:
             ``None`` for a game with no start-square (or equivalent) asymmetry
             to balance -- the mirrored pair then plays unbalanced, which is
             correct rather than a missing feature for such a game.
+        prepare_grouped: Optional adapter setup for a private game in a
+            grouped worker. It may initialize fixed move tables. It must
+            leave the rules, seeds and game state unchanged.
     """
 
     network_free_rungs: Mapping[int, AgentFactory]
     opening_balancer: OpeningBalancer | None = None
+    prepare_grouped: Callable[[Game], None] | None = None
 
     def __post_init__(self) -> None:
         """Validate the declared rung ids.

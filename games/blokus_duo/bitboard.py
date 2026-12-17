@@ -330,13 +330,18 @@ class BitboardEngine:
         self._place_bits(parts, piece, placement)
         return (theirs, ours) if mover else (ours, theirs)
 
+    def prepare_rollouts(self):
+        """Build shared placement effects, keeping the bounded transition cache private."""
+        placements = _rollout_tables(self.config)
+        if self._recent is None:
+            self._recent = {}
+        return placements
+
     def uniform_rollout(self, state, rng: Random):
         """Update legal placement sets locally until neither side can play."""
         if state[7]:
             return state
-        placements = _rollout_tables(self.config)
-        if self._recent is None:
-            self._recent = {}
+        placements = self.prepare_rollouts()
         masks = self._placement_sets(state, 0), self._placement_sets(state, 1)
         parts = list(state)
         while legal := masks[parts[6]][1]:

@@ -143,6 +143,11 @@ class BlokusDuo(Game):
     def legal_moves(self, state: State) -> Sequence[Action]:
         return self._engine.legal_actions(state, state[_TO_PLAY])
 
+    def prepare_rollouts(self) -> None:
+        """Initialize the normal rollout index before grouped play on standard boards."""
+        if isinstance(self._engine, BitboardEngine) and self._board_size <= FULL_CONFIG.board_size:
+            self._engine.prepare_rollouts()
+
     def uniform_rollout(self, state: State, rng: Random) -> State:
         """Bound the placement tables to standard boards. The oracle uses ordinary moves."""
         rollout = getattr(self._engine, "uniform_rollout", None)
