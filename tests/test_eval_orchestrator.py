@@ -1877,8 +1877,8 @@ def test_liveness_constants_golden():
         eval_protocol.LIVENESS_BREACH_CONSECUTIVE,
         eval_protocol.LIVENESS_MAX_THROUGHPUT_DEGRADATION,
         eval_protocol.LIVENESS_OBSERVATION_RULE_VERSION,
-    ) == (4, 2, 0.05, 3)
-    assert eval_run.LIVENESS_OBSERVATION_RULE["version"] == 3
+    ) == (4, 2, 0.05, 4)
+    assert eval_run.LIVENESS_OBSERVATION_RULE["version"] == 4
     assert set(eval_run.LIVENESS_OBSERVATION_RULE) == {
         "version",
         "lag",
