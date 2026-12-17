@@ -2157,8 +2157,8 @@ def test_liveness_constants_golden():
         eval_protocol.LIVENESS_BREACH_CONSECUTIVE,
         eval_protocol.LIVENESS_MAX_THROUGHPUT_DEGRADATION,
         eval_protocol.LIVENESS_OBSERVATION_RULE_VERSION,
-    ) == (4, 2, 0.05, 4)
-    assert eval_run.LIVENESS_OBSERVATION_RULE["version"] == 4
+    ) == (4, 2, 0.05, 5)
+    assert eval_run.LIVENESS_OBSERVATION_RULE["version"] == 5
     assert set(eval_run.LIVENESS_OBSERVATION_RULE) == {
         "version",
         "lag",
@@ -2300,6 +2300,8 @@ def _watched_windows(run_dir, duration=100):
         {"eval_call_start": 1150.0, "eval_call_end": 1350.0, "eval_elapsed": 201.0},
         {"eval_call_start": 1150.0, "eval_call_end": 1350.0, "eval_elapsed": float("nan")},
         {"eval_games": 0},
+        {"eval_games": 25},
+        {"eval_sims": 512.0},
     ],
 )
 def test_liveness_rejects_contradictory_windows(change):
@@ -2309,6 +2311,87 @@ def test_liveness_rejects_contradictory_windows(change):
         eval_run.compare_liveness_throughput(
             windows, eval_device="cpu", throughput_counts=_UNIT_COUNTS
         )
+
+
+def _add_observations(windows):
+    # Wall clocks need not advance at the monotonic clock's rate.
+    for side, start in (("harness_off", 12), ("harness_on", 120)):
+        windows[side].update(
+            start_actor_timestamp=start,
+            end_actor_timestamp=start + 97,
+            start_detection_seconds=0,
+            end_detection_seconds=0.0999,
+            seeds={"run_seed": 1, "eval_seed": 0},
+        )
+    windows["harness_on"].update(
+        eval_checkpoint={"member": 2, "sha256": "h2", "members": {"1": "h1", "2": "h2"}},
+        eval_games=26,
+    )
+    return windows
+
+
+@pytest.mark.parametrize("side", ["harness_off", "harness_on"])
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"start_actor_timestamp": float("inf")},
+        {"end_actor_timestamp": 1},
+        {"end_detection_seconds": 0.1},
+        {"start_detection_seconds": -0.001},
+        {"start_detection_seconds": False},
+        {"end_detection_seconds": float("nan")},
+        {"seeds": {"run_seed": True, "eval_seed": 0}},
+        {"seeds": {"run_seed": 1, "eval_seed": 0.0}},
+    ],
+)
+def test_liveness_checks_observer_boundaries_and_seeds_on_both_arms(side, change):
+    windows = _add_observations(_throughput_windows())
+    windows[side].update(change)
+    with pytest.raises(ValueError):
+        eval_run.compare_liveness_throughput(
+            windows, eval_device="cpu", throughput_counts=_UNIT_COUNTS
+        )
+
+
+@pytest.mark.parametrize(
+    "checkpoint",
+    [
+        {"member": 0, "sha256": "init"},
+        {"member": True, "sha256": "h1"},
+        {"member": 2, "sha256": "h2", "members": {"1": "h1"}},
+        {"member": 2, "sha256": "h1", "members": {"1": "h1", "2": "h2"}},
+        {"member": 2, "members": {"2": None}},
+        {"members": {"2": "h2"}},
+    ],
+)
+def test_liveness_rejects_an_inconsistent_reference_member(checkpoint):
+    windows = _add_observations(_throughput_windows())
+    windows["harness_on"]["eval_checkpoint"] = checkpoint
+    with pytest.raises(ValueError, match="eval_checkpoint"):
+        eval_run.compare_liveness_throughput(
+            windows, eval_device="cpu", throughput_counts=_UNIT_COUNTS
+        )
+
+
+def test_incomplete_observations_never_replace_a_valid_trial_or_block_lag(tmp_path):
+    _build_watched_run(tmp_path, k_total=1)
+    windows = _add_observations(_watched_windows(tmp_path))
+    path = tmp_path / "eval" / "liveness-throughput.json"
+    report = eval_run.build_liveness_report(tmp_path, throughput_windows=windows, eval_device="cpu")
+    assert report["throughput_breached"] is False
+    assert report["throughput_degradation"] == 0.0
+    saved = path.read_bytes()
+
+    del windows["harness_off"]["end_detection_seconds"]
+    with pytest.raises(ValueError, match="end_detection_seconds"):
+        eval_run.build_liveness_report(tmp_path, throughput_windows=windows, eval_device="cpu")
+    assert path.read_bytes() == saved
+
+    path.write_text(json.dumps(windows))
+    report = eval_run.build_liveness_report(tmp_path, eval_device="cpu")
+    assert report["throughput_breached"] is None
+    assert "end_detection_seconds" in report["throughput_reason"]
+    assert json.loads(path.read_text()) == windows
 
 
 def test_liveness_checks_the_restore_and_conservative_play_interval():
