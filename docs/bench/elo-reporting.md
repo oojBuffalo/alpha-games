@@ -234,3 +234,39 @@ agreement with the serial control for all 188,000 binary64 ratings,
 the full published curve, verdict and original input files. Treat
 these timings as a check on reporting alone. They cannot qualify a
 self-play or evaluation execution.
+
+## Replaying the full report
+
+On macOS with CPython 3.12.10, compare [the grouped evaluator](https://github.com/oojBuffalo/alpha-games/commit/d8df5e49882dc4bedd98f90c3139273af31a560b)
+with [the updated solver](https://github.com/oojBuffalo/alpha-games/commit/9aabbc59dee39e4c1d88a74003ed134aa4f91da2).
+Each process count has one comparison in each order. The [measurements](elo-neighbors.json)
+time the locked report call, including publication. They exclude creating
+the private copy and hashing files before and after the call. Each run
+checked the ratings against the same serial control as they arrived.
+
+| Processes | Previous runs (s) | Updated runs (s) | Previous mean (s) | Updated mean (s) | Time saved |
+| ---: | --- | --- | ---: | ---: | ---: |
+| 1 | 170.91, 170.61 | 142.58, 142.12 | 170.76 | 142.35 | 16.64% |
+| 3 | 60.91, 61.31 | 51.25, 51.14 | 61.11 | 51.20 | 16.22% |
+
+All eight runs reproduced all 188,000 ordered binary64 ratings and both
+published files exactly. All 4,490 files in each copy matched the original
+afterward. The 30 members played 10,512 pairs on the reduced board at
+S = 4. That verdict remains non-authoritative. Two observations per
+setting give a local timing comparison. They do not predict the cost
+of the final report on the RTX host.
+
+## Interpreter checks
+
+Generate 96 connected graphs with seed 261217. Each starts with a
+spanning tree on 3, 6, 12 or 24 agents. Include reversed and repeated
+matchups, extra edges, one-sided outcomes and draws. Vary the anchor,
+start with or without initial ratings and run with sweep limits of
+1, 6 and 10,000. Compare the previous and updated solvers in the same
+interpreter, feeding each a fresh iterator.
+
+All 576 fits and 6,480 ratings matched bit for bit on each of CPython
+3.11.12, 3.12.10 and 3.13.5. The last two interpreters also agreed
+with each other. On both builds, Python 3.11.12 differed from 3.12.10
+on 3,475 ratings by at most 7.498e-9 Elo. Keep the interpreter
+fixed when checking the exact binary results.
