@@ -647,3 +647,29 @@ remaining simulations reached terminal nodes. The comparison covers
 
 These host timings exclude GPU contention. A new production execution
 still needs matched sizing and simultaneous training measurements.
+
+## Search after a uniform playout
+
+A UCT simulation expands a child and starts a rollout there. Computing
+both sides' available placements from the entire board on each descent
+repeats work already done at the parent. The question is whether the
+same placement effects used inside a playout can reduce this cost
+between ordinary moves.
+
+Use the [previous engine](https://github.com/oojBuffalo/alpha-games/tree/bcd3e3c0e3e40ae4747d563cf739ff2adff47314)
+as the control. Compare raw successor tuples and both players' masks
+against full reconstruction at every tested placement. Check ordinary
+list play, forced skips, the mirrored opening, different piece sets and
+the grid oracle. Run beyond the 256-position limit and revisit evicted
+positions. Check that search without uniform playouts does not build
+the rollout index. Measure the incremental retained memory with that
+index already warm.
+
+Replay all 13 reference matchups at 512 simulations with the seeded
+CPU networks and compare actions, network request digests, root
+visits, values and outcomes. Time the same matchup list with a
+deterministic scorer to separate CPU work from neural inference.
+Alternate control and candidate order across four rounds. Use a
+fresh game instance and a warm rollout index in each sample.
+Include the complete games and report the median for each engine.
+Hold the game rules, paired seeds and search settings fixed.
