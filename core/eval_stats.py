@@ -123,7 +123,6 @@ from core.eval_store import (
     EvalSnapshot,
     PairRecord,
     iter_cells,
-    load_snapshot,
     parse_cell_id,
     read_cell,
     records_to_match,
@@ -1099,7 +1098,7 @@ def detect_plateau(
     provenance, the watched run's ``evaluation.eval_seed``. An explicit value
     that contradicts recorded eval provenance raises ValueError.
     """
-    from core.eval_artifacts import resolve_eval_provenance_defaults
+    from core.eval_artifacts import load_analysis_snapshot, resolve_eval_provenance_defaults
 
     _validate_admissible_B(B)
     run_dir = Path(run_dir)
@@ -1109,7 +1108,7 @@ def detect_plateau(
         resolve_eval_provenance_defaults(run_dir, eval_seed=eval_seed)
     M = PLATEAU_WINDOW_M
 
-    snapshot = load_snapshot(run_dir)
+    snapshot = load_analysis_snapshot(run_dir)
     n_evaluated = snapshot.member_prefix
     gpu_hours_by_version, elo_curve_fingerprint = _read_elo_curve_gpu_hours(run_dir)
 

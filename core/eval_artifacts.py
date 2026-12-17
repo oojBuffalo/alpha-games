@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
@@ -29,7 +30,7 @@ from core.eval_stats import (
     per_checkpoint_ci,
     replicate_deltas,
 )
-from core.eval_store import EvalSnapshot, eval_dir, iter_cells, load_snapshot, read_cell
+from core.eval_store import CellHeader, EvalSnapshot, eval_dir, iter_cells, load_snapshot, read_cell
 from core.observability import reduce_run
 from core.replay_shard import _atomic_write, _atomic_write_json
 from core.run_identity import read_stored_config
@@ -188,6 +189,85 @@ def _production_identity(identity: str) -> bool:
     return True
 
 
+def eval_schedule_path(run_dir: Path | str) -> Path:
+    """Return the watch's immutable declared ladder record."""
+    return eval_dir(run_dir) / "schedule.json"
+
+
+def _has_watch_record(run_dir: Path | str) -> bool:
+    return eval_schedule_path(run_dir).exists() or (eval_dir(run_dir) / "execution.json").exists()
+
+
+def require_recorded_eval_config(run_dir: Path | str) -> None:
+    """A played evaluation may never fall back to unrecorded defaults."""
+    if _has_watch_record(run_dir) and not (eval_dir(run_dir) / "config.json").exists():
+        raise ValueError("missing eval/config.json for a recorded evaluation, restore the original")
+
+
+def published_eval_prefix(run_dir: Path) -> tuple[int, str] | None:
+    """Read an existing verdict and its immutable curve before reading the manifest.
+
+    Matching the content-addressed curve distinguishes a known evidence
+    prefix from a missing or broken report that the harness can regenerate.
+    No path from a verdict is opened directly.
+    """
+    if not _has_watch_record(run_dir):
+        return None
+    try:
+        verdict = json.loads(verdict_path(run_dir).read_bytes())
+        if not isinstance(verdict, dict):
+            return None
+        count = verdict.get("checkpoints_evaluated")
+        digest = verdict.get("elo_curve_fingerprint")
+        evidence = verdict.get("evidence_fingerprint")
+        if (
+            type(count) is not int
+            or count <= 0
+            or not isinstance(digest, str)
+            or not isinstance(evidence, str)
+            or not re.fullmatch(r"[0-9a-f]{64}", evidence)
+        ):
+            return None
+        path = elo_curve_artifact_path(run_dir, digest)
+        content = path.read_bytes()
+        if (
+            verdict.get("elo_curve_artifact") != path.name
+            or hashlib.sha256(content).hexdigest() != digest
+        ):
+            return None
+        curve = json.loads(content)
+        if (
+            curve["snapshot_fingerprint"] == evidence
+            and len(curve["rows"]) == count
+            and all(row["model_version"] == i for i, row in enumerate(curve["rows"], 1))
+        ):
+            return count, evidence
+    except (FileNotFoundError, KeyError, TypeError, ValueError):
+        pass
+    return None
+
+
+def load_analysis_snapshot(run_dir: Path | str) -> EvalSnapshot:
+    """Apply the harness checks to the same manifest view as the storage checks."""
+    root = Path(run_dir)
+    published = published_eval_prefix(root)
+
+    def verify(
+        members: Mapping[str, Any], headers: Mapping[str, CellHeader], hashes: Mapping[str, str]
+    ) -> None:
+        # Liveness can measure the lag before the first member is scheduled,
+        # with only operational execution metadata from a throughput check.
+        if not published and not members and not eval_schedule_path(root).exists():
+            return
+        if _has_watch_record(root):
+            # As below, bare-store analysis needs no harness or torch.
+            from core.eval_run import validate_recorded_evaluation
+
+            validate_recorded_evaluation(root, members, headers, hashes, published=published)
+
+    return load_snapshot(root, validate=verify)
+
+
 def resolve_eval_provenance_defaults(
     run_dir: Path | str,
     *,
@@ -218,6 +298,7 @@ def resolve_eval_provenance_defaults(
     """
     run_dir = Path(run_dir)
     if not (eval_dir(run_dir) / "config.json").exists():
+        require_recorded_eval_config(run_dir)
         if eval_seed is None:
             eval_seed = read_stored_config(run_dir).run.evaluation.eval_seed
         return eval_seed, True if production_schedule is None else production_schedule
@@ -335,7 +416,7 @@ def build_verdict(
     _validate_admissible_B(B)
     run_dir = Path(run_dir)
 
-    snapshot = load_snapshot(run_dir)
+    snapshot = load_analysis_snapshot(run_dir)
     stored_config = read_stored_config(run_dir)
     k_target = stored_config.run.training.checkpoint_count
     eval_seed_value, production_schedule = resolve_eval_provenance_defaults(

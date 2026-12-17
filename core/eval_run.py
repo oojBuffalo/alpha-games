@@ -105,6 +105,12 @@ from core.eval_agents import (
     historical_opponents,
     load_eval_network,
 )
+from core.eval_artifacts import (
+    eval_schedule_path,
+    load_analysis_snapshot,
+    published_eval_prefix,
+    require_recorded_eval_config,
+)
 from core.eval_profile import EvalProfile
 from core.eval_protocol import (
     EVAL_SIMS,
@@ -120,6 +126,7 @@ from core.eval_protocol import (
 )
 from core.eval_stats import _validate_admissible_B, bootstrap_seed, elo_curve_path, verdict_path
 from core.eval_store import (
+    CellHeader,
     CellId,
     PairRecord,
     _read_manifest,
@@ -129,11 +136,13 @@ from core.eval_store import (
     cell_path,
     complete_cell,
     eval_dir,
+    evidence_fingerprint,
     is_cell_complete,
     load_snapshot,
     open_cell_for_write,
     pair_result_to_record,
     parse_cell_id,
+    read_cell,
     register_member,
 )
 from core.game import Game
@@ -650,6 +659,7 @@ def resolve_eval_launch(run_dir: Path | str, config: EvalConfig) -> EvalConfig:
     """
     path = eval_config_path(run_dir)
     if not path.exists():
+        require_recorded_eval_config(run_dir)
         write_eval_provenance(run_dir, config)
         return config
     return validate_eval_provenance(run_dir, config)
@@ -658,8 +668,12 @@ def resolve_eval_launch(run_dir: Path | str, config: EvalConfig) -> EvalConfig:
 def validate_eval_provenance(run_dir: Path | str, config: EvalConfig) -> EvalConfig:
     """Refuse material/protocol drift without creating or writing provenance."""
     if not eval_config_path(run_dir).exists():
+        require_recorded_eval_config(run_dir)
         return config
-    stored = read_eval_provenance(run_dir)
+    return _check_eval_provenance(read_eval_provenance(run_dir), config)
+
+
+def _check_eval_provenance(stored: StoredEvalConfig, config: EvalConfig) -> EvalConfig:
     config_diff = _diff_eval_configs(stored.config, config)
 
     current_fingerprint = protocol_fingerprint()
@@ -817,13 +831,35 @@ def required_cell_ids(
             (e.g. ``member_version`` is not itself a member of
             ``available_versions``).
     """
+    return _required_cells_for_opponents(
+        member_version,
+        tuple(profile.rung_identity(rung) for rung in profile.rungs()),
+        available_versions,
+        k_total,
+        forms,
+        lag_divisor=lag_divisor,
+        earliest=earliest,
+        eval_sims=eval_sims,
+    )
+
+
+def _required_cells_for_opponents(
+    member_version: int,
+    opponent_identities: Sequence[str],
+    available_versions: Sequence[int],
+    k_total: int,
+    forms: Sequence[int],
+    *,
+    lag_divisor: int,
+    earliest: int,
+    eval_sims: int,
+) -> list[str]:
     if member_version < 1:
         raise ValueError(f"member_version must be >= 1, got {member_version}")
     forms_sorted = sorted(set(forms))
     if not forms_sorted:
         raise ValueError("forms must be non-empty")
 
-    opponent_identities = [profile.rung_identity(rung) for rung in profile.rungs()]
     cells = {
         build_cell_id(
             member_version,
@@ -1023,6 +1059,176 @@ def _historical_opponent_version(opponent_id: str) -> int | None:
     """
     match = _HISTORICAL_OPPONENT_PATTERN.match(opponent_id)
     return int(match.group(2)) if match else None
+
+
+def _schedule_record(
+    run_id: str,
+    k_total: int,
+    config: EvalConfig,
+    opponents: Sequence[str],
+    encoding: Mapping[str, Any],
+) -> dict[str, Any]:
+    """Bind a declared ladder to its inputs, excluding location and worker settings."""
+    binding = {
+        "run_id": run_id,
+        "checkpoint_count": k_total,
+        "material": {key: getattr(config, key) for key in _MATERIAL_FIELDS},
+        "opponents": sorted(opponents),
+        "candidate_fingerprint": dict(encoding),
+    }
+    digest = hashlib.sha256(json.dumps(binding, sort_keys=True).encode()).hexdigest()
+    return {
+        "schema_version": 1,
+        "opponents": binding["opponents"],
+        "candidate_fingerprint": binding["candidate_fingerprint"],
+        "sha256": digest,
+    }
+
+
+def _read_schedule(
+    path: Path, run_id: str, k_total: int, config: EvalConfig
+) -> tuple[list[str], dict[str, Any]]:
+    """Verify a watch's independent record of the ladder and encoding."""
+    record = json.loads(path.read_text())
+    if (
+        not isinstance(record, dict)
+        or type(record.get("schema_version")) is not int
+        or record["schema_version"] != 1
+    ):
+        raise ValueError("invalid eval/schedule.json")
+    names = record.get("opponents")
+    if (
+        not isinstance(names, list)
+        or not names
+        or not all(isinstance(name, str) and name for name in names)
+        or names != sorted(set(names))
+    ):
+        raise ValueError("invalid opponents in eval/schedule.json")
+    encoding = record.get("candidate_fingerprint")
+    if not isinstance(encoding, dict) or record != _schedule_record(
+        run_id, k_total, config, names, encoding
+    ):
+        raise ValueError("eval/schedule.json disagrees with recorded inputs")
+    return names, encoding
+
+
+def _verify_published_cells(
+    run_dir: Path,
+    published: tuple[int, str],
+    headers: Mapping[str, CellHeader],
+    hashes: Mapping[str, str],
+    *,
+    recover: Callable[[int, Sequence[int]], list[str]] | None,
+) -> list[str]:
+    """Check the earlier prefix and return any unregistered cells the writer must verify."""
+    count, expected = published
+    recovered = []
+    prefix = {
+        cid: hashes[cid]
+        for cid, header in headers.items()
+        if header.cell_id.candidate_version <= count
+    }
+    if recover is not None:
+        # Only the exclusive writer may reopen unregistered files. An intact
+        # prefix can be registered again without replaying a single pair.
+        versions = range(1, count + 1)
+        for version in versions:
+            for cid in recover(version, versions):
+                if cid not in prefix:
+                    try:
+                        data = cell_path(run_dir, cid).read_bytes()
+                    except FileNotFoundError as exc:
+                        raise ValueError(f"missing previously published cell {cid}") from exc
+                    prefix[cid] = hashlib.sha256(data).hexdigest()
+                    recovered.append(cid)
+    if evidence_fingerprint(count, prefix) != expected:
+        raise ValueError(f"evaluation disagrees with the published prefix of {count} members")
+    return recovered
+
+
+def validate_recorded_evaluation(
+    run_dir: Path,
+    members: Mapping[str, Any],
+    headers: Mapping[str, CellHeader],
+    hashes: Mapping[str, str],
+    *,
+    published: tuple[int, str] | None,
+    profile_opponents: Sequence[str] | None = None,
+    encoding: Mapping[str, Any] | None = None,
+) -> None:
+    """Check the registered schedule and completed headers from one manifest read.
+
+    A live watch supplies its own ladder and encoding, including on an old
+    store's first restart. Offline readers of older executions can check
+    consistency across forms and members but cannot infer an opponent erased
+    everywhere. Never consult today's checkpoint files to reconstruct history.
+    """
+    recovering = profile_opponents is not None
+    require_recorded_eval_config(run_dir)
+    stored = read_eval_provenance(run_dir)
+    config = stored.config
+    _check_eval_provenance(stored, config)
+    run_id = read_run_record(run_dir).run_id
+    k_total = watched_k_total(run_dir)
+    path = eval_schedule_path(run_dir)
+    if path.exists():
+        names, fingerprint = _read_schedule(path, run_id, k_total, config)
+        if profile_opponents is not None and names != sorted(profile_opponents):
+            raise ValueError("live opponents disagree with eval/schedule.json")
+        if encoding is not None and encoding != fingerprint:
+            raise ValueError("live candidate_fingerprint disagrees with eval/schedule.json")
+        profile_opponents, encoding = names, fingerprint
+    elif profile_opponents is None:
+        opponents = {
+            parse_cell_id(cid).opponent_id
+            for member in members.values()
+            for cid in member["required_cells"]
+        }
+        profile_opponents = sorted(o for o in opponents if _historical_opponent_version(o) is None)
+
+    def required(version: int, versions: Sequence[int]) -> list[str]:
+        return _required_cells_for_opponents(
+            version,
+            profile_opponents,
+            versions,
+            k_total,
+            config.forms,
+            lag_divisor=config.rung8_lag_divisor,
+            earliest=config.rung8_earliest_version,
+            eval_sims=config.eval_sims,
+        )
+
+    versions = sorted(int(key) for key in members)
+    for version in versions:
+        expected = required(version, versions)
+        actual = members[str(version)]["required_cells"]
+        if not profile_opponents or sorted(actual) != expected:
+            changed = sorted(set(actual) ^ set(expected))
+            raise ValueError(f"member {version}: inconsistent required cells {changed!r}")
+
+    expected_config = config.as_eval_config_snapshot()
+    if encoding is None and headers:
+        encoding = next(iter(headers.values())).candidate_fingerprint
+
+    def check_header(cid: str, header: CellHeader) -> None:
+        if header.run_id != run_id:
+            raise ValueError(f"{cid}: run_id disagrees with the watched run")
+        if header.eval_config != expected_config:
+            raise ValueError(f"{cid}: eval_config disagrees with eval/config.json")
+        if header.cell_seed != cell_seed(config.eval_seed, cid):
+            raise ValueError(f"{cid}: cell_seed disagrees with eval/config.json")
+        if header.candidate_fingerprint != encoding:
+            raise ValueError(f"{cid}: candidate_fingerprint disagrees with the run encoding")
+
+    for cid, header in headers.items():
+        check_header(cid, header)
+    if published is not None:
+        recovered = _verify_published_cells(
+            run_dir, published, headers, hashes, recover=required if recovering else None
+        )
+        for cid in recovered:
+            header, _ = read_cell(cell_path(run_dir, cid))
+            check_header(cid, header)
 
 
 def _resolve_opponent_factory(
@@ -2392,6 +2598,49 @@ def run_watch_loop(
     ckpt_dir = checkpoint_dir(run_dir)
     candidate_fingerprint = build_fingerprint(game)
     rung_identities = _rung_identity_map(profile)
+    opponents = sorted(rung_identities)
+    # Verify already-complete cells too, before replacing execution.json or
+    # starting a worker. Reopening pending cells alone would skip this evidence.
+    published = published_eval_prefix(run_dir)
+    before = load_snapshot(
+        run_dir,
+        validate=lambda members, headers, hashes: validate_recorded_evaluation(
+            run_dir,
+            members,
+            headers,
+            hashes,
+            published=published,
+            profile_opponents=opponents,
+            encoding=candidate_fingerprint,
+        ),
+    )
+    if published is not None and before.member_prefix < published[0]:
+        # The exclusive preflight above verified the bytes and headers of
+        # every displaced cell. Re-register them through the normal durability
+        # barriers before any monitor or report observes the recovered store.
+        versions = range(1, published[0] + 1)
+        for version in versions:
+            required = required_cell_ids(
+                version,
+                profile,
+                versions,
+                k_total,
+                config.forms,
+                lag_divisor=config.rung8_lag_divisor,
+                earliest=config.rung8_earliest_version,
+                eval_sims=config.eval_sims,
+            )
+            missing = [cid for cid in required if cid not in before.completed_cell_ids]
+            if missing:
+                register_member(run_dir, version, required)
+                for cid in missing:
+                    complete_cell(run_dir, cid)
+    schedule = eval_schedule_path(run_dir)
+    if not schedule.exists():
+        _atomic_write_json(
+            schedule,
+            _schedule_record(run_id, k_total, config, opponents, candidate_fingerprint),
+        )
     cache = _CandidateCache(
         ckpt_dir=ckpt_dir, game=game, device=config.device, eval_sims=config.eval_sims
     )
@@ -2657,7 +2906,8 @@ def report_is_current(
         isinstance(verdict, dict)
         and verdict.get("bootstrap_b") == B
         and verdict.get("protocol_fingerprint") == protocol_fingerprint()
-        and verdict.get("evidence_fingerprint") == load_snapshot(run_dir).snapshot_fingerprint
+        and verdict.get("evidence_fingerprint")
+        == load_analysis_snapshot(run_dir).snapshot_fingerprint
         and verdict.get("elo_curve_fingerprint") == hashlib.sha256(curve).hexdigest()
         and (eval_seed is None or verdict.get("bootstrap_seed") == bootstrap_seed(eval_seed))
         and (production_schedule or verdict.get("authoritative") is False)
@@ -2685,7 +2935,7 @@ def eval_lag(run_dir: Path | str, k_total: int) -> int:
     """
     available = schedulable_versions(run_dir, k_total)
     newest_published = available[-1] if available else 0
-    member_prefix = load_snapshot(run_dir).member_prefix
+    member_prefix = load_analysis_snapshot(run_dir).member_prefix
     return max(0, newest_published - member_prefix)
 
 
