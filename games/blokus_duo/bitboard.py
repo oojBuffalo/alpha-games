@@ -2,8 +2,9 @@
 
 Bit r*W + c denotes a board cell. The perft generator uses precomputed
 placement and halo masks per action. The game engine uses placement masks indexed
-by action ID for move lists and checks anchors by orientation for forced
-passes. Both paths share only the action codec and piece data with the oracle.
+by action ID for move lists. Passes use a known mask when available,
+otherwise an orientation scan. Both paths share only the action codec
+and piece data with the oracle.
 """
 
 from __future__ import annotations
@@ -17,6 +18,10 @@ from games.blokus_duo.config import FULL_CONFIG, BlokusConfig
 from games.blokus_duo.pieces import build_pieces
 
 MONOMINO = 0
+
+# (available, legal) by player, independent of the current turn and scoring flags.
+_Placements = tuple[tuple[int, int], tuple[int, int]]
+_RECENT_LIMIT = 256
 
 _ORTH = ((1, 0), (-1, 0), (0, 1), (0, -1))
 _DIAG = ((1, 1), (1, -1), (-1, 1), (-1, -1))
@@ -252,6 +257,8 @@ class BitboardEngine:
         self._pieces = build_pieces(config)[0]
         self._anchors = _anchor_tables(config)
         self._last_moves: tuple[tuple, int, list[int]] | None = None
+        # Only instances already using the rollout index update masks across moves.
+        self._recent: dict[tuple, _Placements] | None = None
         n = self._board_size
         self._board_mask = (1 << (n * n)) - 1
         self._left = sum(1 << (r * n) for r in range(n))
@@ -296,6 +303,10 @@ class BitboardEngine:
 
     def _placement_sets(self, state, player: int) -> tuple[int, int]:
         """Return unblocked placements of available pieces and the subset with contact."""
+        if self._recent:
+            cached = self._recent.get(state[:4])
+            if cached is not None:
+                return cached[player]
         groups, pieces = _action_tables(self.config)
         blocked, targets = self._placement_masks(state, player)
         available = 0
@@ -304,40 +315,48 @@ class BitboardEngine:
         free = available & ~_covering_actions(groups, blocked)
         return free, free & _covering_actions(groups, targets)
 
+    def _after_move(self, parts: list, masks: _Placements, effect: tuple) -> _Placements:
+        """Place on a private board and update both players' masks without changing turn."""
+        mover = parts[6]
+        piece, placement, own, opponent, added = effect
+        free, legal = masks[mover]
+        other_free, other_legal = masks[1 - mover]
+        # Only the first placement retires the start-square contacts.
+        contacts = legal | added if parts[mover] else added
+        free &= own
+        other_free &= opponent
+        ours = (free, free & contacts)
+        theirs = (other_free, other_free & other_legal)
+        self._place_bits(parts, piece, placement)
+        return (theirs, ours) if mover else (ours, theirs)
+
     def uniform_rollout(self, state, rng: Random):
         """Update legal placement sets locally until neither side can play."""
         if state[7]:
             return state
         placements = _rollout_tables(self.config)
-        free = [0, 0]
-        legal = [0, 0]
-        for player in (0, 1):
-            free[player], legal[player] = self._placement_sets(state, player)
-
+        if self._recent is None:
+            self._recent = {}
+        masks = self._placement_sets(state, 0), self._placement_sets(state, 1)
         parts = list(state)
-        mover = parts[6]
-        while legal[mover]:
-            rank = rng.choice(range(legal[mover].bit_count()))
-            action = _action_at_rank(legal[mover], rank)
-            piece, placement, own, opponent, added = placements[action]
-            other = 1 - mover
-            # Only the first placement retires the start-square contacts.
-            contacts = legal[mover] | added if parts[mover] else added
-            free[mover] &= own
-            legal[mover] = free[mover] & contacts
-            free[other] &= opponent
-            legal[other] &= free[other]
-            self._place_bits(parts, piece, placement)
-            if legal[other]:
-                mover = other
+        while legal := masks[parts[6]][1]:
+            rank = rng.choice(range(legal.bit_count()))
+            action = _action_at_rank(legal, rank)
+            masks = self._after_move(parts, masks, placements[action])
+            other = 1 - parts[6]
+            if masks[other][1]:
+                parts[6] = other
             # A blocked opponent is skipped. If both are blocked, retain
             # the last mover, just as the single-move adapter does.
-            parts[6] = mover
         parts[7] = True
         return tuple(parts)
 
     def has_legal_action(self, state, player: int) -> bool:
-        """Pass resolution can stop at the first playable orientation."""
+        """Use an updated mask or stop at the first playable orientation."""
+        if self._recent:
+            cached = self._recent.get(state[:4])
+            if cached is not None:
+                return bool(cached[player][1])
         return next(self._legal_anchors(state, player), None) is not None
 
     def legal_actions(self, state, player: int) -> list[int]:
@@ -378,6 +397,21 @@ class BitboardEngine:
             the inventory on this placement.
         """
         parts = list(state)
+        recent = self._recent
+        if recent is not None:
+            # Only occupancies and inventories determine the two players' options.
+            # The adapter fills in turn and terminal flags after this call.
+            key = state[:4]
+            masks = recent.get(key)
+            if masks is None:
+                masks = self._placement_sets(state, 0), self._placement_sets(state, 1)
+            updated = self._after_move(parts, masks, _rollout_tables(self.config)[action])
+            child = tuple(parts)
+            if len(recent) + 2 > _RECENT_LIMIT:
+                recent.clear()
+            recent[key] = masks
+            recent[child[:4]] = updated
+            return child
         piece = self._codec.action_piece(action)
         placement = cells_to_bb(self._codec.action_cells(action), self._board_size)
         self._place_bits(parts, piece, placement)
