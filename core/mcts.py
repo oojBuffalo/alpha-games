@@ -105,6 +105,49 @@ class _Node:
         self.in_flight = False
 
 
+class _SerialOrder:
+    """Prior order and visited indices for one wide node in a single serial run."""
+
+    __slots__ = ("order", "cursor", "visited", "uniform")
+
+    def __init__(self, node: _Node) -> None:
+        self.visited = [i for i, n in enumerate(node.N) if n]
+        self.uniform = node.P.count(node.P[0]) == len(node.P)
+        indices = range(len(node.P))
+        self.order = (
+            indices if self.uniform else sorted(indices, key=node.P.__getitem__, reverse=True)
+        )
+        self.cursor = 0
+
+    def select(self, node: _Node, c: float, sqrt_total: float) -> int:
+        """Compare all visited scores with the best remaining unvisited score."""
+        visits, priors, values = node.N, node.P, node.Q
+        best_i, best_score = -1, -math.inf
+        if len(self.visited) < len(visits):
+            # Visits only increase and P stays fixed. Q=N=0 for every untried
+            # edge, so the first unvisited prior maximizes its exploration bonus.
+            order = self.order
+            while visits[order[self.cursor]]:
+                self.cursor += 1
+            best_i = order[self.cursor]
+            best_score = c * priors[best_i] * sqrt_total
+            if not self.uniform:
+                # Unequal priors can round to the very same U. Keep looking
+                # through that tie, including past any already visited edge.
+                for j in range(self.cursor + 1, len(order)):
+                    i = order[j]
+                    if c * priors[i] * sqrt_total < best_score:
+                        break
+                    if i < best_i and not visits[i]:
+                        best_i = i
+
+        for i in self.visited:
+            score = values[i] + c * priors[i] * sqrt_total / (1.0 + visits[i])
+            if score > best_score or (score == best_score and i < best_i):
+                best_i, best_score = i, score
+        return best_i
+
+
 class MCTS:
     """Sparse player-aware PUCT search with subtree reuse (design doc §6.2, §11 D11).
 
@@ -189,6 +232,7 @@ class MCTS:
         # Simulations backed up over this engine's lifetime — never reset, not by
         # set_root() and not by advance(); callers read deltas around a run().
         self.completed_simulations = 0
+        self._serial_order: dict[_Node, _SerialOrder] | None = None
 
     # --- public API ------------------------------------------------------------
 
@@ -270,6 +314,20 @@ class MCTS:
             self.set_root(root_state)
         if self.root is None:
             raise ValueError("no root set; pass root_state or call set_root first")
+        if (
+            batch_size == 1
+            and root_state is not None
+            and self.root_noise is None
+            and self.evaluate is not None
+            and self.evaluate_batch is None
+        ):
+            # With one fresh descent at a time, backup always finishes before
+            # the next selection. No index survives a retry or a root change.
+            self._serial_order = {}
+            try:
+                return self._run_batches(remaining, batch_size)
+            finally:
+                self._serial_order = None
         return self._run_batches(remaining, batch_size)
 
     def _run_batches(self, remaining: int, batch_size: int) -> _Node:
@@ -624,6 +682,13 @@ class MCTS:
         total = sum(visits) + sum(losses)
         sqrt_total = math.sqrt(total)
         c = self.c_init + math.log((total + self.c_base + 1.0) / self.c_base)
+        if self._serial_order is not None and len(visits) >= 32 and 0 < c < math.inf:
+            if not total:
+                return 0  # all Q and U are zero
+            index = self._serial_order.get(node)
+            if index is None:
+                index = self._serial_order[node] = _SerialOrder(node)
+            return index.select(node, c, sqrt_total)
         best_i, best_score = -1, -math.inf
         for k in range(len(visits)):
             n_k = visits[k]
@@ -713,6 +778,10 @@ class MCTS:
         for node, i in path:
             node.vloss[i] -= self.virtual_loss
             node.N[i] += 1
+            if self._serial_order is not None and node.N[i] == 1:
+                index = self._serial_order.get(node)
+                if index is not None:
+                    index.visited.append(i)
             edge_value = leaf_value if node.to_play == ref_player else -leaf_value
             node.W[i] += edge_value
             node.Q[i] = node.W[i] / node.N[i]

@@ -45,3 +45,57 @@ state, inference or the number of simulations.
    mode. The timing excludes network computation. Only retain an
    optimization that reduces median time in each mode. Record the
    timing limits separately from production throughput.
+
+## Recorded checks
+
+On the M3 Pro, Python 3.12.10 and PyTorch 2.9.0, use one torch thread,
+`torch.manual_seed(17)` and `Network(NetworkConfig.from_game(game)).eval()`
+with the full Blokus Duo board. The walk samples uniformly from sorted
+legal IDs with `random.Random(4096)`. The six positions have 828, 451,
+322, 126, 30 and 5 legal actions.
+
+Run the [original selector](https://github.com/oojBuffalo/alpha-games/blob/c582a1c69900d9279a652dd185543540a2dd278a/core/mcts.py)
+against the network and retain the ordered leaf states, values and
+legal logits for each of the twelve searches. For each timed run,
+start a fresh tree. Have the evaluator assert the next state and
+supply that exact reply. Require that it exhausts the sequence and
+that the final action, root values and visit counts match the
+original. This replay is a timing fixture only. The running harness
+still evaluates every requested state.
+
+Both builds produced identical decisions across 5,190 leaf evaluations
+and 1,272,157 legal logits. The digest in the [measurements](serial-puct.json)
+covers each chosen action, action values, visit counts and budget in
+sample order, serialized by `json.dumps(results, sort_keys=True)`.
+Each comparison ran all twelve searches eight times per selector.
+Time the search call with `time.perf_counter()`. Sum the six times
+per prior mode in each round, then take the median. The original scan
+ran first on even rounds starting at zero.
+
+| Adapter | Priors | Scan, s | Ordered, s | Time saved |
+| --- | --- | ---: | ---: | ---: |
+| Branch base | Learned | 2.9603 | 2.9272 | 1.12% |
+| Branch base | Uniform | 2.8613 | 2.8410 | 0.71% |
+| Combined | Learned | 0.2907 | 0.2419 | 16.77% |
+| Combined | Uniform | 0.2278 | 0.1764 | 22.58% |
+
+The branch base uses the original rules implementation. The second test
+uses the [combined board and network](https://github.com/oojBuffalo/alpha-games/tree/d0c49f987ab98d2874a77142085e3cf2ce8a6cd2),
+including faster legal move generation. The four files for reporting
+and evaluation recovery differed in the local combined checkout. None
+participated in these searches. The selector code was identical across
+the two comparisons. Other tests ran on the Mac during measurement.
+The small differences on the branch base overlap the variation between
+rounds. With the combined adapter the ordered version was faster in
+all eight rounds in both modes.
+
+An independent comparison checked 115,584 edge selections at widths
+32 through 828, with 48,263 exact score ties and 39,570 decisions
+after every action had a visit. All choices matched a full scan. The
+sample included zero probabilities, floating-point underflow and
+adjacent priors. The regression tests also compare every descent
+in complete 512-simulation searches.
+
+These are CPU timings for selection, expansion, backup and the rules
+engine. Only full games at the intended cadence and the paired
+training test can establish production readiness.
