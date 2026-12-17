@@ -831,3 +831,68 @@ def test_high_water_snapshot_survives_resume_and_continues_not_resets(tmp_path):
     assert reduced_after.totals["learner_step"] > reduced_before.totals["learner_step"]
     # The gauges reflect the *latest* step in run time order, post-resume.
     assert reduced_after.gauges["loss_total"] == driver_c._high_water["loss_total"]
+
+
+def test_amp_backoff_keeps_sampling_schedule_and_publication_on_real_updates(tmp_path, monkeypatch):
+    shard_dir = tmp_path / "shards"
+    write_real_micro_shards(shard_dir)
+    ckpt_dir, run_dir = tmp_path / "ckpt", tmp_path / "run"
+    config = tiny_micro_run_config(publish_interval=2, checkpoint_count=1)
+    driver = make_micro_driver(shard_dir, ckpt_dir, run_dir, run_config=config)
+    driver.scaler = torch.amp.GradScaler("cpu", init_scale=8)
+    draws, updates = [], []
+    sample = driver.window.sample_batch
+
+    def record_draw(seed, step, size):
+        draws.append(step)
+        return sample(seed, step, size)
+
+    def overflow_at_publish(grad):
+        # The second batch should be published only after its retry succeeds.
+        if driver.step == 1 and driver.scaler.get_scale() == 8:
+            return torch.full_like(grad, torch.inf)
+        return grad
+
+    monkeypatch.setattr(driver.window, "sample_batch", record_draw)
+    driver.net.stem[0].weight.register_hook(overflow_at_publish)
+    driver.optimizer.register_step_post_hook(lambda *_: updates.append(driver.step))
+    driver.run()
+
+    assert draws == updates == [0, 1]
+    assert driver.step == driver.scheduler.last_epoch == 2
+    assert list_published_versions(ckpt_dir) == (0, 1)
+    for path in (ckpt_dir / "ckpt-1.pt", resume_path(ckpt_dir)):
+        bundle = load_checkpoint(path, MICRO)
+        assert bundle.learner_step == 2
+        assert bundle.scaler_state_dict["scale"] == 4
+        assert bundle.scaler_state_dict["_growth_tracker"] == 1
+    steps = [
+        r["value"]
+        for r in iter_epoch_records(run_dir, "learner")
+        if r.get("series") == "learner_step"
+    ]
+    assert steps == [1, 2]
+
+
+def test_permanent_amp_overflow_fails_before_any_step_or_publish(tmp_path):
+    shard_dir = tmp_path / "shards"
+    write_real_micro_shards(shard_dir)
+    ckpt_dir, run_dir = tmp_path / "ckpt", tmp_path / "run"
+    config = tiny_micro_run_config(publish_interval=1, checkpoint_count=1)
+    driver = make_micro_driver(shard_dir, ckpt_dir, run_dir, run_config=config)
+    driver.scaler = torch.amp.GradScaler("cpu", init_scale=8)
+    driver.net.stem[0].weight.register_hook(lambda grad: torch.full_like(grad, torch.nan))
+    schedule = driver.scheduler.state_dict()
+
+    with pytest.raises(FloatingPointError, match="AMP"):
+        driver.run()
+
+    assert driver.step == 0
+    assert driver.scheduler.state_dict() == schedule
+    assert not driver.optimizer.state
+    assert all(p.grad is None for p in driver.net.parameters())
+    assert list_published_versions(ckpt_dir) == (0,)
+    assert not resume_path(ckpt_dir).exists()
+    assert not any(
+        row.get("series") == "learner_step" for row in iter_epoch_records(run_dir, "learner")
+    )

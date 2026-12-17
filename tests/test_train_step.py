@@ -7,8 +7,8 @@ completes a train step (M3's zero-``core/``-diff requirement reaching the
 training stack); LR-schedule endpoint goldens (warmup peak exactly at the
 configured step, cosine to exactly 0); one seeded CPU step with finite loss
 and changed parameters; two steps on the same batch reducing the loss. The
-whole battery runs GPU-free — autocast and GradScaler degrade to no-ops on
-CPU — with one CUDA-guarded test for the AMP-real path. Seeded.
+production CPU path disables AMP. The retry tests explicitly enable a real CPU
+scaler and exercise the CUDA path when available. Seeded.
 """
 
 from __future__ import annotations
@@ -315,3 +315,44 @@ def test_train_step_amp_real_on_cuda():
     batch = collate(BLOKUS, make_samples(BLOKUS, 4, seed=11)).to("cuda")
     parts = train_step(net, opt, scaler, batch)
     assert torch.isfinite(parts.total)
+
+
+@pytest.mark.parametrize(
+    "device",
+    [
+        "cpu",
+        pytest.param(
+            "cuda", marks=pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA")
+        ),
+    ],
+)
+def test_amp_retries_backward_on_the_same_forward_and_matches_one_clean_update(device):
+    torch.manual_seed(17)
+    net = Network(MICRO_BLOKUS).to(device)
+    control = Network(MICRO_BLOKUS).to(device)
+    control.load_state_dict(net.state_dict())
+    batch = collate(BLOKUS, make_samples(BLOKUS, 4, seed=12)).to(device)
+    opt, reference = make_optimizer(net), make_optimizer(control)
+    # Use the real scaler even on the CPU. Two backoffs take 8 -> 4 -> 2.
+    # Growth on the successful update takes 2 -> 4 and must not cause a retry.
+    scaler = torch.amp.GradScaler(device, init_scale=8, growth_interval=1)
+    clean = torch.amp.GradScaler(device, init_scale=2, growth_interval=1)
+    attempts, forwards, updates = [], [], []
+
+    def overflow_twice(grad):
+        attempts.append(scaler.get_scale())
+        return torch.full_like(grad, torch.inf) if len(attempts) <= 2 else grad
+
+    net.stem[0].weight.register_hook(overflow_twice)
+    net.register_forward_hook(lambda *_: forwards.append(1))
+    opt.register_step_post_hook(lambda *_: updates.append(1))
+    parts = train_step(net, opt, scaler, batch)
+    expected = train_step(control, reference, clean, batch)
+    assert attempts == [8, 4, 2]
+    assert len(forwards) == len(updates) == 1
+    assert scaler.state_dict() == clean.state_dict()
+    assert scaler.get_scale() == 4
+    torch.testing.assert_close(parts.total, expected.total)
+    # Includes batch-normalization running statistics and num_batches_tracked.
+    torch.testing.assert_close(net.state_dict(), control.state_dict())
+    torch.testing.assert_close(opt.state_dict(), reference.state_dict())
