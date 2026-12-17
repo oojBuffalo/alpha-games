@@ -80,6 +80,7 @@ from core.eval_run import (  # noqa: E402
     watched_k_total,
 )
 from core.eval_stats import PlateauResult, build_verdict, detect_plateau  # noqa: E402
+from core.eval_store import CorruptedCellError, ManifestError  # noqa: E402
 from core.game import Game  # noqa: E402
 from core.run_identity import read_stored_config  # noqa: E402
 from games.registry import (  # noqa: E402
@@ -530,7 +531,7 @@ def main(argv: list[str] | None = None) -> int:
                 f"pairs_played={result.pairs_played}, "
                 f"completed_members={list(result.completed_members)})"
             )
-    except (ValueError, FileNotFoundError) as exc:
+    except (ValueError, FileNotFoundError, CorruptedCellError, ManifestError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
     return 0
