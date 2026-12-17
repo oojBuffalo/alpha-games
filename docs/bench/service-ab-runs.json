@@ -1,0 +1,947 @@
+{
+  "arms": [
+    {
+      "all_record_sha256": "1d9ef322cd7239c441778475dc966033b3fa1d6f3577cbc290bb958e9a71b426",
+      "allocation": "two",
+      "breach": true,
+      "common_sha256": "1d9ef322cd7239c441778475dc966033b3fa1d6f3577cbc290bb958e9a71b426",
+      "complete_games_per_hour": 2441.2653322115893,
+      "completions_during_window": {
+        "by_type": {
+          "history": 15,
+          "rung5": 11,
+          "rung6": 3,
+          "rung7": 4
+        },
+        "games_per_hour": 1484.3888641533276,
+        "pairs": 33
+      },
+      "coverage_seconds": [
+        42.486447929011774,
+        206.63458561401058
+      ],
+      "driver": "718716da150084735940286b6cdcc32e67614c983fa9c79fc036ac2ec9c45d65",
+      "epochs_sha256": "36822de9a258e88278f2d1366e983d7dcd31ae83880b8c6022e925ce8539f8cc",
+      "head": "4c144565486f466ec4ee7d60be9ea3e77c2e50e5",
+      "loss": 0.21553269982568035,
+      "matched_record_sha256": "8db44b6b043cacdb2a046653abe8a4b535198c6d40bc0fbe6c7bfaee8c71e6dd",
+      "observed": {
+        "affinity": {
+          "evaluation": [
+            8,
+            9,
+            10,
+            11
+          ],
+          "train": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ]
+        },
+        "all": {
+          "harness_off": {
+            "core_total": 4.319759590525991,
+            "observed": {
+              "evaluation": {
+                "common_processes": 0,
+                "cpu_seconds": 0.0,
+                "seen": [
+                  0,
+                  0
+                ],
+                "used_threads": 0.0
+              },
+              "train": {
+                "common_processes": 7,
+                "cpu_seconds": 526.26,
+                "seen": [
+                  7,
+                  7
+                ],
+                "used_threads": 4.1910725396547965
+              }
+            },
+            "sampling_delays": [
+              0.0005757579929195344,
+              0.001035430992487818
+            ],
+            "seconds": 125.5669032260048,
+            "wall_time": 120.99866795539856
+          },
+          "harness_on": {
+            "core_total": 4.3140939130874765,
+            "observed": {
+              "evaluation": {
+                "common_processes": 3,
+                "cpu_seconds": 395.66,
+                "seen": [
+                  3,
+                  3
+                ],
+                "used_threads": 2.4718390917553053
+              },
+              "train": {
+                "common_processes": 7,
+                "cpu_seconds": 670.03,
+                "seen": [
+                  7,
+                  7
+                ],
+                "used_threads": 4.185933242300983
+              }
+            },
+            "sampling_delays": [
+              0.0008124510059133172,
+              0.0019924969965359196
+            ],
+            "seconds": 160.06705344199145,
+            "wall_time": 154.33005213737488
+          }
+        },
+        "digest": "8e6b2021c38e3b18e21f4adc864c9bc03e5a0d9e9f3ba69321c1f9dcc8d17904",
+        "evaluation_core_total": 2.4700420643542813
+      },
+      "pairs_compared": 140,
+      "pairs_per_worker": 12,
+      "per_cell": 10,
+      "threads": 1,
+      "total_plies": 7990,
+      "training": {
+        "harness_off": {
+          "elapsed": 125.56644355300523,
+          "games": 255,
+          "games_per_hour": 5734.016028701706,
+          "steps": 17,
+          "updates": 33,
+          "wall_rate": 5950.570080352292
+        },
+        "harness_on": {
+          "elapsed": 160.06587339600082,
+          "games": 254,
+          "games_per_hour": 4498.148073191902,
+          "steps": 18,
+          "updates": 34,
+          "wall_rate": 4665.303921807111
+        }
+      },
+      "windows_path": "service-cpus-two-w2-p12.json",
+      "windows_sha256": "3b164f8517d424061e73027f5ef1dec58f773900e2bc7b1658967d4d296a1942",
+      "workers": 2
+    },
+    {
+      "all_record_sha256": "1d9ef322cd7239c441778475dc966033b3fa1d6f3577cbc290bb958e9a71b426",
+      "allocation": "two",
+      "breach": true,
+      "common_sha256": "1d9ef322cd7239c441778475dc966033b3fa1d6f3577cbc290bb958e9a71b426",
+      "complete_games_per_hour": 2542.856593653931,
+      "completions_during_window": {
+        "by_type": {
+          "history": 5,
+          "rung5": 8,
+          "rung6": 6,
+          "rung7": 9
+        },
+        "games_per_hour": 1244.070584277602,
+        "pairs": 28
+      },
+      "coverage_seconds": [
+        42.387156356999185,
+        188.38719707500422
+      ],
+      "driver": "d835668d56704cada6ad7bc995fd4f951675419737e6a54d988a7e65cf27e0aa",
+      "epochs_sha256": "a39526fdeea7f69e4cf5dbec992e6f034d96edfa145b1a67df3bb116879a706c",
+      "head": "4c144565486f466ec4ee7d60be9ea3e77c2e50e5",
+      "loss": 0.22837690749702033,
+      "matched_record_sha256": "8db44b6b043cacdb2a046653abe8a4b535198c6d40bc0fbe6c7bfaee8c71e6dd",
+      "observed": {
+        "affinity": {
+          "evaluation": [
+            8,
+            9,
+            10,
+            11
+          ],
+          "train": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ]
+        },
+        "all": {
+          "harness_off": {
+            "core_total": 4.283564750488548,
+            "observed": {
+              "evaluation": {
+                "common_processes": 0,
+                "cpu_seconds": 0.0,
+                "seen": [
+                  0,
+                  0
+                ],
+                "used_threads": 0.0
+              },
+              "train": {
+                "common_processes": 7,
+                "cpu_seconds": 521.49,
+                "seen": [
+                  7,
+                  7
+                ],
+                "used_threads": 4.170553806313938
+              }
+            },
+            "sampling_delays": [
+              0.0006457599956775084,
+              0.0010872970015043393
+            ],
+            "seconds": 125.04094761000306,
+            "wall_time": 120.4204535484314
+          },
+          "harness_on": {
+            "core_total": 4.3085843648007405,
+            "observed": {
+              "evaluation": {
+                "common_processes": 3,
+                "cpu_seconds": 435.69,
+                "seen": [
+                  3,
+                  3
+                ],
+                "used_threads": 2.6886356091658743
+              },
+              "train": {
+                "common_processes": 7,
+                "cpu_seconds": 678.09,
+                "seen": [
+                  7,
+                  7
+                ],
+                "used_threads": 4.184481902773274
+              }
+            },
+            "sampling_delays": [
+              0.001219996003783308,
+              0.0012720329978037626
+            ],
+            "seconds": 162.048735245,
+            "wall_time": 156.25149059295654
+          }
+        },
+        "digest": "2bb42ea2294159b69aa326c82d5855321f1c1d043c04cb4b60c8304089c4aed3",
+        "evaluation_core_total": 2.621712693509003
+      },
+      "pairs_compared": 140,
+      "pairs_per_worker": 16,
+      "per_cell": 10,
+      "threads": 1,
+      "total_plies": 7990,
+      "training": {
+        "harness_off": {
+          "elapsed": 125.04050607299723,
+          "games": 254,
+          "games_per_hour": 5758.134084803465,
+          "steps": 16,
+          "updates": 32,
+          "wall_rate": 5979.228865186212
+        },
+        "harness_on": {
+          "elapsed": 162.04868320800597,
+          "games": 254,
+          "games_per_hour": 4443.109229562864,
+          "steps": 17,
+          "updates": 33,
+          "wall_rate": 4607.934807172345
+        }
+      },
+      "windows_path": "service-cpus-two-w2-p16.json",
+      "windows_sha256": "e2a3ff936937093f1d724388aa0b44314f7a346038b88f0282d677eab56b68a6",
+      "workers": 2
+    },
+    {
+      "all_record_sha256": "4d8829101f88ff23990a823a80babf052af939e56300a199e53879d58dcc36f9",
+      "allocation": "two",
+      "breach": true,
+      "common_sha256": "1d9ef322cd7239c441778475dc966033b3fa1d6f3577cbc290bb958e9a71b426",
+      "complete_games_per_hour": 3102.5681424945687,
+      "completions_during_window": {
+        "by_type": {
+          "history": 24,
+          "rung5": 8,
+          "rung6": 1,
+          "rung7": 2
+        },
+        "games_per_hour": 1567.1864510363534,
+        "pairs": 35
+      },
+      "coverage_seconds": [
+        40.73347245200421,
+        249.46409100799065
+      ],
+      "driver": "ae34daefd8a63290004ae825921ed6f8f06c98f36680bd0cf2cf4fd269b8f546",
+      "epochs_sha256": "f9e48de2f1ad07e32d5c014bd44ae5511d20f5027cc059845d7833a3b62d5543",
+      "head": "4c144565486f466ec4ee7d60be9ea3e77c2e50e5",
+      "loss": 0.21543711784711483,
+      "matched_record_sha256": "8db44b6b043cacdb2a046653abe8a4b535198c6d40bc0fbe6c7bfaee8c71e6dd",
+      "observed": {
+        "affinity": {
+          "evaluation": [
+            8,
+            9,
+            10,
+            11
+          ],
+          "train": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ]
+        },
+        "all": {
+          "harness_off": {
+            "core_total": 4.288274958239652,
+            "observed": {
+              "evaluation": {
+                "common_processes": 0,
+                "cpu_seconds": 0.0,
+                "seen": [
+                  0,
+                  0
+                ],
+                "used_threads": 0.0
+              },
+              "train": {
+                "common_processes": 7,
+                "cpu_seconds": 527.79,
+                "seen": [
+                  7,
+                  7
+                ],
+                "used_threads": 4.183636226685126
+              }
+            },
+            "sampling_delays": [
+              0.001307501006522216,
+              0.0011948850005865097
+            ],
+            "seconds": 126.15580595500069,
+            "wall_time": 121.47589111328125
+          },
+          "harness_on": {
+            "core_total": 4.307370905928064,
+            "observed": {
+              "evaluation": {
+                "common_processes": 4,
+                "cpu_seconds": 422.99,
+                "seen": [
+                  4,
+                  4
+                ],
+                "used_threads": 2.6305662838116226
+              },
+              "train": {
+                "common_processes": 7,
+                "cpu_seconds": 673.49,
+                "seen": [
+                  7,
+                  7
+                ],
+                "used_threads": 4.18842073449559
+              }
+            },
+            "sampling_delays": [
+              0.0012224129895912483,
+              0.0015846619935473427
+            ],
+            "seconds": 160.79807705400162,
+            "wall_time": 154.88867139816284
+          }
+        },
+        "digest": "b2f1651ad64940251e961f582ed854fa097ebdc2ac7b7162ebaa34079727984e",
+        "evaluation_core_total": 2.8307742111561924
+      },
+      "pairs_compared": 140,
+      "pairs_per_worker": 8,
+      "per_cell": 14,
+      "threads": 1,
+      "total_plies": 7990,
+      "training": {
+        "harness_off": {
+          "elapsed": 126.15591857100662,
+          "games": 254,
+          "games_per_hour": 5707.2233166353535,
+          "steps": 19,
+          "updates": 35,
+          "wall_rate": 5926.921879859147
+        },
+        "harness_on": {
+          "elapsed": 160.79771480499767,
+          "games": 255,
+          "games_per_hour": 4477.675574389581,
+          "steps": 18,
+          "updates": 34,
+          "wall_rate": 4648.575533018438
+        }
+      },
+      "windows_path": "service-cpus-two-w3-p8.json",
+      "windows_sha256": "8fcb25dd01ab30bea5d60c2c8af69c75ca26f7e3ae443e2731f6f9e806ec900c",
+      "workers": 3
+    },
+    {
+      "all_record_sha256": "1d9ef322cd7239c441778475dc966033b3fa1d6f3577cbc290bb958e9a71b426",
+      "allocation": "three",
+      "breach": true,
+      "common_sha256": "1d9ef322cd7239c441778475dc966033b3fa1d6f3577cbc290bb958e9a71b426",
+      "complete_games_per_hour": 2410.2344090752745,
+      "completions_during_window": {
+        "by_type": {
+          "history": 19,
+          "rung5": 12,
+          "rung6": 3,
+          "rung7": 4
+        },
+        "games_per_hour": 1634.2978913259533,
+        "pairs": 38
+      },
+      "coverage_seconds": [
+        42.98180268799479,
+        204.17402672299067
+      ],
+      "driver": "e10ff4cee8ab79378779b6b804912ef76a23c40f98c508d8d0c5ebac1fde499c",
+      "epochs_sha256": "c5853cbd8bc596302ae912a198152f740fafce021b740d908b9fc9b8a16c569f",
+      "head": "4c144565486f466ec4ee7d60be9ea3e77c2e50e5",
+      "loss": 0.22511861306153913,
+      "matched_record_sha256": "8db44b6b043cacdb2a046653abe8a4b535198c6d40bc0fbe6c7bfaee8c71e6dd",
+      "observed": {
+        "affinity": {
+          "evaluation": [
+            6,
+            7,
+            8,
+            9,
+            10,
+            11
+          ],
+          "train": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        },
+        "all": {
+          "harness_off": {
+            "core_total": 4.278853259855104,
+            "observed": {
+              "evaluation": {
+                "common_processes": 0,
+                "cpu_seconds": 0.0,
+                "seen": [
+                  0,
+                  0
+                ],
+                "used_threads": 0.0
+              },
+              "train": {
+                "common_processes": 7,
+                "cpu_seconds": 540.48,
+                "seen": [
+                  7,
+                  7
+                ],
+                "used_threads": 4.166381027231514
+              }
+            },
+            "sampling_delays": [
+              0.001267401996301487,
+              0.0014290839899331331
+            ],
+            "seconds": 129.72409303599852,
+            "wall_time": 125.03028321266174
+          },
+          "harness_on": {
+            "core_total": 4.294179559638236,
+            "observed": {
+              "evaluation": {
+                "common_processes": 3,
+                "cpu_seconds": 440.13,
+                "seen": [
+                  3,
+                  3
+                ],
+                "used_threads": 2.629020014104221
+              },
+              "train": {
+                "common_processes": 7,
+                "cpu_seconds": 698.44,
+                "seen": [
+                  7,
+                  7
+                ],
+                "used_threads": 4.171978139756328
+              }
+            },
+            "sampling_delays": [
+              0.0011839760118164122,
+              0.002034659992204979
+            ],
+            "seconds": 167.41219071699015,
+            "wall_time": 161.50620126724243
+          }
+        },
+        "digest": "d3fd40f6a937b710001b9644d75eafc926a6c31e5e4de83fcd3847c3a2737fca",
+        "evaluation_core_total": 2.6394154171291975
+      },
+      "pairs_compared": 140,
+      "pairs_per_worker": 12,
+      "per_cell": 10,
+      "threads": 1,
+      "total_plies": 7990,
+      "training": {
+        "harness_off": {
+          "elapsed": 129.7239313540049,
+          "games": 255,
+          "games_per_hour": 5550.248072849296,
+          "steps": 18,
+          "updates": 34,
+          "wall_rate": 5758.582464419793
+        },
+        "harness_on": {
+          "elapsed": 167.41134003300976,
+          "games": 254,
+          "games_per_hour": 4300.783924541982,
+          "steps": 18,
+          "updates": 33,
+          "wall_rate": 4458.036926013712
+        }
+      },
+      "windows_path": "service-cpus-three-w2-p12.json",
+      "windows_sha256": "8b49eb8486254cf525b40e6f5b95d27fb6655a048882a78964f3c076f18663d2",
+      "workers": 2
+    },
+    {
+      "all_record_sha256": "1d9ef322cd7239c441778475dc966033b3fa1d6f3577cbc290bb958e9a71b426",
+      "allocation": "three",
+      "breach": true,
+      "common_sha256": "1d9ef322cd7239c441778475dc966033b3fa1d6f3577cbc290bb958e9a71b426",
+      "complete_games_per_hour": 2468.902912164991,
+      "completions_during_window": {
+        "by_type": {
+          "history": 5,
+          "rung5": 8,
+          "rung6": 6,
+          "rung7": 9
+        },
+        "games_per_hour": 1190.6092027863656,
+        "pairs": 28
+      },
+      "coverage_seconds": [
+        42.071503015991766,
+        193.05099098099163
+      ],
+      "driver": "0c4c6ee464ddfd45854ab382447f186c1ed426baf274973112a8f4da40996cb4",
+      "epochs_sha256": "db76607a1c8d2b13cf4e5b7047889aef817b6f626229df32600cc9f070c46769",
+      "head": "4c144565486f466ec4ee7d60be9ea3e77c2e50e5",
+      "loss": 0.25539550048057424,
+      "matched_record_sha256": "8db44b6b043cacdb2a046653abe8a4b535198c6d40bc0fbe6c7bfaee8c71e6dd",
+      "observed": {
+        "affinity": {
+          "evaluation": [
+            6,
+            7,
+            8,
+            9,
+            10,
+            11
+          ],
+          "train": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        },
+        "all": {
+          "harness_off": {
+            "core_total": 4.282246485599226,
+            "observed": {
+              "evaluation": {
+                "common_processes": 0,
+                "cpu_seconds": 0.0,
+                "seen": [
+                  0,
+                  0
+                ],
+                "used_threads": 0.0
+              },
+              "train": {
+                "common_processes": 7,
+                "cpu_seconds": 526.53,
+                "seen": [
+                  7,
+                  7
+                ],
+                "used_threads": 4.176148535788514
+              }
+            },
+            "sampling_delays": [
+              0.0010458199976710603,
+              0.0011140150018036366
+            ],
+            "seconds": 126.08028557599755,
+            "wall_time": 121.31396508216858
+          },
+          "harness_on": {
+            "core_total": 4.307792925849271,
+            "observed": {
+              "evaluation": {
+                "common_processes": 3,
+                "cpu_seconds": 485.27,
+                "seen": [
+                  3,
+                  3
+                ],
+                "used_threads": 2.865898823593225
+              },
+              "train": {
+                "common_processes": 7,
+                "cpu_seconds": 707.81,
+                "seen": [
+                  7,
+                  7
+                ],
+                "used_threads": 4.180171546412349
+              }
+            },
+            "sampling_delays": [
+              0.000997189010377042,
+              0.0015027329936856404
+            ],
+            "seconds": 169.32558679499198,
+            "wall_time": 163.347092628479
+          }
+        },
+        "digest": "0fb23f8366d3b8288d71ce10ca8f932d610b93ef541fde9435cb01fdcb8d0fab",
+        "evaluation_core_total": 2.777849482330935
+      },
+      "pairs_compared": 140,
+      "pairs_per_worker": 16,
+      "per_cell": 10,
+      "threads": 1,
+      "total_plies": 7990,
+      "training": {
+        "harness_off": {
+          "elapsed": 126.08021738099342,
+          "games": 255,
+          "games_per_hour": 5710.650052452558,
+          "steps": 18,
+          "updates": 34,
+          "wall_rate": 5934.972040402971
+        },
+        "harness_on": {
+          "elapsed": 169.32508125100867,
+          "games": 255,
+          "games_per_hour": 4252.1757242370195,
+          "steps": 18,
+          "updates": 33,
+          "wall_rate": 4407.803723747946
+        }
+      },
+      "windows_path": "service-cpus-three-w2-p16.json",
+      "windows_sha256": "f9ce25a42f37d80000046cbe9bb3581d31d8c2047b6b148f93fc948fd1caf6e3",
+      "workers": 2
+    },
+    {
+      "all_record_sha256": "1d9ef322cd7239c441778475dc966033b3fa1d6f3577cbc290bb958e9a71b426",
+      "allocation": "three",
+      "breach": true,
+      "common_sha256": "1d9ef322cd7239c441778475dc966033b3fa1d6f3577cbc290bb958e9a71b426",
+      "complete_games_per_hour": 3018.2789443456904,
+      "completions_during_window": {
+        "by_type": {
+          "history": 10,
+          "rung5": 20,
+          "rung6": 12,
+          "rung7": 12
+        },
+        "games_per_hour": 2177.278016097299,
+        "pairs": 54
+      },
+      "coverage_seconds": [
+        45.20830185098748,
+        106.47227139800088
+      ],
+      "driver": "d70f558d2595dc5f432745c69866fe3599124ee124f5331334232beeeca40e27",
+      "epochs_sha256": "9065c9de6ac96dc0812340f009a65b051cbf97bfbc200e9084a7e0693466c953",
+      "head": "4c144565486f466ec4ee7d60be9ea3e77c2e50e5",
+      "loss": 0.2815894350928132,
+      "matched_record_sha256": "8db44b6b043cacdb2a046653abe8a4b535198c6d40bc0fbe6c7bfaee8c71e6dd",
+      "observed": {
+        "affinity": {
+          "evaluation": [
+            6,
+            7,
+            8,
+            9,
+            10,
+            11
+          ],
+          "train": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        },
+        "all": {
+          "harness_off": {
+            "core_total": 4.279544955032576,
+            "observed": {
+              "evaluation": {
+                "common_processes": 0,
+                "cpu_seconds": 0.0,
+                "seen": [
+                  0,
+                  0
+                ],
+                "used_threads": 0.0
+              },
+              "train": {
+                "common_processes": 7,
+                "cpu_seconds": 534.33,
+                "seen": [
+                  7,
+                  7
+                ],
+                "used_threads": 4.165096193806086
+              }
+            },
+            "sampling_delays": [
+              0.0012918620050186291,
+              0.0011274010030319914
+            ],
+            "seconds": 128.2875533089973,
+            "wall_time": 123.51508593559265
+          },
+          "harness_on": {
+            "core_total": 4.30319957280502,
+            "observed": {
+              "evaluation": {
+                "common_processes": 4,
+                "cpu_seconds": 623.52,
+                "seen": [
+                  4,
+                  4
+                ],
+                "used_threads": 3.4916973715617763
+              },
+              "train": {
+                "common_processes": 7,
+                "cpu_seconds": 747.19,
+                "seen": [
+                  7,
+                  7
+                ],
+                "used_threads": 4.184246470132865
+              }
+            },
+            "sampling_delays": [
+              0.0012112580006942153,
+              0.0017966699961107224
+            ],
+            "seconds": 178.57217669500096,
+            "wall_time": 171.44247961044312
+          }
+        },
+        "digest": "8be39a7c4e5455b16c2085b70eb834c2ed63b011083c728cd8c9608b07429a97",
+        "evaluation_core_total": 3.4294100229125886
+      },
+      "pairs_compared": 140,
+      "pairs_per_worker": 12,
+      "per_cell": 10,
+      "threads": 1,
+      "total_plies": 7990,
+      "training": {
+        "harness_off": {
+          "elapsed": 128.2877177699993,
+          "games": 254,
+          "games_per_hour": 5612.384509722532,
+          "steps": 18,
+          "updates": 34,
+          "wall_rate": 5829.150078391279
+        },
+        "harness_on": {
+          "elapsed": 178.57159128300555,
+          "games": 254,
+          "games_per_hour": 4031.996326106109,
+          "steps": 18,
+          "updates": 34,
+          "wall_rate": 4199.692824181535
+        }
+      },
+      "windows_path": "service-cpus-three-w3-p12.json",
+      "windows_sha256": "24e4845b687b21935c9248652e2ddd4ca6520ba0e77b24ebf2380a011aaabcc3",
+      "workers": 3
+    },
+    {
+      "all_record_sha256": "1d9ef322cd7239c441778475dc966033b3fa1d6f3577cbc290bb958e9a71b426",
+      "allocation": "three",
+      "breach": true,
+      "common_sha256": "1d9ef322cd7239c441778475dc966033b3fa1d6f3577cbc290bb958e9a71b426",
+      "complete_games_per_hour": 2809.730726589222,
+      "completions_during_window": {
+        "by_type": {
+          "history": 20,
+          "rung5": 16,
+          "rung6": 5,
+          "rung7": 7
+        },
+        "games_per_hour": 2020.8917669043894,
+        "pairs": 48
+      },
+      "coverage_seconds": [
+        43.88863508401846,
+        139.9947213490086
+      ],
+      "driver": "898851a60d51bca4cb0396e3dd7de3a075366bfee0cac1ed6b969ae6d0843284",
+      "epochs_sha256": "177a8a7e0e744244ad4b0e785cb88f82176288b4491cc4257caa4ea9c6e7800a",
+      "head": "4c144565486f466ec4ee7d60be9ea3e77c2e50e5",
+      "loss": 0.2597239448561254,
+      "matched_record_sha256": "8db44b6b043cacdb2a046653abe8a4b535198c6d40bc0fbe6c7bfaee8c71e6dd",
+      "observed": {
+        "affinity": {
+          "evaluation": [
+            6,
+            7,
+            8,
+            9,
+            10,
+            11
+          ],
+          "train": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ]
+        },
+        "all": {
+          "harness_off": {
+            "core_total": 4.3060317975848355,
+            "observed": {
+              "evaluation": {
+                "common_processes": 0,
+                "cpu_seconds": 0.0,
+                "seen": [
+                  0,
+                  0
+                ],
+                "used_threads": 0.0
+              },
+              "train": {
+                "common_processes": 7,
+                "cpu_seconds": 527.89,
+                "seen": [
+                  7,
+                  7
+                ],
+                "used_threads": 4.169899118593257
+              }
+            },
+            "sampling_delays": [
+              0.0030717199988430366,
+              0.0011786009999923408
+            ],
+            "seconds": 126.59538875801081,
+            "wall_time": 121.84951162338257
+          },
+          "harness_on": {
+            "core_total": 4.3013625876634665,
+            "observed": {
+              "evaluation": {
+                "common_processes": 4,
+                "cpu_seconds": 507.04,
+                "seen": [
+                  4,
+                  4
+                ],
+                "used_threads": 2.9648625595840334
+              },
+              "train": {
+                "common_processes": 7,
+                "cpu_seconds": 713.63,
+                "seen": [
+                  7,
+                  7
+                ],
+                "used_threads": 4.172875647672676
+              }
+            },
+            "sampling_delays": [
+              0.0005716949963243678,
+              0.0033189940004376695
+            ],
+            "seconds": 171.01635904199793,
+            "wall_time": 165.06898546218872
+          }
+        },
+        "digest": "aad68de7699e11da6250db56e15c66c292aa91d9f840ce250881205b09ebdcf7",
+        "evaluation_core_total": 3.0332506956859007
+      },
+      "pairs_compared": 140,
+      "pairs_per_worker": 8,
+      "per_cell": 10,
+      "threads": 1,
+      "total_plies": 7990,
+      "training": {
+        "harness_off": {
+          "elapsed": 126.59728187700966,
+          "games": 255,
+          "games_per_hour": 5687.325899299213,
+          "steps": 18,
+          "updates": 35,
+          "wall_rate": 5908.78770538115
+        },
+        "harness_on": {
+          "elapsed": 171.01361174299382,
+          "games": 255,
+          "games_per_hour": 4210.191181050811,
+          "steps": 17,
+          "updates": 33,
+          "wall_rate": 4362.0373621010185
+        }
+      },
+      "windows_path": "service-cpus-three-w3-p8.json",
+      "windows_sha256": "712cadba2a0a0a4d57ccd2dea8d071de2432034dc1eccb16957863c4538cb5ca",
+      "workers": 3
+    }
+  ],
+  "build": "4c144565486f466ec4ee7d60be9ea3e77c2e50e5",
+  "limit": 0.05,
+  "measurement": 200,
+  "observation_version": 7,
+  "warmup": 50
+}

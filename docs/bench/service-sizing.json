@@ -1,0 +1,306 @@
+{
+  "cadence_hours": 0.30400633914603126,
+  "cli": {
+    "feasible": true,
+    "games_per_hour": 2578.3,
+    "pairs_per_worker": 12,
+    "per_cell": 3,
+    "printed_checkpoint_hours": 0.26,
+    "publish_cadence_hours": 0.30400633914603126,
+    "seconds_per_game": 1.396,
+    "sha256": "da433691a98758e40ca786f8f8fcead2708c1e72a22e2bd9ed376f88ba7c08f3",
+    "threads": 1,
+    "workers": 2
+  },
+  "eligible": [
+    [
+      "two",
+      2,
+      12
+    ],
+    [
+      "two",
+      2,
+      16
+    ],
+    [
+      "two",
+      3,
+      8
+    ],
+    [
+      "three",
+      2,
+      12
+    ],
+    [
+      "three",
+      2,
+      16
+    ],
+    [
+      "three",
+      3,
+      12
+    ],
+    [
+      "three",
+      3,
+      8
+    ]
+  ],
+  "grids": {
+    "three": {
+      "driver": "d8225915f3eba00c24ace336f6d11eac1bcf2b32de5a0916e51d24081ed1ab9a",
+      "evaluation_cpus": [
+        6,
+        7,
+        8,
+        9,
+        10,
+        11
+      ],
+      "head": "4c144565486f466ec4ee7d60be9ea3e77c2e50e5",
+      "reference_profile": "9743cb4fb17dc785c49965cfcc6408090f2fe859baa8c5d47bfac56c6c4a39cd",
+      "training_cpus": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "trials": [
+        {
+          "call": 123.02228296799876,
+          "games_per_hour": 2510.897435318334,
+          "p": 12,
+          "per_cell": 3,
+          "record_sha256": "8db44b6b043cacdb2a046653abe8a4b535198c6d40bc0fbe6c7bfaee8c71e6dd",
+          "seconds": 120.43502683400584,
+          "w": 2
+        },
+        {
+          "call": 128.2207544420089,
+          "games_per_hour": 2405.1168594714004,
+          "p": 16,
+          "per_cell": 3,
+          "record_sha256": "8db44b6b043cacdb2a046653abe8a4b535198c6d40bc0fbe6c7bfaee8c71e6dd",
+          "seconds": 125.73193639599776,
+          "w": 2
+        },
+        {
+          "call": 107.41657047798799,
+          "games_per_hour": 2895.571145514955,
+          "p": 8,
+          "per_cell": 3,
+          "record_sha256": "8db44b6b043cacdb2a046653abe8a4b535198c6d40bc0fbe6c7bfaee8c71e6dd",
+          "seconds": 104.4353548240033,
+          "w": 3
+        },
+        {
+          "call": 104.72798406500078,
+          "games_per_hour": 2958.932339482918,
+          "p": 12,
+          "per_cell": 3,
+          "record_sha256": "8db44b6b043cacdb2a046653abe8a4b535198c6d40bc0fbe6c7bfaee8c71e6dd",
+          "seconds": 102.19902495399583,
+          "w": 3
+        }
+      ]
+    },
+    "two": {
+      "driver": "d881888104440f39930fd0d7ef67c9ee6e34d60ee795d56defd44aca3820347f",
+      "evaluation_cpus": [
+        8,
+        9,
+        10,
+        11
+      ],
+      "head": "4c144565486f466ec4ee7d60be9ea3e77c2e50e5",
+      "reference_profile": "9743cb4fb17dc785c49965cfcc6408090f2fe859baa8c5d47bfac56c6c4a39cd",
+      "training_cpus": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ],
+      "trials": [
+        {
+          "call": 119.61690920199908,
+          "games_per_hour": 2583.911487174932,
+          "p": 12,
+          "per_cell": 3,
+          "record_sha256": "8db44b6b043cacdb2a046653abe8a4b535198c6d40bc0fbe6c7bfaee8c71e6dd",
+          "seconds": 117.0318726090045,
+          "w": 2
+        },
+        {
+          "call": 128.20365675300127,
+          "games_per_hour": 2404.8909154257494,
+          "p": 16,
+          "per_cell": 3,
+          "record_sha256": "8db44b6b043cacdb2a046653abe8a4b535198c6d40bc0fbe6c7bfaee8c71e6dd",
+          "seconds": 125.74374914899818,
+          "w": 2
+        },
+        {
+          "call": 104.70903455899679,
+          "games_per_hour": 2958.9282051080545,
+          "p": 8,
+          "per_cell": 3,
+          "record_sha256": "8db44b6b043cacdb2a046653abe8a4b535198c6d40bc0fbe6c7bfaee8c71e6dd",
+          "seconds": 102.19916775201273,
+          "w": 3
+        }
+      ]
+    }
+  },
+  "head": "4c144565486f466ec4ee7d60be9ea3e77c2e50e5",
+  "longer": {
+    "driver": "a52d6dee7e7f0ebb03d7b88185d6db74b12debd8bed6e210ab802b9dcfdf8b90",
+    "evaluation_cpus": [
+      8,
+      9,
+      10,
+      11
+    ],
+    "head": "4c144565486f466ec4ee7d60be9ea3e77c2e50e5",
+    "reference_profile": "9743cb4fb17dc785c49965cfcc6408090f2fe859baa8c5d47bfac56c6c4a39cd",
+    "trials": [
+      {
+        "call": 338.55512653299957,
+        "games_per_hour": 3000.4169391791493,
+        "p": 12,
+        "per_cell": 10,
+        "record_sha256": "1d9ef322cd7239c441778475dc966033b3fa1d6f3577cbc290bb958e9a71b426",
+        "seconds": 335.9533093009959,
+        "w": 2
+      }
+    ]
+  },
+  "october": {
+    "benchmark": {
+      "bench_pairs_per_cell": 1,
+      "candidate_version": 2,
+      "cells_benched": 13,
+      "device": "cuda",
+      "elapsed_seconds": 52.77066727000056,
+      "eval_sims": 512,
+      "feasible": true,
+      "games_per_checkpoint": 624,
+      "games_per_hour": 1773.7126483752156,
+      "games_played": 26,
+      "pairs_per_cell": 24,
+      "pairs_per_worker": 8,
+      "projected_hours_per_checkpoint": 0.3518044484666704,
+      "publish_cadence_hours": 1.1283931054671605,
+      "seconds_per_game": 2.0296410488461754,
+      "torch_threads": 1,
+      "workers": 3
+    },
+    "control": "ad71e2e450f898b70a54db67a4c4bfffec4bc383d884e7a364413b711e0390b2",
+    "driver": "03726e8a7c79fc1a496fa014e94f259c1fdc5b29604804bf9416e2122c56647f",
+    "elapsed": 55.42908907700621,
+    "gpu": "NVIDIA GeForce RTX 4060 Ti",
+    "head": "4c144565486f466ec4ee7d60be9ea3e77c2e50e5",
+    "plies": 731,
+    "record_set": "7d372a5ce4c0612bbcc255b26b32cfafff9464e0109632e8852224e587bbd95b",
+    "records": 13,
+    "trace": "a82ad9922c2a60e442b8d0918a99ccf5b08de8faee4002034036c08c0d74f13a"
+  },
+  "search": {
+    "driver": "c7396a305be8acf6c4f6d11cba178028da71137f107c39a112f0758320495b75",
+    "gpu": "NVIDIA GeForce RTX 4060 Ti",
+    "head": "4c144565486f466ec4ee7d60be9ea3e77c2e50e5",
+    "members": {
+      "1": {
+        "calls": 3626,
+        "cases": 51,
+        "checked_logits": 221189,
+        "checked_rows": 854,
+        "decision_digest": "e40bca73d63f4bab851ec27c640318b77761961a5832463fc2dd15be9133015b",
+        "groups": {
+          "2": 2,
+          "3": 1,
+          "4": 10,
+          "5": 2,
+          "6": 226,
+          "7": 3,
+          "8": 274
+        },
+        "moves": [
+          393,
+          393,
+          2054,
+          909,
+          570,
+          570,
+          1615,
+          393
+        ],
+        "outputs_sha256": "3356a517a5fb8aa295a9711855ad62e61fbfa0054b1791112aae63a24fea8fbd",
+        "search_hashes": [
+          "54968ba69bde87a117f115890f5940ddba61e428e9095dd76b213ed09ee514c3",
+          "f4141768238a4d42b48bbcd8d88a93acd7062093de1f075ad1fd03311fe1b5d4",
+          "40721041fb467b5a3d53cbf6626fe14ac444671253699c136f8a460b55b87e6b",
+          "b4563bbf962ef8dbc87ed8a1b2b92c7c382a693977973fb4e3c2c4456426a615",
+          "efc676b1286086b247b2d97f21a211f69c56a5ecda3470c5a0883eab3f8e5bde",
+          "40013e9ff3ba8f93cf32c7f1a49d2e0eaa22c50101f14ac3f08feb092ce258ca",
+          "e28c2ebec124012a263199267681b8ac243ec580c9a60ed4ccd9a771bef8671c",
+          "5de395fd5eea0b11a0453586485a121bd68a921e5dd30111b784dc095b12b71b"
+        ]
+      },
+      "2": {
+        "calls": 4096,
+        "cases": 51,
+        "checked_logits": 221189,
+        "checked_rows": 854,
+        "decision_digest": "d2b7a8d9d8678d9f6ebc7dbded15879ad06cdf7a9ab147bbd937177860f90b25",
+        "groups": {
+          "1": 4,
+          "2": 4,
+          "3": 3,
+          "4": 11,
+          "5": 17,
+          "6": 3,
+          "8": 491
+        },
+        "moves": [
+          393,
+          1667,
+          2078,
+          806,
+          10473,
+          4284,
+          5354,
+          1667
+        ],
+        "outputs_sha256": "9bfaec6f22a79f3edc0424d56dae35fa405fde47e978473e731840da2e9d9286",
+        "search_hashes": [
+          "c71da10af8edcff1ec74fbb19bc9b8404d26e35478e3ae67b881ed9923975c65",
+          "01ea42880f447b69385f266a87a8de4bc599158e7dc1226dea071624dd46166c",
+          "48c8c7b823440422fb4c95b64b06a548dd249304235bad34456918a0ef42ca8a",
+          "2d975bebe43569944814fa997514135467812ebb3443fd069c573d550aa6f220",
+          "ab9864ef7d75648921d0c32eac087fc52f10227f73d1bc9368b46eb6798e1238",
+          "79ef6dc8c06a8140ae3ce2e313697278dd0b0c43606a1b58ee19d6228e366483",
+          "c1542dddc5a76945a8bd96d741c32e369c3acf01b124b78ef3900cd8be61a51f",
+          "0cb32252742a81270dc5f0c94df25a57688c2dde97198cdb92c2908da89ab3e1"
+        ]
+      }
+    },
+    "sims": 512,
+    "source": {
+      "checkpoints/ckpt-1.pt": "5184ba808cdd5801eb1210ac46d966e4d5f8ab546ba9a25190da31896cdf2c4d",
+      "checkpoints/ckpt-2.pt": "88f8955cf6e9aa6b300adb563c4f844dfe6420e06ad6b7db51096bf0a132e5c4",
+      "config.json": "151d2879565eaa26f3b5db70b44509a2f94b5067cd930cfe456c5dbef9e265e3",
+      "metrics/learner-0.jsonl": "cd5a41142588e3b9236cad5782ee5396997e56f7e821f78951aeff20956f6761",
+      "run_record.json": "264a513af458ab6fd603fb362f283d9fa0f4998d72d3d00aae61cbf1fcd72985"
+    },
+    "torch": "2.13.0+cu130"
+  }
+}

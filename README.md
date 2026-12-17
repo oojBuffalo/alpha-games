@@ -15,11 +15,11 @@ is the compressed operational digest. The milestone plan lives in §12.
 on the RTX 4060 Ti using [leaf batch 64](docs/bench/m5-leaf-batch.md).
 In a fresh 5,204-game run, [trained checkpoints](docs/bench/amp-acceptance.md#observed-publish-interval)
 appeared every 18.24 minutes on average after member 1.
-The [fastest evaluation](docs/bench/frozen-read.md#sizing-against-both-publication-rates)
-reached **1,638.36 games/hour**. At that interval a 624-game member
-needs **2,052.59 games/hour**. M5.5 stays on hold. See the
-[training comparisons](docs/bench/frozen-read.md#training-with-evaluation-active)
-and [reproduction steps](docs/bench/m5_5-runbook.md).
+The [grouped evaluator](docs/bench/evaluation-service.md#results-on-the-rtx-4060-ti)
+reached **3,000.42 games/hour** in a 280-game sample on its own. When it
+shared the GPU with training, the [smallest loss](docs/bench/evaluation-service.md#paired-training-comparisons)
+across seven combinations of CPU allocation, worker count and concurrent
+pairs was **21.54%**. The limit is 5%. M5.5 remains on hold.
 
 > [!IMPORTANT]
 > The design doc is the source of truth. Decisions D1–D12 are pinned — if the code needs to
@@ -186,8 +186,10 @@ Follow the [paired measurement runbook](docs/bench/m5_5-runbook.md) to
 measure the training slowdown from concurrent evaluation. Run
 `scripts/bench_eval_preflight.py` once per execution, using the same
 frozen training seed and published checkpoints. Preserve the result
-even if the slowdown exceeds 5%. The [current grid](docs/bench/frozen-read.md#sizing-against-both-publication-rates)
-also needs to show that evaluation can keep up with published checkpoints.
+even if the slowdown exceeds 5%. The [isolated timings](docs/bench/evaluation-service.md#results-on-the-rtx-4060-ti)
+size the evaluator. Also budget for scoring, later historical opponents
+and contention during training. Keep the CPU assignments fixed and
+retain both arms for every [paired measurement](docs/bench/evaluation-service.md#paired-training-comparisons).
 
 ## Project Layout
 
