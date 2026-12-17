@@ -7,13 +7,10 @@ name = "alpha-games"
 version = "0.0.0"
 description = "AlphaZero replication as a game-agnostic engine; POC game Blokus Duo."
 requires-python = ">=3.11"
-# NumPy/torch arrive at M2 with encoding/training; adapters (games/) stay stdlib-pure. In
-# installed package code, torch is confined to core/network.py, core/losses.py, core/train.py,
-# core/checkpoint.py (M3 bundles), core/learner.py (M3 learner orchestration),
-# core/eval_agents.py (M4 checkpoint-backed inference), and core/amp.py (M5 inference
-# autocast policy); NumPy also lands in
-# core/replay_shard.py (M3, the on-disk shard array layout). dev-only scripts/ (e.g. the M2
-# GPU benchmark) may also import torch.
+# NumPy and torch arrive at M2. Game adapters remain standard-library only.
+# Torch covers network/loss/training, checkpoints, learner and AMP plus the
+# evaluation harness (eval_agents, eval_run and eval_inference). NumPy covers
+# training/replay and the evaluation process's packed input and reply buffers.
 dependencies = ["numpy>=1.26", "torch>=2.3"]  # 2.3: torch.amp.GradScaler (core/train.py)
 
 [project.optional-dependencies]

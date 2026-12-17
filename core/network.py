@@ -1,7 +1,7 @@
 """The D5 network: conv stem, residual trunk, policy/value/aux heads (§7, §12 M2).
 
-Torch lives here (and in ``core/losses.py`` / ``core/train.py``) only — the
-pyproject confinement pin; adapters and the rest of ``core/`` stay stdlib-pure.
+Torch handles the network and the training and evaluation bridges.
+Game adapters remain independent of torch and NumPy.
 
 Every dimension derives from ``NetworkConfig`` — nothing hardcodes Blokus's
 46 planes / 14×14 grid / 91 policy channels: §12 M2.5 requires a
@@ -216,6 +216,14 @@ class Network(nn.Module):
             self.aux_conv = None
             self.aux_fc = None
 
+    def policy_logits(self, trunk: torch.Tensor) -> torch.Tensor:
+        """Project the spatial or flat policy head in the game's action order."""
+        if self.config.spatial_policy:
+            # (N, C, H, W) → HWC → flat: the one §5.1 permute before the gather.
+            pre = self.policy_conv(trunk)
+            return pre.permute(0, 2, 3, 1).reshape(pre.shape[0], -1)
+        return self.policy_fc(self.policy_conv(trunk).flatten(1))
+
     def forward(self, x: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor | None]:
         """Runs the trunk and all heads.
 
@@ -232,12 +240,7 @@ class Network(nn.Module):
             config declares no aux head (the pinned "absent" convention).
         """
         trunk = self.blocks(self.stem(x))
-        if self.config.spatial_policy:
-            # (N, C, H, W) → HWC → flat: the one §5.1 permute before the gather.
-            pre = self.policy_conv(trunk)
-            policy = pre.permute(0, 2, 3, 1).reshape(pre.shape[0], -1)
-        else:
-            policy = self.policy_fc(self.policy_conv(trunk).flatten(1))
+        policy = self.policy_logits(trunk)
         value = torch.tanh(self.value_fc(self.value_conv(trunk).flatten(1))).squeeze(-1)
         aux = None if self.aux_fc is None else self.aux_fc(self.aux_conv(trunk).flatten(1))
         return policy, value, aux
@@ -311,16 +314,25 @@ def _state_tensor(planes: object, device: torch.device, deduplicate: bool) -> to
     return torch.as_tensor(planes, dtype=torch.float32, device=device)
 
 
-def _frozen_input(game: Game, state: State, deduplicate: bool) -> torch.Tensor:
-    """Build a fresh CPU FP32 input for the captured forward."""
+def _frozen_bytes(game: Game, state: State) -> bytearray | None:
+    """Validate the optional exact byte representation for frozen inference."""
     packed = game.encode_state_bytes(state)
     if packed is None:
-        return _state_tensor(game.encode_state(state), torch.device("cpu"), deduplicate)
+        return None
     shape = (game.input_planes, *game.input_shape)
     if not isinstance(packed, bytearray):
         raise TypeError("encode_state_bytes must return a bytearray or None")
     if len(packed) != math.prod(shape):
         raise ValueError(f"expected encoded batch with shape {shape}, got {len(packed)} bytes")
+    return packed
+
+
+def _frozen_input(game: Game, state: State, deduplicate: bool) -> torch.Tensor:
+    """Build a fresh CPU FP32 input for the captured forward."""
+    packed = _frozen_bytes(game, state)
+    if packed is None:
+        return _state_tensor(game.encode_state(state), torch.device("cpu"), deduplicate)
+    shape = (game.input_planes, *game.input_shape)
     # Conversion owns its FP32 storage before the asynchronous upload.
     return torch.frombuffer(packed, dtype=torch.uint8).view(shape).float()
 
