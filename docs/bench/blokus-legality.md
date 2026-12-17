@@ -592,3 +592,58 @@ keep the change.
    over four runs each, using every required cell and a cold group
    table per run. Require identical records and a lower median.
    Keep these host timings separate from hardware qualification.
+
+### Repeated group results
+
+The [raw comparison](move-groups.json) uses the combined engine on the
+M3 Pro. For the control, restore the previous decoder from
+[the preceding build](https://github.com/oojBuffalo/alpha-games/commit/886b346f7dd4f36001654a0f7166542558891273).
+The other code in the measured module is identical. The new table
+starts empty before each timed group. Earlier decoder measurements
+stay with their original build.
+
+All 354,732 extra cases agreed, including 21,704,791 action IDs. Test
+each individual slot of the full head and, at offsets of 0, 1, 2, 13 and
+68 blocks, expand each of the 65,536 patterns
+`k * sys.hash_info.modulus + 5`. These integers have identical Python
+hashes at a given offset. Include 1,024 random masks at each of nine
+widths from 1 to 17,836 using seed 20261217. Clear each returned list.
+An eviction test also covers the first entry after 4,096 other keys.
+
+The 4,420 recorded masks yielded 939,299 IDs. Median extraction
+time fell from 63.94 to 53.25 ms over 12 rounds, a 16.71% reduction.
+Using `tracemalloc` after warming the fixed tables, the new entries
+retained 1.58 MiB in this sample. A separate cold fill of
+4,096 patterns formed by XORing a full 256-bit block with integers
+0 through 4,095 retained 8.78 MiB. These increments exclude the
+fixed ID tables and other worker allocations.
+
+The search timings sum six positions per round and report the median
+of eight rounds. For each network, first record the ordered replies
+from a new search. Check each leaf before returning its recorded reply
+in the timed runs. Verify that every reply was consumed and that the
+root action, visits and action values still agree.
+
+| Network seed | Priors | Prior median, ms | With reuse, ms | Reduction |
+| ---: | --- | ---: | ---: | ---: |
+| 17 | Learned | 199.30 | 171.52 | 13.94% |
+| 17 | Uniform | 149.34 | 123.02 | 17.62% |
+| 4098 | Learned | 201.63 | 170.74 | 15.32% |
+| 4098 | Uniform | 150.16 | 121.37 | 19.17% |
+
+In complete games with the [deterministic scorer](#timing-setup),
+all eight runs produced the same 717 plies and 116,327 evaluations.
+The median for 13 pairs fell from 16.966 to 15.917 seconds
+(6.18%). The new version took less time in all four comparisons.
+The placement tables for UCT were warm in both executions.
+
+With fresh D5 inference the two decoders agreed on all 173,077 lists
+and 40,312,854 IDs. All 715 plies matched the saved control, including
+the mirrored openings, pair scores, legal logits, values and root
+visits. The 338 network decisions comprised 94 policy moves and 244
+searches. Four searches needed only one network call because their
+remaining simulations reached terminal nodes. The comparison covers
+112,289 network calls and 24,660,533 legal logits.
+
+These host timings exclude GPU contention. A new production execution
+still needs matched sizing and simultaneous training measurements.
