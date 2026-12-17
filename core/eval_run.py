@@ -1455,6 +1455,24 @@ def eval_execution_path(run_dir: Path | str) -> Path:
     return eval_dir(run_dir) / _EXECUTION_FILENAME
 
 
+def current_cpu_ids() -> list[int] | None:
+    """Logical CPUs available to the caller and inherited by spawned workers."""
+    if not hasattr(os, "sched_getaffinity"):
+        return None
+    return sorted(os.sched_getaffinity(0))
+
+
+def validate_cpu_ids(ids: Any) -> None:
+    """Require canonical JSON arrays. Booleans and integral floats are not CPU IDs."""
+    if (
+        not isinstance(ids, list)
+        or not ids
+        or any(type(i) is not int or i < 0 for i in ids)
+        or ids != sorted(set(ids))
+    ):
+        raise ValueError("cpu_ids must be a nonempty sorted list of distinct nonnegative integers")
+
+
 def write_eval_execution(
     run_dir: Path | str, *, device: str, workers: int, torch_threads: int, pairs_per_worker: int = 1
 ) -> dict[str, Any]:
@@ -1485,6 +1503,9 @@ def write_eval_execution(
         raise ValueError("pairs_per_worker must be a positive int")
     if pairs_per_worker > 1:
         record["pairs_per_worker"] = pairs_per_worker
+    cpu_ids = current_cpu_ids()
+    if cpu_ids is not None:
+        record["cpu_ids"] = cpu_ids
     _atomic_write_json(eval_execution_path(run_dir), record)
     return record
 
@@ -2239,6 +2260,13 @@ def compare_liveness_throughput(
         if type(concurrency) is not int or concurrency < 1:
             raise ValueError("ON window must record a positive integer eval_pairs_per_worker")
         on_execution["pairs_per_worker"] = concurrency
+        if "eval_cpu_ids" in on or "training_cpu_ids" in on or "training_cpu_ids" in off:
+            validate_cpu_ids(off.get("training_cpu_ids"))
+            validate_cpu_ids(on.get("training_cpu_ids"))
+            validate_cpu_ids(on.get("eval_cpu_ids"))
+            if off["training_cpu_ids"] != on["training_cpu_ids"]:
+                raise ValueError("off/on training_cpu_ids must match")
+            on_execution["cpu_ids"] = on["eval_cpu_ids"]
         rates = {}
         steps_per_second = {}
         for name, window in (("harness_off", off), ("harness_on", on)):
@@ -2287,6 +2315,9 @@ def compare_liveness_throughput(
         on_execution["device"] = on["eval_device"]
         launched = {key: eval_execution.get(key) for key in on_execution}
         launched["pairs_per_worker"] = eval_execution.get("pairs_per_worker", 1)
+        if "cpu_ids" in eval_execution:
+            validate_cpu_ids(eval_execution["cpu_ids"])
+            launched["cpu_ids"] = eval_execution["cpu_ids"]
         if launched != on_execution or any(
             type(launched[key]) is not int
             for key in ("workers", "torch_threads", "pairs_per_worker")
@@ -2329,6 +2360,8 @@ LIVENESS_OBSERVATION_RULE = {
         "matching game counters on a common monotonic clock: OFF (harness idle) then ON "
         "(harness playing at production S on its configured device, recording its "
         "worker count, intra-op threads and pairs per worker (default one)); "
+        "where available, training CPU IDs must match across arms and evaluation CPU IDs "
+        "must match the latest launch; "
         "each arm discards warmup_games "
         "completed games, then times exactly measure_games; recorded actor marks require "
         "ordered timestamps and detection delays below 100 ms on both arms; recorded "
