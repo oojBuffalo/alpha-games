@@ -16,6 +16,8 @@ on the RTX 4060 Ti. The [clock audit](docs/bench/blokus-legality.md#clock-audit)
 confirmed the batch choice and verdict. Production remains on hold.
 The [fastest evaluator](docs/bench/anchor-evaluation.md) projects to
 2.07 hours per checkpoint against a 1.13-hour reference cadence.
+Only the single CPU worker passed the [5% slowdown limit](docs/bench/anchor-evaluation.md#concurrent-evaluation).
+That setting projects to 11.69 hours per checkpoint.
 
 > [!IMPORTANT]
 > The design doc is the source of truth. Decisions D1–D12 are pinned — if the code needs to

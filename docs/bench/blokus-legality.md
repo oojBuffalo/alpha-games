@@ -1,10 +1,14 @@
 # Blokus Duo move generation
 
+The [placement list results](#enumerating-the-placement-masks) cover
+the current implementation. The earlier measurements below describe
+the steps leading to it.
+
 The search and evaluation paths both ask for legal moves. The previous
 engine checked each placement separately. Resolving a pass also built
 and sorted a complete list just to test whether it was empty.
 
-For each orientation, the current engine precomputes a board-sized mask
+For each orientation, the anchor implementation precomputes a board-sized mask
 of valid anchors from the action codec. A cell at offset `d` from an
 anchor covers a blocked square exactly when that anchor is set in
 `blocked >> d`. Union these masks over the shape's cells to exclude
@@ -106,6 +110,9 @@ bounded run.
 
 ## Uniform UCT rollouts on CPU
 
+This section records the ranked sampler through `dfa16b9`. The
+[incremental rollout](#incremental-uniform-rollouts) builds on it.
+
 The fixed rung-4 rollout needs one uniformly chosen move. A bit in a
 temporary integer now represents one legal action ID. The sampler
 intersects remaining pieces with placements covering a contact square,
@@ -203,3 +210,130 @@ All 50 network values and legal logit maps agreed. All six selected
 moves, visit maps and action values agreed on every repeat with each
 evaluator. These timings cover individual searches. The production
 decision still requires the full hardware sweep and matched preflight.
+
+## Incremental uniform rollouts
+
+UCT still expands a node using its sorted move list. For each random
+playout, initialize two sets per player. A free placement uses a piece
+in hand and avoids occupied cells and the player's own side neighbors.
+A legal placement also touches a corner or, before that player's first
+move, covers a start square.
+
+The free set can only shrink. After a move, remove all placements using
+the spent piece or covering a newly blocked cell. Retain previous legal
+contacts except on the first move, add the new corner contacts and
+intersect with the smaller free set. The opponent loses only overlaps.
+A blocked opponent has no way to gain a contact, so the mover continues
+if possible. Both sets expire at the end of the playout.
+
+The [rollout tests](../../tests/test_blokus_rollouts.py) compare every
+rank along seeded games with the independent cell-grid oracle, then
+restart playouts from each prefix of a separate game. The same suite
+covers mirrored openings, a completed board, monomino-last scoring,
+subsets without a monomino and the list fallback above size 14.
+
+### Independent replay
+
+On 2026-12-17 UTC, restart two Python RNGs at seed 4096 for each board.
+Continue the streams across games. At every draw, compare the entire
+legal action mask to the grid oracle, the selected ID and RNG state to
+its ordered list draw, and the resulting occupancies, inventories and
+completion flags. Compare the player and pass decision on the next
+draw and the complete state and scores at termination.
+
+| Board | Games | Moves | Skips | Legal IDs checked |
+| --- | ---: | ---: | ---: | ---: |
+| 14×14 full | 150 | 4,066 | 241 | 964,131 |
+| 5×5 micro | 2,500 | 15,460 | 733 | 201,359 |
+| 5×5 with I2 and V3 | 500 | 1,948 | 0 | 10,372 |
+| 4×4 with I1 | 100 | 200 | 0 | 300 |
+| 3×3 with all pieces | 250 | 571 | 16 | 20,574 |
+| **Total** | **3,500** | **22,245** | **990** | **1,196,736** |
+
+All comparisons matched. Use the start squares in the test fixtures.
+
+### Local search timings
+
+Use the [fixed positions and search seeds](#local-control) on the same
+M3 Pro and Python 3.12.10. Run six repetitions in fresh processes,
+alternating which build starts. Exclude imports and table construction.
+The second row wraps both boards with the start-square balancer for the
+first legal opening.
+
+| Three 1,000-simulation searches | Ranked at `dfa16b9`, median s | Incremental, median s | Speedup |
+| --- | ---: | ---: | ---: |
+| Ordinary | 1.156 | 0.483 | 2.40× |
+| Balanced | 1.175 | 0.512 | 2.30× |
+
+The selected IDs remained 393, 761 and 570. All ordered root actions,
+visits, value sums, action values and final random streams matched on
+every repeat. Building the full-board table took a median 18 ms, up
+from 11 ms. Its reachable objects occupied 5,204,652 bytes, up from
+959,300, summing `sys.getsizeof` once per distinct object including
+references also held by the placement tables. One configuration stays
+cached per worker. These CPU timings cover only the UCT opponent.
+The complete hardware trials must measure the effect on evaluation
+and concurrent training separately.
+
+## Enumerating the placement masks
+
+A full move list can reuse the two masks that initialize a rollout.
+Intersect the unblocked placements of the remaining pieces with
+placements that make the required contact. Take the highest 256 bits
+at a time and clear them in the original mask. Read the actions from
+high to low in each group, then reverse the complete list once. The
+group width bounds work on large Python integers. It never limits
+the number of actions returned.
+
+The early-exit pass check still visits orientations. Boards larger
+than 14×14 use the orientation scan for their lists too. Only UCT
+requests the extra table of placement effects. Search nodes still
+store edges for legal moves alone.
+
+### Checks against the grid
+
+Use the board configurations from the [rollout tests](../../tests/test_blokus_rollouts.py).
+Restart `random.Random(4096)` for each board and keep the stream
+across games. Choose uniformly from the oracle's sorted move list.
+At every position including terminal, compare both players' complete
+ordered lists and pass decisions to the oracle. Check each successor
+state and both terminal scores. All comparisons matched.
+
+| Board | Games | Moves | Skips | Player positions | Legal IDs |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 14×14 full | 120 | 3,236 | 201 | 6,712 | 1,532,062 |
+| 5×5 micro | 2,000 | 12,364 | 594 | 28,728 | 292,775 |
+| 5×5 with I2 and V3 | 500 | 1,948 | 0 | 4,896 | 19,353 |
+| 4×4 with I1 | 100 | 200 | 0 | 600 | 500 |
+| 3×3 with all pieces | 250 | 571 | 16 | 1,642 | 39,476 |
+| 15×15 with I1 and I2 | 250 | 1,000 | 0 | 2,500 | 11,098 |
+| **Total** | **3,220** | **19,319** | **811** | **45,078** | **1,895,264** |
+
+### Search timings
+
+Compare the implementation at `f0a91a0` with placement enumeration
+on the M3 Pro, CPython 3.12.10, one torch thread. For each build and
+repetition, start a fresh process. Alternate which build runs first.
+Generate positions with `random.Random(4096)` on the full board. Run a
+fresh noiseless search at plies 0, 10 and 20 with both uniform and
+learned priors, 512 simulations each. Time only the six `MCTS.run`
+calls with `time.perf_counter()`. Keep the leaf cap the same within
+each comparison.
+
+| Evaluator | Leaf cap | Repeats | Before, median s | After, median s |
+| --- | ---: | ---: | ---: | ---: |
+| Fixed logits | 1 | 6 | 0.496 | 0.389 |
+| Fixed logits | 32 | 6 | 0.698 | 0.476 |
+| Full D5 on CPU | 1 | 4 | 12.810 | 12.798 |
+| Full D5 on CPU | 32 | 4 | 28.403 | 28.103 |
+
+The fixed evaluator encodes each state and returns 0.125 and legal
+logits `(action % 601) * 0.004`. The D5 network uses torch seed 4098,
+the default scalar evaluator at cap 1 and its batched sibling at cap 32.
+All actions, visit maps and action values matched the corresponding
+baseline on every repeat.
+
+Isolating the host work shows a 22% and 32% time saving at caps 1 and
+32 respectively. With the full CPU network the medians moved by about
+1% or less. Neither result establishes the impact on a CUDA actor or
+on the concurrent workload.

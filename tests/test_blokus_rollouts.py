@@ -7,45 +7,63 @@ import pytest
 from core.game import Game
 from core.runner import _OpeningRestricted
 from core.uct import UCTSearcher
-from games.blokus_duo import BlokusDuo
+from games.blokus_duo import BlokusDuo, bitboard
 from games.blokus_duo.baselines import start_square_balancer
 from games.blokus_duo.config import FULL_CONFIG, MICRO_CONFIG, BlokusConfig
 from games.blokus_duo.oracle import OracleEngine
-
-
-class _SelectRank:
-    """Request a particular outcome of the one uniform draw."""
-
-    def __init__(self, rank, total):
-        self.rank = rank
-        self.total = total
-
-    def choice(self, seq):
-        assert len(seq) == self.total
-        return seq[self.rank]
-
+from tests.test_blokus_bitboard import bb_state
 
 TINY = BlokusConfig(board_size=3, start_squares=((0, 2), (2, 0)))
 LARGER = BlokusConfig(board_size=15, start_squares=((3, 3), (11, 11)), piece_names=("I1", "I2"))
+ONLY_MONO = BlokusConfig(board_size=4, start_squares=((0, 0), (3, 3)), piece_names=("I1",))
+NO_MONO = BlokusConfig(board_size=5, start_squares=((0, 0), (4, 4)), piece_names=("I2", "V3"))
+
+
+@pytest.mark.parametrize("config", [FULL_CONFIG, MICRO_CONFIG, TINY, ONLY_MONO, NO_MONO])
+def test_every_rollout_rank_matches_the_grid_oracle(config, monkeypatch):
+    game = BlokusDuo(config=config)
+    oracle = BlokusDuo(OracleEngine(config))
+    reference = oracle.initial_state()
+    source, stream = random.Random(4096), random.Random(4096)
+    select = bitboard._action_at_rank
+
+    def check(actions, rank):
+        nonlocal reference
+        moves = list(oracle.legal_moves(reference))
+        assert actions.bit_count() == len(moves)
+        assert [select(actions, i) for i in range(len(moves))] == moves
+        chosen = select(actions, rank)
+        assert chosen == source.choice(moves)
+        assert stream.getstate() == source.getstate()
+        reference = oracle.apply(reference, chosen)
+        return chosen
+
+    monkeypatch.setattr(bitboard, "_action_at_rank", check)
+    state = game.initial_state()
+    terminal = game.uniform_rollout(state, stream)
+    assert oracle.is_terminal(reference)
+    assert terminal == bb_state(reference, config.board_size)
+    assert state == game.initial_state()
+    assert game.uniform_rollout(terminal, stream) == terminal
+    assert stream.getstate() == source.getstate()
 
 
 @pytest.mark.parametrize("config", [FULL_CONFIG, MICRO_CONFIG, TINY, LARGER])
-def test_every_rollout_rank_matches_the_grid_oracle(config):
+def test_rollout_from_each_prefix_matches_list_play(config, monkeypatch):
+    def oversized_table(_):
+        pytest.fail("larger boards must fall back to list play")
+
+    if config is LARGER:
+        monkeypatch.setattr(bitboard, "_rollout_tables", oversized_table)
+        monkeypatch.setattr(bitboard, "_action_tables", oversized_table)
     game = BlokusDuo(config=config)
-    oracle = BlokusDuo(OracleEngine(config))
-    state, reference = game.initial_state(), oracle.initial_state()
-    source, stream = random.Random(4096), random.Random(4096)
+    state = game.initial_state()
+    prefix = random.Random(4096)
+    source, stream = random.Random(42), random.Random(42)
     while not game.is_terminal(state):
-        moves = list(oracle.legal_moves(reference))
-        assert moves == list(game.legal_moves(state))
-        for i, action in enumerate(moves):
-            assert game.sample_legal_move(state, _SelectRank(i, len(moves))) == action
-        action = game.sample_legal_move(state, stream)
-        assert action == oracle.sample_legal_move(reference, source)
+        assert game.uniform_rollout(state, stream) == Game.uniform_rollout(game, state, source)
         assert stream.getstate() == source.getstate()
-        state = game.apply(state, action)
-        reference = oracle.apply(reference, action)
-    assert oracle.is_terminal(reference)
+        state = game.apply(state, prefix.choice(game.legal_moves(state)))
 
 
 @pytest.mark.parametrize("restricted", [False, True])
@@ -58,14 +76,12 @@ def test_uct_matches_literal_list_rollouts_through_the_balancer(restricted, monk
         assert 0 < len(view.legal_moves(initial)) < len(game.legal_moves(initial))
     stream = random.Random(4096)
     control = random.Random(4096)
-    for _ in range(24):
-        assert view.sample_legal_move(initial, stream) == control.choice(
-            list(view.legal_moves(initial))
-        )
+    for _ in range(4):
+        assert view.uniform_rollout(initial, stream) == Game.uniform_rollout(view, initial, control)
     assert stream.getstate() == control.getstate()
 
     class ListRollouts(BlokusDuo):
-        sample_legal_move = Game.sample_legal_move
+        uniform_rollout = Game.uniform_rollout
 
     baseline = ListRollouts()
     original = (
@@ -81,15 +97,15 @@ def test_uct_matches_literal_list_rollouts_through_the_balancer(restricted, monk
         return action, tree.root.actions, tree.root.N, tree.root.W, tree.root.Q, rng.getstate()
 
     calls = 0
-    sample = game.sample_legal_move
+    rollout = game.uniform_rollout
 
     def traced(state, rng):
         nonlocal calls
         if restricted:
             assert state != initial
         calls += 1
-        return sample(state, rng)
+        return rollout(state, rng)
 
-    monkeypatch.setattr(game, "sample_legal_move", traced)
+    monkeypatch.setattr(game, "uniform_rollout", traced)
     assert run(view) == run(original)
     assert calls > 0

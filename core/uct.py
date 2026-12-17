@@ -258,10 +258,7 @@ class UCTSearcher:
             ``terminal_utility(terminal_state, ref_player)`` — read once at the
             rollout's terminal, never negated blindly through its plies.
         """
-        s = state
-        while not self.game.is_terminal(s):
-            a = self.game.sample_legal_move(s, self.rng)
-            s = self.game.apply(s, a)
+        s = self.game.uniform_rollout(state, self.rng)
         return self.game.terminal_utility(s, ref_player)
 
     def _backup(
