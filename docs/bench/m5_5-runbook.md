@@ -1,8 +1,10 @@
 # Reproduce one M5.5 evaluation preflight
 
 Run a single OFF then ON pair on the idle 16 GB RTX 4060 Ti used for
-M5. Use the [measured execution order](anchor-evaluation.md) and the
-same frozen reference directory throughout. The command only writes
+M5. The [comparison after the AMP correction](frozen-read.md#paired-comparison-order)
+uses a different grid and restore from the [earlier run](anchor-evaluation.md).
+Hold the build, training snapshot and frozen reference directory fixed
+within a comparison. The command only writes
 to a new experiment directory. It leaves the original snapshot and
 scored evaluation namespace alone.
 
@@ -21,11 +23,15 @@ scored evaluation namespace alone.
 3. Size `--bench-pairs` to keep evaluation running past the entire ON
    interval. The value controls the number of mirrored pairs played
    per cell during the benchmark. It does not change the 24-pair scoring
-   protocol. The example uses the first anchor-mask execution.
+   protocol. The example reproduces the first execution from the grid
+   after the AMP correction. That comparison used a restore with 16
+   completed games and four successful optimizer steps. See the
+   [snapshot record](amp-eval-restore.json) and the execution table for
+   the remaining bench pair counts.
 
 ```sh
 python3 scripts/bench_eval_preflight.py "$SEED" "$REFERENCE" runs/paired-cuda \
-  --device cuda --workers 4 --torch-threads 2 --bench-pairs 4
+  --device cuda --workers 4 --torch-threads 1 --bench-pairs 24
 ```
 
 ## Read the result
@@ -49,6 +55,13 @@ and 2 for invalid arguments or rejected measurements. A slowdown
 strictly above 5% breaches the throughput bound. The benchmark cannot
 establish publish-time lag. Production also needs a feasible evaluator
 and matching device, workers and thread count.
+
+The October reference averaged 1.128393 hours per publication. The
+[corrected learner](amp-acceptance.md#observed-publish-interval) averaged
+0.304006 hours over two intervals. Evaluate the same games against both
+intervals. A feasible flag from the October reference alone cannot
+qualify a production launch. Account for the additional historical
+opponents later in the run and leave time to generate reports.
 
 Only when a corresponding evaluation launch exists, attach the measured
 windows to its liveness report. This updates the launch's

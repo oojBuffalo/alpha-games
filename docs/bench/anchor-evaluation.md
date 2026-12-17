@@ -10,7 +10,7 @@ the [concurrent throughput test](#concurrent-evaluation).
 The best isolated rate rose 3.47× from the
 [placement-scan benchmark](m4-execution-sizing.md). The faster training
 loop also shortens the projected interval between checkpoints, to
-[0.81–1.08 hours](m5-throughput.md#conditional-m55-schedule) if storage
+[0.81–1.08 hours](anchor-throughput.md#conditional-m55-schedule) if storage
 throughput holds during paced training. Actual lag requires publish and
 scoring records from a production run.
 

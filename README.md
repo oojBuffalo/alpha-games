@@ -11,13 +11,15 @@ behind a stable `Game` interface, targeting a single consumer GPU.
 Proof-of-concept game: Blokus Duo (14×14, 2-player). The design doc is the source of truth —
 [`metadocs/blokus-duo-az-design-v0_5.md`](metadocs/blokus-duo-az-design-v0_5.md); `CLAUDE.md`
 is the compressed operational digest. The milestone plan lives in §12.
-[M5 passed](docs/bench/m5-throughput.md) at **1,883.30 games/GPU-hour**
-on the RTX 4060 Ti. The [clock audit](docs/bench/blokus-legality.md#clock-audit)
-confirmed the batch choice and verdict. Production remains on hold.
-The [fastest evaluator](docs/bench/anchor-evaluation.md) projects to
-2.07 hours per checkpoint against a 1.13-hour reference cadence.
-Only the single CPU worker passed the [5% slowdown limit](docs/bench/anchor-evaluation.md#concurrent-evaluation).
-That setting projects to 11.69 hours per checkpoint.
+[M5 passed](docs/bench/m5-throughput.md) at **5,187.81 games/GPU-hour**
+on the RTX 4060 Ti using [leaf batch 64](docs/bench/m5-leaf-batch.md).
+In a fresh 5,204-game run, [trained checkpoints](docs/bench/amp-acceptance.md#observed-publish-interval)
+appeared every 18.24 minutes on average after member 1.
+The [fastest evaluation](docs/bench/frozen-read.md#sizing-against-both-publication-rates)
+reached **1,638.36 games/hour**. At that interval a 624-game member
+needs **2,052.59 games/hour**. M5.5 stays on hold. See the
+[training comparisons](docs/bench/frozen-read.md#training-with-evaluation-active)
+and [reproduction steps](docs/bench/m5_5-runbook.md).
 
 > [!IMPORTANT]
 > The design doc is the source of truth. Decisions D1–D12 are pinned — if the code needs to
@@ -88,12 +90,12 @@ python3 scripts/bench_train_step.py --out docs/bench/m2-train-step.md
 
 ### M5 hardware protocol
 
-The [seven-point sweep](docs/bench/m5-leaf-batch.md) selected **batch 32**.
-Batch 64 was fastest at 1882.90 games/GPU-hour. The preregistered rule
-sets the cutoff at 95% of that rate, or 1788.75. Batch 32 was the
-smallest to qualify at 1865.12. The full profile uses the 512/256/64
-schedule and drops fast-tier positions. An M3 run
-cannot resume under these settings. Use `--fork-from` for a new lineage.
+The [seven-point sweep](docs/bench/m5-leaf-batch.md) selected **batch 64**.
+Only this setting reached 95% of the highest unrounded rate. The cutoff
+was 4,790.71 games/GPU-hour. Batch 32 reached 4,523.62 and batch 64
+reached 5,042.85. The full profile uses the 512/256/64 schedule and drops
+fast-tier positions. An M3 run cannot resume under these settings.
+Use `--fork-from` for a new lineage.
 
 To reproduce the sweep, use an idle RTX 4060 Ti 16 GB with CUDA and
 preserve the seven independent run directories under `runs/blokus_duo/`.
@@ -117,7 +119,7 @@ and rejects every sweep run ID, even if a directory was moved or renamed.
 Use the new directory for verification and reporting.
 
 ```sh
-python3 scripts/run_selfplay.py configs/blokus_duo.json --spike-games 350
+python3 scripts/run_selfplay.py configs/blokus_duo.json --spike-games 5200
 python3 scripts/run_selfplay.py --verify-spike RUN_DIR
 python3 scripts/report_m5_throughput.py RUN_DIR --out docs/bench/m5-throughput.md
 ```
@@ -128,8 +130,11 @@ exit code even if the remaining actors reached the target. Both verification
 and `--reuse` reject such a run. Start that point again in a fresh directory.
 
 The [independent run](docs/bench/m5-throughput.md) passed all 16 checks.
-It stored 15,754 positions/hour. Only one learner step fell in the timed
-window, so the replay-based schedule remains conditional.
+The window measured 43,811 stored positions/hour with no learner updates.
+The [clock and replay audit](docs/bench/amp-acceptance.md) covers the
+full run. Its publish interval uses the markers at 200-step boundaries.
+The [December 14 sweep](docs/bench/anchor-leaf-batch.md) and
+[acceptance run](docs/bench/anchor-throughput.md) used the earlier learner.
 
 The [earlier M5 pass](https://github.com/oojBuffalo/alpha-games/blob/c26e8b68fc47c65c78b48a8bad8e557b7f3487b6/docs/bench/m5-throughput.md) and
 [evaluation preflight](docs/bench/m5_5-preflight.md) used placement scans.
@@ -153,7 +158,7 @@ Follow the [paired measurement runbook](docs/bench/m5_5-runbook.md) to
 measure the training slowdown from concurrent evaluation. Run
 `scripts/bench_eval_preflight.py` once per execution, using the same
 frozen training seed and published checkpoints. Preserve the result
-even if the slowdown exceeds 5%. The [sizing grid](docs/bench/anchor-evaluation.md)
+even if the slowdown exceeds 5%. The [current grid](docs/bench/frozen-read.md#sizing-against-both-publication-rates)
 also needs to show that evaluation can keep up with published checkpoints.
 
 ## Project Layout
