@@ -437,6 +437,7 @@ def make_batched_network_evaluator(net: Network, game: Game, device: str = "cpu"
     surface = _validated_surface(net, game)
     dev = torch.device(device)
     net.to(dev).eval()
+    host = torch.device("cpu")
 
     def evaluate_batch(
         game: Game, states: Sequence[State]
@@ -459,8 +460,10 @@ def make_batched_network_evaluator(net: Network, game: Game, device: str = "cpu"
         if not states:
             return []
         legal = [list(game.legal_moves(state)) for state in states]
+        # Reuse repeated plane references within a leaf. Equal states
+        # still produce separate rows, in the original batch order.
         x = torch.stack(
-            [torch.as_tensor(adapter.encode_state(state), dtype=torch.float32) for state in states]
+            [_state_tensor(adapter.encode_state(state), host, deduplicate=True) for state in states]
         ).to(dev)
         with torch.inference_mode():
             policy, value, _ = net(x)

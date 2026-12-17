@@ -1,0 +1,194 @@
+{
+  "backoff_factor": 0.5,
+  "driver_sha256": "2a9db6067f386e36dfed3166ba3c564a213ad4eda6a72cd7da65543bed7dd6b8",
+  "growth_interval": 2000,
+  "head": "b0695d1b00ecf131b9ebea85516cd79ae69899d8",
+  "initial_scale": 65536,
+  "rows": {
+    "1": {
+      "batch_norm_layers": 19,
+      "checkpoints": {
+        "ckpt-0.pt": {
+          "backoffs": 0,
+          "consecutive_updates": 0,
+          "forward_count": 0,
+          "learner_step": 0,
+          "scale": 65536.0,
+          "sha256": "63c505e393b566e8db58d96ad4e01bb5e16847721285fc6e10be84c7811f0c58"
+        },
+        "ckpt-1.pt": {
+          "backoffs": 1,
+          "consecutive_updates": 199,
+          "forward_count": 200,
+          "learner_step": 200,
+          "scale": 32768.0,
+          "sha256": "dbcc9754db0702ae2ff8bb4ee23c5df80da663af90409606037c16aee5283529"
+        },
+        "ckpt-2.pt": {
+          "backoffs": 1,
+          "consecutive_updates": 399,
+          "forward_count": 400,
+          "learner_step": 400,
+          "scale": 32768.0,
+          "sha256": "7c8cb35bed2678b42c8e7e36ddf2261f3913c722fd00c18dad29556901d093e1"
+        },
+        "resume.pt": {
+          "backoffs": 1,
+          "consecutive_updates": 503,
+          "forward_count": 504,
+          "learner_step": 504,
+          "scale": 32768.0,
+          "sha256": "84d2193ef914794489f9c151763b91b62d7c235d6b12b462beb30b75aba5d90b"
+        }
+      },
+      "learner_log_sha256": "ab05ef6bf67894c6f9082ba44d3cdf8796a0f85009599925b4db54d4e92a3f71",
+      "run_id": "blokus_duo-20261217T083841697109-7a000f1a45f8"
+    },
+    "2": {
+      "batch_norm_layers": 19,
+      "checkpoints": {
+        "ckpt-0.pt": {
+          "backoffs": 0,
+          "consecutive_updates": 0,
+          "forward_count": 0,
+          "learner_step": 0,
+          "scale": 65536.0,
+          "sha256": "7cfd54277e4388215cee641c5b36b1ef5348172d2f447b1cce8e193c5ce4e020"
+        },
+        "ckpt-1.pt": {
+          "backoffs": 1,
+          "consecutive_updates": 198,
+          "forward_count": 200,
+          "learner_step": 200,
+          "scale": 32768.0,
+          "sha256": "f86fe441074fd1f51c9901bee14357dc7ee6ea47ed52ee3f89ab889ca1207b0b"
+        },
+        "resume.pt": {
+          "backoffs": 1,
+          "consecutive_updates": 251,
+          "forward_count": 253,
+          "learner_step": 253,
+          "scale": 32768.0,
+          "sha256": "ed224e3131bcb5c799d778e764cd92c8db463e6ab09c82bd8ac3771d127a084a"
+        }
+      },
+      "learner_log_sha256": "9394b0aa3e9998b884c9afd22987d20fe7b30bfe8aa20a16318a7494b15d59f1",
+      "run_id": "blokus_duo-20261217T092620312449-37eff3ac10a7"
+    },
+    "4": {
+      "batch_norm_layers": 19,
+      "checkpoints": {
+        "ckpt-0.pt": {
+          "backoffs": 0,
+          "consecutive_updates": 0,
+          "forward_count": 0,
+          "learner_step": 0,
+          "scale": 65536.0,
+          "sha256": "ac96d77bfc19b869d894de51ac2581418d15b24005f181d84bc25ef4af5e45cd"
+        },
+        "resume.pt": {
+          "backoffs": 1,
+          "consecutive_updates": 143,
+          "forward_count": 144,
+          "learner_step": 144,
+          "scale": 32768.0,
+          "sha256": "bcab61dd2d4202717478b8dfe1e923dcd825ed5cb380a92b692ceebf3d0184f4"
+        }
+      },
+      "learner_log_sha256": "23e8093ce57b985f8f2932eb23910fd58da20d2c6cd0a8b42907510f7c599001",
+      "run_id": "blokus_duo-20261217T095004397409-b8f3ad72f5a4"
+    },
+    "8": {
+      "batch_norm_layers": 19,
+      "checkpoints": {
+        "ckpt-0.pt": {
+          "backoffs": 0,
+          "consecutive_updates": 0,
+          "forward_count": 0,
+          "learner_step": 0,
+          "scale": 65536.0,
+          "sha256": "f4003156b2374936beef89db0975879964ae6f9d4e4b3a00f4f4253cf2e8bb1f"
+        },
+        "resume.pt": {
+          "backoffs": 1,
+          "consecutive_updates": 96,
+          "forward_count": 97,
+          "learner_step": 97,
+          "scale": 32768.0,
+          "sha256": "c5d6d0858336c77c3d4231c96e09d5d295da3da65ca903804e385b4d256606c8"
+        }
+      },
+      "learner_log_sha256": "07b78ac66e59c7030963259fdcf543eaf57ba85989767c52cd63753e0ba02dac",
+      "run_id": "blokus_duo-20261217T100340274274-eb07dc2a4800"
+    },
+    "16": {
+      "batch_norm_layers": 19,
+      "checkpoints": {
+        "ckpt-0.pt": {
+          "backoffs": 0,
+          "consecutive_updates": 0,
+          "forward_count": 0,
+          "learner_step": 0,
+          "scale": 65536.0,
+          "sha256": "33a589914b6d7ec148e16d10cfc90e65d4fc0d4d192f2185f06e10df22803420"
+        },
+        "resume.pt": {
+          "backoffs": 1,
+          "consecutive_updates": 64,
+          "forward_count": 65,
+          "learner_step": 65,
+          "scale": 32768.0,
+          "sha256": "44d8ccfa73c3906a73605745102bdd50b3c93bb43c1e615032d3c27773aaa626"
+        }
+      },
+      "learner_log_sha256": "d75e1ada2845377d6abf01ab43d0a2379738b7397cdbaff6c449ab809d38ff07",
+      "run_id": "blokus_duo-20261217T101244863355-c00972a05e06"
+    },
+    "32": {
+      "batch_norm_layers": 19,
+      "checkpoints": {
+        "ckpt-0.pt": {
+          "backoffs": 0,
+          "consecutive_updates": 0,
+          "forward_count": 0,
+          "learner_step": 0,
+          "scale": 65536.0,
+          "sha256": "bc8e5d084ca2ee0f86cef4625e963fb4be43239fc52ee3359a3beb4eec7e988d"
+        },
+        "resume.pt": {
+          "backoffs": 1,
+          "consecutive_updates": 51,
+          "forward_count": 52,
+          "learner_step": 52,
+          "scale": 32768.0,
+          "sha256": "ffbd753dc8c7a4958d77ff50fc2f46d4fc10c3c1cec6cc5dbb44e495928d0499"
+        }
+      },
+      "learner_log_sha256": "bbbaffd9f9a7c85f9f2745c36190d851e60ae9157a36d3674aa6577107b3b74c",
+      "run_id": "blokus_duo-20261217T101854707686-5d593a11f420"
+    },
+    "64": {
+      "batch_norm_layers": 19,
+      "checkpoints": {
+        "ckpt-0.pt": {
+          "backoffs": 0,
+          "consecutive_updates": 0,
+          "forward_count": 0,
+          "learner_step": 0,
+          "scale": 65536.0,
+          "sha256": "0ed10d104bf666e302110ffcfdc010aa7795d79b9195467ed187e80c7f0b9796"
+        },
+        "resume.pt": {
+          "backoffs": 1,
+          "consecutive_updates": 46,
+          "forward_count": 47,
+          "learner_step": 47,
+          "scale": 32768.0,
+          "sha256": "d5d2845961e90438aeb14cd93c0b583399c22b34f51345946847c1a066960307"
+        }
+      },
+      "learner_log_sha256": "5f77ef04d5680072f81ceb7fe4e8ef2d8e0d3d69506959f2cc47edae6621fb0b",
+      "run_id": "blokus_duo-20261217T102346305286-adc196d6ceb2"
+    }
+  }
+}

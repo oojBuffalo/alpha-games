@@ -312,6 +312,30 @@ def test_batched_forward_matches_per_leaf_forwards(game, net):
     assert results[-1][1] == pytest.approx(results[1][1], abs=1e-6)
 
 
+@pytest.mark.parametrize("game,net", [(BLOKUS, BLOKUS_NET), (OTHELLO, OTHELLO_NET)])
+def test_batched_input_matches_literal_planes_including_repeated_states(game, net):
+    states = _playout_states(game, 5)
+    order = [states[i % len(states)] for i in range(32)]
+    expected = torch.stack(
+        [torch.as_tensor(game.encode_state(state), dtype=torch.float32) for state in order]
+    )
+    seen = []
+
+    def record_input(_, args):
+        seen.append(args[0].clone())
+
+    hook = net.register_forward_pre_hook(record_input)
+    try:
+        results = make_batched_network_evaluator(net, game)(game, order)
+    finally:
+        hook.remove()
+    assert len(results) == len(order)
+    assert len(seen) == 1
+    assert seen[0].is_contiguous()
+    assert seen[0].dtype == torch.float32
+    assert torch.equal(seen[0], expected)
+
+
 def test_batched_evaluator_puts_the_net_in_eval_mode():
     # In train mode BatchNorm would normalize a leaf by its batch-mates, so a
     # row's answer would depend on what else was collected with it.
