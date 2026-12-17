@@ -243,6 +243,15 @@ class Game(ABC):
     def encode_state(self, state: State):
         """Encode ``state`` as a plane tensor of shape ``(input_planes, *input_shape)``."""
 
+    def encode_state_bytes(self, state: State) -> bytearray | None:
+        """Optionally serialize the exact planes as row-major unsigned bytes.
+
+        Channel order and values must match ``encode_state`` element for
+        element. Return a fresh bytearray, one byte per value, or None to
+        use the ordinary representation (including non-integral features).
+        """
+        return None
+
     @abstractmethod
     def encode_action(self, move: Any) -> Action:
         """Map a move to its action id."""
