@@ -209,6 +209,10 @@ def load_analysis_snapshot(run_dir: Path | str) -> EvalSnapshot:
     root = Path(run_dir)
 
     def verify(members: Mapping[str, Any], headers: Mapping[str, CellHeader]) -> None:
+        # Liveness can measure the lag before the first member is scheduled,
+        # with only operational execution metadata from a throughput check.
+        if not members and not eval_schedule_path(root).exists():
+            return
         if _has_watch_record(root):
             # As below, bare-store analysis needs no harness or torch.
             from core.eval_run import validate_recorded_evaluation
