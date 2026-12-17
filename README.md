@@ -11,9 +11,13 @@ behind a stable `Game` interface, targeting a single consumer GPU.
 Proof-of-concept game: Blokus Duo (14×14, 2-player). The design doc is the source of truth —
 [`metadocs/blokus-duo-az-design-v0_5.md`](metadocs/blokus-duo-az-design-v0_5.md); `CLAUDE.md`
 is the compressed operational digest. The milestone plan lives in §12.
-[M5 passed](docs/bench/m5-throughput.md) at **656.88 games/GPU-hour**
-on the RTX 4060 Ti. The [evaluation preflight](docs/bench/m5_5-preflight.md)
-exceeded the 5% slowdown limit in all eight trials. Production is on hold.
+[M5 passed](docs/bench/m5-throughput.md) at **1,883.30 games/GPU-hour**
+on the RTX 4060 Ti. The [clock audit](docs/bench/blokus-legality.md#clock-audit)
+confirmed the batch choice and verdict. Production remains on hold.
+The [fastest evaluator](docs/bench/anchor-evaluation.md) projects to
+2.07 hours per checkpoint against a 1.13-hour reference cadence.
+Only the single CPU worker passed the [5% slowdown limit](docs/bench/anchor-evaluation.md#concurrent-evaluation).
+That setting projects to 11.69 hours per checkpoint.
 
 > [!IMPORTANT]
 > The design doc is the source of truth. Decisions D1–D12 are pinned — if the code needs to
@@ -84,10 +88,10 @@ python3 scripts/bench_train_step.py --out docs/bench/m2-train-step.md
 
 ### M5 hardware protocol
 
-The [seven-point sweep](docs/bench/m5-leaf-batch.md) selected **batch 16**.
-Batch 64 was fastest at 674.86 games/GPU-hour. The preregistered rule
-sets the cutoff at 95% of that rate, or 641.11. Batch 16 was the
-smallest to qualify at 641.61. The full profile uses the 512/256/64
+The [seven-point sweep](docs/bench/m5-leaf-batch.md) selected **batch 32**.
+Batch 64 was fastest at 1882.90 games/GPU-hour. The preregistered rule
+sets the cutoff at 95% of that rate, or 1788.75. Batch 32 was the
+smallest to qualify at 1865.12. The full profile uses the 512/256/64
 schedule and drops fast-tier positions. An M3 run
 cannot resume under these settings. Use `--fork-from` for a new lineage.
 
@@ -124,8 +128,12 @@ exit code even if the remaining actors reached the target. Both verification
 and `--reuse` reject such a run. Start that point again in a fresh directory.
 
 The [independent run](docs/bench/m5-throughput.md) passed all 16 checks.
-It stored 5,603 positions/hour. Only one learner step fell in the timed
+It stored 15,754 positions/hour. Only one learner step fell in the timed
 window, so the replay-based schedule remains conditional.
+
+The [earlier M5 pass](https://github.com/oojBuffalo/alpha-games/blob/c26e8b68fc47c65c78b48a8bad8e557b7f3487b6/docs/bench/m5-throughput.md) and
+[evaluation preflight](docs/bench/m5_5-preflight.md) used placement scans.
+Keep those timings separate from the anchor-mask measurements.
 
 The measured floor is 450 games/GPU-hour. The checklist also requires
 the recorded 16 GB GPU, observed mixed precision, D6 simulation counts,

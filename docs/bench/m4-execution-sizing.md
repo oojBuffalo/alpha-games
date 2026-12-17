@@ -1,4 +1,4 @@
-# Evaluation worker sizing at S = 512
+# Placement-scan evaluation sizing at S = 512
 
 On 2026-12-13 UTC, four CUDA workers with two intra-op threads each played
 **86.787 games/hour**. This was the fastest CUDA setting under the
@@ -10,7 +10,7 @@ between those two settings.
 At that rate, the 624 games for member 2 would take **7.19 hours**.
 The [M4 reference run](m4-exit-bench.md) published members 1 and 2
 1.128 hours apart. All twelve projections exceed that gap. They also
-exceed the [M5 storage-based estimates](m5-throughput.md) of 2.28–3.05 h
+exceed the [M5 storage-based estimates](https://github.com/oojBuffalo/alpha-games/blob/c26e8b68fc47c65c78b48a8bad8e557b7f3487b6/docs/bench/m5-throughput.md) of 2.28–3.05 h
 between publishes. This suggests a backlog. Only actual publish samples
 can establish a §9 pin 11 lag breach.
 

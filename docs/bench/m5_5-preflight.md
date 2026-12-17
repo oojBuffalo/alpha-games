@@ -1,4 +1,4 @@
-# M5.5 evaluation preflight
+# M5.5 evaluation preflight with placement scans
 
 **Decision on 2026-12-14 — hold production.** No tested execution stayed
 within 5% of its training-only baseline. The closest was 6.84%. Keep
@@ -8,7 +8,7 @@ measurement.
 The [execution sweep](m4-execution-sizing.md) picked four CUDA workers
 with two intra-op threads each. In the matched test, active evaluation
 reduced training throughput by **30.24%**. This breaches the 5% limit
-in design §9 pin 11. The [M5 acceptance](m5-throughput.md) result still
+in design §9 pin 11. The [M5 acceptance](https://github.com/oojBuffalo/alpha-games/blob/c26e8b68fc47c65c78b48a8bad8e557b7f3487b6/docs/bench/m5-throughput.md) result still
 stands. That test measured self-play without an evaluation load.
 
 ## Paired observations
@@ -75,7 +75,7 @@ with 1,029 stored positions and measurement ended at game 326.
 | Observer monotonic | 171292.178478458 | 172449.702991704 | 1157.525 | 622.017 |
 
 Wall time gave a 3.41% higher rate on this repeat. Both rates exceed
-450. The [original verdict](m5-throughput.md) and [selection](m5-leaf-batch.md)
+450. The [original verdict](https://github.com/oojBuffalo/alpha-games/blob/c26e8b68fc47c65c78b48a8bad8e557b7f3487b6/docs/bench/m5-throughput.md) and [selection](https://github.com/oojBuffalo/alpha-games/blob/c26e8b68fc47c65c78b48a8bad8e557b7f3487b6/docs/bench/m5-leaf-batch.md)
 use the registered wall-clock rule. Batch 16 qualified by just 0.498
 games/GPU-hour. The sweep has no paired monotonic readings, so this
 repeat cannot establish how the seven candidates would rank on another

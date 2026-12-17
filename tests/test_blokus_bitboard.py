@@ -106,6 +106,23 @@ def test_micro_hand_positions_match_oracle(oracle_state):
         assert bitboard.legal_actions(s, player) == oracle.legal_actions(oracle_state, player)
 
 
+@pytest.mark.parametrize("config", [FULL_CONFIG, MICRO_CONFIG])
+@pytest.mark.parametrize("right_edge", [False, True])
+def test_diagonal_contact_does_not_wrap_at_board_edges(config, right_edge):
+    n = config.board_size
+    col = n - 1 if right_edge else 0
+    inner = n - 2 if right_edge else 1
+    corners = [(1, inner), (3, inner)]
+    engine = BitboardEngine(config)
+    codec = action_codec(config)
+    for blocked in range(3):
+        state = make_state(occ0=[(2, col)], occ1=corners[:blocked], inv0=[MONO], config=config)
+        expected = [codec.encode(r, c, MONO) for r, c in corners[blocked:]]
+        board = bb_state(state, n)
+        assert engine.legal_actions(board, 0) == expected
+        assert engine.has_legal_action(board, 0) == bool(expected)
+
+
 def test_place_matches_oracle_semantics():
     so = make_state(occ0=[(0, 0)], inv0=[MONO])
     sb = bb_state(so)
