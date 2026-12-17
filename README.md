@@ -133,6 +133,20 @@ genuine skipped turns, agreement between metrics and replay shards, and a
 clean bounded stop. A failure returns to §12 before production.
 The 100 games/hour projection floor belongs to M2.5.
 
+### Replay evidence
+
+Keep the whole `shards/` directory when moving a PCR run, including
+`replay-manifest.json` and `evicted/`. Before deleting a payload, the
+learner writes a small JSON record with the original game index and
+model version of each sample, the shard identity, the adapter fingerprint
+digest and a checksum. The record contains no planes or policy targets.
+
+Verification counts the available payloads first, including the last
+actor writes. Only a missing shard marked evicted can use its matching
+record. A run that already discarded an older shard without saving its
+identities lacks enough evidence for the D12 check. The verifier
+leaves the run untouched.
+
 `--verify-acceptance RUN_DIR` preserves the ten checks for an M3 run.
 On a PCR production run it also checks M5 evidence and rejects spike runs.
 Launch JSON uses schema 4. Stored config versions 1–3 migrate in memory

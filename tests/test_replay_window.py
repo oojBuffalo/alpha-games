@@ -410,8 +410,8 @@ def test_rescan_rejects_wrong_adapter_fingerprint(tmp_path):
     assert window.shard_entries == ()
 
 
-def test_fingerprint_and_invariant_validation_runs_only_at_ingest(tmp_path, monkeypatch):
-    """The checked reader (fingerprint + invariants) never re-runs post-ingest.
+def test_sampling_never_revalidates_live_shards(tmp_path, monkeypatch):
+    """The checked reader never re-runs for sampling, even on cache misses.
 
     Forces cache churn (``decoded_cache_size=1`` against two live shards) so
     every sampled batch below is guaranteed to decode a shard at least once
@@ -424,13 +424,13 @@ def test_fingerprint_and_invariant_validation_runs_only_at_ingest(tmp_path, monk
     _write_shard(tmp_path, "run", "a", 0, 3)
     _write_shard(tmp_path, "run", "b", 0, 3)
     window = ReplayWindow(tmp_path, TTT, capacity=1000, decoded_cache_size=1)
-    window.rescan()  # the one and only place read_shard should ever run
+    window.rescan()  # validate once before sampling
 
     call_count = {"n": 0}
 
     def counting_read_shard(*args, **kwargs):
         call_count["n"] += 1
-        raise AssertionError("read_shard (checked reader) must not run after ingest")
+        raise AssertionError("read_shard (checked reader) must not run while sampling")
 
     monkeypatch.setattr(replay_window_module, "read_shard", counting_read_shard)
 
