@@ -2705,7 +2705,7 @@ def run_watch_loop(
     # Verify already-complete cells too, before replacing execution.json or
     # starting a worker. Reopening pending cells alone would skip this evidence.
     published = published_eval_prefix(run_dir)
-    load_snapshot(
+    before = load_snapshot(
         run_dir,
         validate=lambda members, headers, hashes: validate_recorded_evaluation(
             run_dir,
@@ -2717,6 +2717,27 @@ def run_watch_loop(
             encoding=candidate_fingerprint,
         ),
     )
+    if published is not None and before.member_prefix < published[0]:
+        # The exclusive preflight above verified the bytes and headers of
+        # every displaced cell. Re-register them through the normal durability
+        # barriers before any monitor or report observes the recovered store.
+        versions = range(1, published[0] + 1)
+        for version in versions:
+            required = required_cell_ids(
+                version,
+                profile,
+                versions,
+                k_total,
+                config.forms,
+                lag_divisor=config.rung8_lag_divisor,
+                earliest=config.rung8_earliest_version,
+                eval_sims=config.eval_sims,
+            )
+            missing = [cid for cid in required if cid not in before.completed_cell_ids]
+            if missing:
+                register_member(run_dir, version, required)
+                for cid in missing:
+                    complete_cell(run_dir, cid)
     schedule = eval_schedule_path(run_dir)
     if not schedule.exists():
         _atomic_write_json(

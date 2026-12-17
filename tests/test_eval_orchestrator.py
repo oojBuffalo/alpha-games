@@ -1475,7 +1475,7 @@ def test_recovered_eval_validates_profile_before_play_even_without_a_member(tmp_
 
 
 @pytest.mark.parametrize("loss", ["manifest", "member", "status"])
-def test_published_prefix_survives_missing_bookkeeping(recovered_eval, loss):
+def test_published_prefix_survives_missing_bookkeeping(recovered_eval, loss, monkeypatch):
     root, config = recovered_eval
     manifest = root / "eval" / "manifest.json"
     before = verdict_path(root).read_bytes()
@@ -1498,6 +1498,14 @@ def test_published_prefix_survives_missing_bookkeeping(recovered_eval, loss):
     assert verdict_path(root).read_bytes() == before
     # Under the exclusive writer lock, the original files prove their
     # contents. Re-registration needs no games and preserves the fingerprint.
+    # Liveness and report hooks must not see the transiently shorter prefix.
+    monitor = eval_run._monitor_liveness
+
+    def checked_monitor(*args, **kwargs):
+        assert eval_run.load_analysis_snapshot(root).member_prefix == 2
+        return monitor(*args, **kwargs)
+
+    monkeypatch.setattr(eval_run, "_monitor_liveness", checked_monitor)
     result = run_watch_loop(root, config, FAST_PROFILE, GAME, single_pass=True)
     assert result.pairs_played == 0 and result.completed_members == (1, 2)
     assert _cell_bytes(root) == original
