@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import math
 import random
-from types import SimpleNamespace
 
 import pytest
 
@@ -38,23 +37,29 @@ def _searcher(game=TTT, num_simulations=1, seed=0, c=DEFAULT_C):
 # --- UCB1 selection: exact formula, untried-first, tie-break ------------------
 
 
+def _selection_node(actions, N, Q):
+    node = _searcher()._make_node(TTT.initial_state())
+    node.actions, node.N, node.Q = actions, N, Q
+    return node
+
+
 def test_select_edge_visits_untried_children_first_in_lowest_id_order():
     # actions 5 and 9 are untried (N=0); the tried action (2) must not be picked
     # even though it sits between them in the actions list.
-    node = SimpleNamespace(actions=[5, 2, 9], N=[0, 3, 0], Q=[0.0, 0.9, 0.0])
+    node = _selection_node(actions=[5, 2, 9], N=[0, 3, 0], Q=[0.0, 0.9, 0.0])
     s = _searcher()
     assert s._select_edge(node) == 0  # action id 5: lower than action id 9
 
 
 def test_select_edge_untried_order_is_by_action_id_not_list_position():
-    node = SimpleNamespace(actions=[9, 3, 7], N=[0, 0, 5], Q=[0.0, 0.0, 0.4])
+    node = _selection_node(actions=[9, 3, 7], N=[0, 0, 5], Q=[0.0, 0.0, 0.4])
     s = _searcher()
     assert s._select_edge(node) == 1  # action id 3 is untried and lowest
 
 
 def test_select_edge_exact_ucb1_formula_once_all_visited():
     # Hand-computed: c = sqrt(2), N = [4, 9], Q = [0.5, 0.6].
-    node = SimpleNamespace(actions=[0, 1], N=[4, 9], Q=[0.5, 0.6])
+    node = _selection_node(actions=[0, 1], N=[4, 9], Q=[0.5, 0.6])
     c = math.sqrt(2.0)
     log_total = math.log(13)
     score0 = 0.5 + c * math.sqrt(log_total / 4)
@@ -66,9 +71,66 @@ def test_select_edge_exact_ucb1_formula_once_all_visited():
 
 def test_select_edge_breaks_exact_ties_by_lowest_action_id():
     # Identical N and Q for both actions -> identical UCB1 scores exactly.
-    node = SimpleNamespace(actions=[9, 3], N=[5, 5], Q=[0.2, 0.2])
+    node = _selection_node(actions=[9, 3], N=[5, 5], Q=[0.2, 0.2])
     s = _searcher()
     assert s._select_edge(node) == 1  # action id 3, even though it is list index 1
+
+
+def test_selection_reuses_the_order_of_an_ascending_action_list(monkeypatch):
+    import core.uct as uct
+
+    calls = 0
+
+    def counted(*args, **kwargs):
+        nonlocal calls
+        calls += 1
+        return sorted(*args, **kwargs)
+
+    monkeypatch.setattr(uct, "sorted", counted, raising=False)
+    s = _searcher()
+    node = s._make_node(TTT.initial_state())
+    s._expand(node)
+    ids = list(node.actions)
+    for action in sorted(ids):
+        i = s._select_edge(node)
+        assert node.actions[i] == action
+        # Selection alone must not consume the edge before backup.
+        assert s._select_edge(node) == i
+        node.N[i] += 1
+    assert node.actions[s._select_edge(node)] == min(ids)
+    assert node.actions == ids
+    assert calls <= 1
+    assert isinstance(node.order, range)
+
+
+def test_selection_matches_a_full_scan_through_the_first_and_later_visits():
+    s = _searcher()
+    rng = random.Random(371)
+    for size in (1, 2, 9, 414, 828):
+        node = s._make_node(TTT.initial_state())
+        node.actions = rng.sample(range(17836), size)
+        node.N = [0] * size
+        node.Q = [0.0] * size
+        initial = node.actions.copy()
+        for step in range(size + 125):
+            if step < size:
+                expected = min(
+                    (i for i in range(size) if not node.N[i]), key=node.actions.__getitem__
+                )
+            else:
+                log_total = math.log(sum(node.N))
+                expected = max(
+                    range(size),
+                    key=lambda i: (
+                        node.Q[i] + s.c * math.sqrt(log_total / node.N[i]),
+                        -node.actions[i],
+                    ),
+                )
+            assert s._select_edge(node) == expected
+            n = node.N[expected]
+            node.N[expected] += 1
+            node.Q[expected] = (n * node.Q[expected] + rng.choice((-1, 0, 1))) / (n + 1)
+        assert node.actions == initial
 
 
 # --- player-aware backup (mirrors tests/test_pass_backup.py) ------------------

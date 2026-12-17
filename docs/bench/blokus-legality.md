@@ -337,3 +337,69 @@ Isolating the host work shows a 22% and 32% time saving at caps 1 and
 32 respectively. With the full CPU network the medians moved by about
 1% or less. Neither result establishes the impact on a CUDA actor or
 on the concurrent workload.
+
+## Reusing action order in UCT
+
+The frozen rung 4 still performs 1,000 simulations for every move and
+breaks ties by action ID. Once a node expands, its legal list stays
+fixed and backup can only increase the visit counts. Keep the indices
+in ascending action order and advance past visited edges once. Selecting
+an edge without backing it up leaves the same edge available. Preserve
+the adapter's original storage order, even with unsorted IDs.
+
+In a Blokus playout, draw the same uniform rank as before. For rank zero,
+isolate the lowest set bit. For other ranks, enclose the action mask in
+a power-of-two range, split in halves and subtract the lower count only
+when taking the upper half. Finish with a byte lookup. The cached split
+masks depend on the bit width alone.
+
+### Correctness
+
+I repeated the [five-board replay](#independent-replay) above. The
+independent grid implementation agreed at every rank of every draw
+across 3,500 games. That covered all 1,196,736 legal IDs, 22,245 plies,
+5,345 rank-zero draws and 990 skipped turns. The chosen action, RNG
+state, occupation, inventory and completion flags agreed at each move.
+Every terminal state, utility and training target matched.
+
+I also replayed the [recorded pairs](https://github.com/oojBuffalo/alpha-games/blob/1e16964a020ad85074f7541b93d186e6388bc175/docs/bench/frozen-cuda-replay.json)
+against rungs 1–4. I supplied the recorded neural moves, instantiated
+each opponent with its own derived seed and applied the opening filter
+in game two. All 367 opponent decisions matched, including all 97 UCT
+searches. Both engines agreed on legality, state and terminal outcome
+across the 672 plies. This replay leaves the network path unmeasured.
+
+### Timings on the M3 Pro
+
+Repeat the [local control](#local-control) against
+[`9280355`](https://github.com/oojBuffalo/alpha-games/commit/9280355300859d446a55065077272d097f6a7c74)
+with CPython 3.12.10, once normally and once with the opening balancer
+for the first legal action. Start a fresh process per build per trial
+and run the baseline first on odd trials. Initialize the tables with a
+separate playout before timing. Each value is the sum of three search
+times in seconds. Some trials overlapped other CPU tests.
+
+| Trial | Ordinary before | Ordinary after | Balanced before | Balanced after |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 0.46444 | 0.37880 | 0.47218 | 0.38090 |
+| 2 | 0.47429 | 0.36780 | 0.48853 | 0.38762 |
+| 3 | 0.48664 | 0.36074 | 0.48872 | 0.38089 |
+| 4 | 0.48181 | 0.36069 | 0.47855 | 0.38070 |
+| 5 | 0.46500 | 0.35293 | 0.48150 | 0.37245 |
+| 6 | 0.46873 | 0.35223 | 0.48040 | 0.37383 |
+| 7 | 0.46333 | 0.37553 | 0.47777 | 0.37232 |
+| 8 | 0.46481 | 0.35227 | 0.47332 | 0.37056 |
+| Median | 0.46686 | 0.36071 | 0.47947 | 0.37726 |
+
+Median time fell by **22.74%** and **21.32%** respectively. For both
+settings the selected actions remained 393, 761 and 570. The comparisons
+covered the final RNG state and, throughout each tree, the mover, terminal
+and expansion flags, ordered actions, visits, value sums, action values
+and child indices. All 48 search comparisons matched.
+
+The six trees each contained 1,001 nodes. Ascending actions used one
+`range` per expanded node. In the widest measured case the 359 ranges
+occupied 17,232 bytes by `sys.getsizeof`, excluding the two new slots
+per node. No order survives into the next search. The M5 training actors
+use PUCT and do not run these searches. Measure concurrent evaluation
+on the target host separately.

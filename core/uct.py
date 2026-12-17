@@ -48,6 +48,8 @@ class _UCTNode:
         "is_terminal",
         "to_play",
         "actions",
+        "order",
+        "first_untried",
         "N",
         "W",
         "Q",
@@ -62,6 +64,8 @@ class _UCTNode:
         # always leaves and never provide a parent-mover on any backup path).
         self.to_play = to_play
         self.actions: list[Action] = []
+        self.order: range | list[int] | None = None
+        self.first_untried = 0
         self.N: list[int] = []
         self.W: list[float] = []
         self.Q: list[float] = []
@@ -183,15 +187,28 @@ class UCTSearcher:
         ``Q(a) + c * sqrt(ln(sum(N)) / N(a))`` over the parent's total child
         visits, ties broken by lowest action id.
         """
-        order = sorted(range(len(node.actions)), key=lambda i: node.actions[i])
-        for i in order:
-            if node.N[i] == 0:
+        # Edges are fixed after expansion. Keep action storage in adapter order.
+        if node.order is None:
+            indices = range(len(node.actions))
+            # The usual ascending list needs no second list of indices.
+            node.order = (
+                indices
+                if node.actions == sorted(node.actions)
+                else sorted(indices, key=node.actions.__getitem__)
+            )
+        order = node.order
+        visits, values = node.N, node.Q
+        # Only backup increments visits. Never advance past an untried edge.
+        while node.first_untried < len(order):
+            i = order[node.first_untried]
+            if not visits[i]:
                 return i
-        log_total = math.log(sum(node.N))
+            node.first_untried += 1
+        log_total = math.log(sum(visits))
         best_i = order[0]
-        best_score = node.Q[best_i] + self.c * math.sqrt(log_total / node.N[best_i])
+        best_score = values[best_i] + self.c * math.sqrt(log_total / visits[best_i])
         for i in order[1:]:
-            score = node.Q[i] + self.c * math.sqrt(log_total / node.N[i])
+            score = values[i] + self.c * math.sqrt(log_total / visits[i])
             if score > best_score:  # strict: first (lowest-id, by `order`) max wins ties
                 best_i, best_score = i, score
         return best_i
