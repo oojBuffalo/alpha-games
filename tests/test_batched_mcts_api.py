@@ -8,6 +8,7 @@ the serial engine bit for bit" is checked against that engine and not against it
 from __future__ import annotations
 
 import hashlib
+import math
 import random
 
 import numpy as np
@@ -738,6 +739,11 @@ EVALUATION_FAILURES = {
     "value-nan": (lambda good: [*good[:-1], (float("nan"), None)], ValueError, "finite"),
     "value-inf": (lambda good: [*good[:-1], (float("-inf"), None)], ValueError, "finite"),
     "value-out-of-range": (lambda good: [*good[:-1], (1.5, None)], ValueError, r"\[-1, 1\]"),
+    "priors-all-masked": (
+        lambda good: [*good[:-1], (0.0, dict.fromkeys(range(4), -math.inf))],
+        ValueError,
+        "finite",
+    ),
     "priors-nan": (lambda good: [*good[:-1], (0.0, {0: float("nan")})], ValueError, "finite"),
     "priors-inf": (lambda good: [*good[:-1], (0.0, {1: float("inf")})], ValueError, "finite"),
     "result-not-a-pair": (lambda good: [*good[:-1], (0.0,)], ValueError, "unpack"),
@@ -866,3 +872,41 @@ def test_batched_search_draws_root_noise_once_per_root_incarnation():
     assert m.root.P != clean
     # ...before its first batch selects: that batch's evaluation already sees the new mix.
     assert rec.root_priors[seen] == m.root.P
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        {7: -math.inf, 2: 0.0, 5: 1.0},
+        {2: 0.0, 5: 1.0, 7: -math.inf},
+        {7: -math.inf, 5: 1.0},
+        {7: -math.inf, 8: math.nan, 5: 1.0},
+    ],
+)
+def test_priors_follow_the_legal_order_and_ignore_other_logits(raw):
+    priors = MCTS(TicTacToe())._priors([7, 2, 5], raw)
+    total = 1.0 + math.exp(-1.0)
+    assert priors == [0.0, math.exp(-1.0) / total, 1.0 / total]
+
+
+def test_prior_gather_respects_mapping_overrides():
+    class Masked(dict):
+        def get(self, action, default):
+            return -math.inf if action == 2 else super().get(action, default)
+
+    assert MCTS(TicTacToe())._priors([2, 5], Masked({2: 1.0, 5: 1.0})) == [0.0, 1.0]
+
+
+@pytest.mark.parametrize("bad", [math.nan, math.inf, -math.inf])
+def test_invalid_ordered_logits_fail_and_allow_a_fresh_retry(bad):
+    game = TicTacToe()
+    raw = dict.fromkeys(game.legal_moves(game.initial_state()), bad)
+    tree = MCTS(game, evaluate=lambda *_: (0.0, raw))
+    with pytest.raises(ValueError, match="finite"):
+        tree.run(1, game.initial_state())
+    assert tree.completed_simulations == 0
+    _assert_no_residue(tree.root)
+    raw[4] = 0.0
+    raw.update(dict.fromkeys(raw.keys() - {4}, -math.inf))
+    tree.run(1)
+    assert tree.root.P == [float(a == 4) for a in tree.root.actions]
