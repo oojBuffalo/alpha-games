@@ -47,3 +47,27 @@ execution grid, trial order, coverage rule and 5% limit from the
 [previous plan](frozen-cuda-evaluation.md#execution-and-decisions-set-before-the-grid).
 Record both the October sizing comparison and the new publish interval.
 A successful short search alone cannot qualify production.
+
+### Validation source
+
+Start with `b0695d1`, the [actor comparison build](https://github.com/oojBuffalo/alpha-games/blob/c74b77bcdb842d620145368e251f2eff1b6d4d6b/docs/bench/actor-hardware.md#source).
+Merge [the transfer change](https://github.com/oojBuffalo/alpha-games/commit/ff4f81b08832139855c54e9c3b1a2c03bda0dfb7),
+which includes [the four previous training comparisons](https://github.com/oojBuffalo/alpha-games/blob/1e16964a020ad85074f7541b93d186e6388bc175/docs/bench/frozen-cuda-evaluation.md#training-with-evaluation-active).
+In this combined build (`2434e69`), only the captured network path
+differs from the actor build in the executable trees. Verify with
+`git rev-parse HEAD:core HEAD:games HEAD:scripts HEAD:configs`.
+
+```text
+dd37e85f299e920fc60c7ef0bf783be0355cb8c7
+1369a4268a5875891ca7a74e1520431b744a4fc2
+a467a8952717147d40a2841e5d3a5932c3cfe638
+48791e1caed3cbd0ad9625d256e0dcbfa965210d
+```
+
+The branch passed 2,047 Mac tests with seven CUDA skips. On the RTX
+host all 126 evaluator and evaluation-agent tests passed on the
+combined build. For each of the two head layouts, the regression
+tests counted one read of length 1 + the legal count for reversed,
+single, empty and full action lists. A separate scalar read would
+fail the test. The CUDA replay results agreed with eager evaluation
+for two distinct checkpoints per layout.
