@@ -233,12 +233,13 @@ Blokus Duo declares a **Klein four-group**: identity, 180° rotation, main-diago
 **Computing the fit (pin 6).** Each production report uses the point
 estimate and 1,999 bootstrap fits. A coordinate update still brackets the
 target score and preserves the result of the original 80 bisections.
-A Newton estimate may predict the first 48 decisions. Accept them only
-when the ordinary expected-score calculation at the two resulting
-endpoints verifies every skipped comparison by monotonicity. The lower
-score must be strictly below the target and the upper score at least the
-target. Otherwise use the original bracket and all 80 steps. Once a
-midpoint rounds to an endpoint, further halvings give that same result.
+A Newton estimate may locate a smaller bracket inside the original.
+Use it only when the original expected-score sum is strictly below
+the target at the lower endpoint and at least the target at the upper
+endpoint, and [both searches reach the same adjacent floats](../docs/bench/elo-reporting.md#why-the-final-midpoint-is-unchanged)
+within 80 halvings. The midpoint then rounds to one endpoint and
+cannot change. Keep the original bracket, expansion and 80 steps
+for misses, small magnitudes and values outside the proved range.
 
 Keep the original agent and summation order, virtual draw, warm starts,
 coordinate convergence criterion and bootstrap streams. The [full comparison](../docs/bench/elo-reporting.md) matched the

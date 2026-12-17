@@ -7,11 +7,101 @@ estimate and once for each of 1,999 paired bootstrap replicates.
 Game benchmarks exclude this work. A slow report can still delay
 evaluation of the next member.
 
-## Same bisection result
+## Locating the crossing
+
+The solver uses up to five Newton steps to predict a rating. The
+prediction can be wrong. Score it with the ordinary sum and walk
+toward the crossing in steps of 1, 2, 4, 8, 16, 32 and 64 times the
+spacing at the estimate. Stop on the first change of comparison.
+This brackets the exact threshold even if several ratings give
+the same rounded expected score. A tie always belongs to the upper
+side. Both endpoints must be inside the original bracket.
+
+Keep the original 80 bisections when either bound on magnitude
+fails, a probe would leave the bracket or no crossing is found.
+That includes any case requiring bracket expansion. The solver
+does not use an error tolerance to accept a predicted rating.
+
+## Why the final midpoint is unchanged
+
+In either bracket the lower score is strictly below the target and
+the upper score is greater than or equal to it. As in the earlier
+shortcut, monotonicity keeps the same first representable rating
+that reaches the target. Once the endpoints are adjacent, the
+rounded midpoint is fixed. The iteration limit matters near zero,
+where 80 halvings can end before this happens.
+
+1. The current rating has magnitude at most 8,192. Both brackets
+   lie within ±16,384 and start at most 1,600 points wide. Each
+   rounded midpoint adds at most 2⁻⁴⁰ to half the previous width.
+   After 60 halvings the width is below 2⁻³⁸.
+2. The prediction has magnitude between 2 and 8,192. The walk
+   stays within 127 spacings of this value. The crossing therefore
+   has magnitude above 1. By step 60 the remaining interval, if
+   still open, is far from zero. Its smallest representable spacing
+   `h` is at least 2⁻⁵². Even across a power of two the largest
+   spacing is at most `2h`.
+3. At most 2¹⁴ units of `h` remain. Each further halving adds at
+   most one unit of rounding to half the width. After 16 more
+   halvings fewer than three units remain. Two units are either
+   one gap or two equal gaps. One further step suffices in the
+   latter case. Both searches have reached the same adjacent
+   endpoints by step 77.
+
+## Checks on the smaller bracket
+
+Run the [reproduction command](#reproduce-one-scenario) below on CPython
+3.12.10, Apple M3 Pro. Each trial replays all 438 cells with 24 pairs
+apiece and fits all 94 ratings on the point sample and every bootstrap
+replicate. The same byte ordering reproduced all three digests below.
+The timings include the fit and resampling. Each is one observation
+with other local tests active. The earlier timings came from a separate
+run on December 14.
+
+| Final assumed Elo | Seconds on December 17 | Ratings matching the 80-step reference |
+| ---: | ---: | ---: |
+| 900 | 270.49 | 188,000 / 188,000 |
+| 1,300 | 315.14 | 188,000 / 188,000 |
+| 1,800 | 388.79 | 188,000 / 188,000 |
+
+A separate scalar comparison checked 109,720 coordinates per interpreter
+on CPython 3.11.12, 3.12.10, 3.13.5 and 3.14.0. It included neighboring
+floats at powers of two, nearly tied scores, bracket expansion and large
+warm starts. The new solver, the earlier shortcut and the original
+80 steps matched exactly within each interpreter. The expected-score
+sum can differ across Python versions.
+
+### Full report with draws
+
+The CLI check used an entirely synthetic store. Starting from the
+1,300 trajectory below, for each game draw a uniform random number
+and award half a point if it is below 0.1. Otherwise use a second
+uniform draw to award a win with probability `p`. Store the two-game
+sum under the cell's seed and pair index using the normal writer.
+Use one-ply placeholder game records. With the last cell still open
+the snapshot covered 29 members, excluded member 30 and reported
+no contrast. After completion all 10,512 pair records were present.
+
+Run `scripts/run_eval.py <config> --report` against this same snapshot,
+with evaluation seed 271828 and 1,999 resamples. The earlier code
+at `81bc020` took 546.70 seconds and the smaller bracket took 259.41
+seconds. Both commands emitted byte-identical terminal output,
+Elo curves and verdicts, including the confidence intervals, trend
+and decision. These synthetic reports exercise calculation only.
+No played game, production score or liveness observation came from them.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Snapshot fingerprint | `6652f8cf6f509f38fcbdf4501a50230d1157a183994b08c535f5f68a95f08480` |
+| Curve | `6882515d6c760bb497035c7fe606af8dac812ed24b217fabb5da3930bf3008dc` |
+| Verdict | `a7d012ab01ecd3e1ba54dd34f3ae493d8598eceba0a1ea33ce36c59a62dc3a6a` |
+| Terminal output | `b0a7f02bab0dc2d65dae606b02c267e45fa31af4db83391f88cf3ff50643f9e7` |
+
+## Earlier shortcut in [#129](https://github.com/oojBuffalo/alpha-games/pull/129)
 
 Each coordinate update searches for the rating whose expected score
 matches its observed score, holding all other ratings fixed. In
-[the fitter](../../core/elo.py), up to five Newton steps predict which
+[the earlier fitter](https://github.com/oojBuffalo/alpha-games/blob/81bc020a7aec57af8b60320cfc6faa7c7de71c88/core/elo.py), up to five Newton steps predict which
 half to take in each of the first 48 bisections. The estimate itself
 never becomes a rating.
 
@@ -24,7 +114,7 @@ an exact tie. On a miss the fitter starts over from the untouched
 bracket. Once a midpoint rounds to an endpoint, either update yields
 the same final midpoint.
 
-## Full synthetic schedules
+## Full synthetic schedules on December 14
 
 On 2026-12-14 UTC, the CPU test used CPython 3.12.10 on an Apple M3 Pro
 and the three illustrative trajectories from the
