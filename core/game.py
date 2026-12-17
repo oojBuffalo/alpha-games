@@ -164,9 +164,11 @@ class Game(ABC):
     def legal_moves(self, state: State) -> Sequence[Action]:
         """Return the sparse list of legal action ids. Nonempty at nonterminal states."""
 
-    def sample_legal_move(self, state: State, rng: Random) -> Action:
-        """Draw a uniform rollout move. Overrides must preserve action order and RNG state."""
-        return rng.choice(list(self.legal_moves(state)))
+    def uniform_rollout(self, state: State, rng: Random) -> State:
+        """Play to terminal with uniform moves, preserving move order and RNG consumption."""
+        while not self.is_terminal(state):
+            state = self.apply(state, rng.choice(list(self.legal_moves(state))))
+        return state
 
     @abstractmethod
     def apply(self, state: State, action: Action) -> State:

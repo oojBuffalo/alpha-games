@@ -1,11 +1,11 @@
 """BlokusDuo adapter: the ``Game`` contract over an interchangeable rules engine.
 
-The adapter owns the §6.1 pass-invariant normalization — engines only place
-pieces and report legality/scores. Forced passes are realized by *skipping* the
-blocked player (no pass action in the ``H×W×K`` head): ``apply`` hands the move
-to the first of [opponent, mover] with a legal action, else marks the state
-terminal. Blocking is monotone in Blokus, but that is an adapter-level fact —
-core never assumes it.
+The adapter owns the §6.1 pass-invariant normalization for individual moves.
+The optional bitboard rollout applies the same rule within a single playout.
+Forced passes skip the blocked player. ``apply`` hands the move to the
+first of [opponent, mover] with a legal action, else marks the state
+terminal. The ``H×W×K`` head needs no pass action. Only the Blokus
+adapter may rely on monotone blocking.
 
 The engine (oracle or bitboard) is injected so the whole contract battery and
 the differential fuzz can run against either implementation [F8]. Since M2.5 the
@@ -142,12 +142,12 @@ class BlokusDuo(Game):
     def legal_moves(self, state: State) -> Sequence[Action]:
         return self._engine.legal_actions(state, state[_TO_PLAY])
 
-    def sample_legal_move(self, state: State, rng: Random) -> Action:
-        """Use the bitboard sampler when available. The grid oracle uses its list."""
-        sample = getattr(self._engine, "sample_legal_action", None)
-        if sample is None:
-            return super().sample_legal_move(state, rng)
-        return sample(state, state[_TO_PLAY], rng)
+    def uniform_rollout(self, state: State, rng: Random) -> State:
+        """Bound the placement tables to standard boards. The oracle uses ordinary moves."""
+        rollout = getattr(self._engine, "uniform_rollout", None)
+        if rollout is None or self._board_size > FULL_CONFIG.board_size:
+            return super().uniform_rollout(state, rng)
+        return rollout(state, rng)
 
     def apply(self, state: State, action: Action) -> State:
         """Place for the mover, then normalize ``to_play``/``terminal`` (§6.1).

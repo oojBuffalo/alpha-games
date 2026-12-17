@@ -106,6 +106,9 @@ bounded run.
 
 ## Uniform UCT rollouts on CPU
 
+This section records the ranked sampler through `dfa16b9`. The
+[incremental rollout](#incremental-uniform-rollouts) builds on it.
+
 The fixed rung-4 rollout needs one uniformly chosen move. A bit in a
 temporary integer now represents one legal action ID. The sampler
 intersects remaining pieces with placements covering a contact square,
@@ -203,3 +206,67 @@ All 50 network values and legal logit maps agreed. All six selected
 moves, visit maps and action values agreed on every repeat with each
 evaluator. These timings cover individual searches. The production
 decision still requires the full hardware sweep and matched preflight.
+
+## Incremental uniform rollouts
+
+UCT still expands a node using its sorted move list. For each random
+playout, initialize two sets per player. A free placement uses a piece
+in hand and avoids occupied cells and the player's own side neighbors.
+A legal placement also touches a corner or, before that player's first
+move, covers a start square.
+
+The free set can only shrink. After a move, remove all placements using
+the spent piece or covering a newly blocked cell. Retain previous legal
+contacts except on the first move, add the new corner contacts and
+intersect with the smaller free set. The opponent loses only overlaps.
+A blocked opponent has no way to gain a contact, so the mover continues
+if possible. Both sets expire at the end of the playout.
+
+The [rollout tests](../../tests/test_blokus_rollouts.py) compare every
+rank along seeded games with the independent cell-grid oracle, then
+restart playouts from each prefix of a separate game. The same suite
+covers mirrored openings, a completed board, monomino-last scoring,
+subsets without a monomino and the list fallback above size 14.
+
+### Independent replay
+
+On 2026-12-17 UTC, restart two Python RNGs at seed 4096 for each board.
+Continue the streams across games. At every draw, compare the entire
+legal action mask to the grid oracle, the selected ID and RNG state to
+its ordered list draw, and the resulting occupancies, inventories and
+completion flags. Compare the player and pass decision on the next
+draw and the complete state and scores at termination.
+
+| Board | Games | Moves | Skips | Legal IDs checked |
+| --- | ---: | ---: | ---: | ---: |
+| 14×14 full | 150 | 4,066 | 241 | 964,131 |
+| 5×5 micro | 2,500 | 15,460 | 733 | 201,359 |
+| 5×5 with I2 and V3 | 500 | 1,948 | 0 | 10,372 |
+| 4×4 with I1 | 100 | 200 | 0 | 300 |
+| 3×3 with all pieces | 250 | 571 | 16 | 20,574 |
+| **Total** | **3,500** | **22,245** | **990** | **1,196,736** |
+
+All comparisons matched. Use the start squares in the test fixtures.
+
+### Local search timings
+
+Use the [fixed positions and search seeds](#local-control) on the same
+M3 Pro and Python 3.12.10. Run six repetitions in fresh processes,
+alternating which build starts. Exclude imports and table construction.
+The second row wraps both boards with the start-square balancer for the
+first legal opening.
+
+| Three 1,000-simulation searches | Ranked at `dfa16b9`, median s | Incremental, median s | Speedup |
+| --- | ---: | ---: | ---: |
+| Ordinary | 1.156 | 0.483 | 2.40× |
+| Balanced | 1.175 | 0.512 | 2.30× |
+
+The selected IDs remained 393, 761 and 570. All ordered root actions,
+visits, value sums, action values and final random streams matched on
+every repeat. Building the full-board table took a median 18 ms, up
+from 11 ms. Its reachable objects occupied 5,204,652 bytes, up from
+959,300, summing `sys.getsizeof` once per distinct object including
+references also held by the placement tables. One configuration stays
+cached per worker. These CPU timings cover only the UCT opponent.
+The complete hardware trials must measure the effect on evaluation
+and concurrent training separately.

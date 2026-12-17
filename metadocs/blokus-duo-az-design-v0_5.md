@@ -193,19 +193,23 @@ The **network predicts** an expected outcome from the mover's perspective; a **t
 
 **2026-12-14 implementation note.** The perft generator retains the per-placement tables below. The live engine evaluates the same predicates for all in-bounds anchors of an orientation together. Intersect the codec's valid anchors with those covering a contact cell and remove anchors covering occupied cells or an orthogonal neighbor of an own cell. Mask the left and right columns before shifting horizontally to avoid row wrap. Opening contacts use the start squares. Preserve ascending action IDs and let pass detection stop after the first legal anchor. [Equivalence and local UCT timings](../docs/bench/blokus-legality.md) preceded a [fresh hardware sweep](../docs/bench/m5-leaf-batch.md) under [the registered protocol](https://github.com/oojBuffalo/alpha-games/pull/123). No rule, search budget, target, seed or checkpoint format changes.
 
-**Uniform rollouts.** UCT needs only one legal move during a rollout.
-The optional `Game.sample_legal_move(state, rng)` must give the same move
-and leave the same random stream as `rng.choice(list(legal_moves(state)))`.
-A restricted opening must sample from the filtered list. Other games can
-keep the default implementation.
+**Uniform rollouts.** UCT may delegate a playout to
+`Game.uniform_rollout(state, rng)`. The default repeatedly applies
+`rng.choice(list(legal_moves(state)))` until terminal. An override must
+preserve every action in order, forced passes, the terminal state and
+the final random stream. An opening restriction applies before the first
+draw. The search still owns the reference player and utility readout.
 
 For the Blokus bitboard, index the existing placements by covered square
-and piece. Form the set of legal action IDs by requiring a contact,
-excluding all blocked squares and intersecting the remaining inventory.
-Draw a rank and select its set bit in ascending action order. Only the
-rollout uses this temporary set. Search edges stay sparse. Do not retain
-positions between moves. Check each rank against the sorted legal list,
-then compare full UCT root statistics and final RNG states before timing.
+and piece. During one playout, track the unblocked placements of the
+remaining pieces for each side and the subset with a valid contact.
+Each placement can only remove options for the opponent. For the mover,
+retire the piece, reject occupied cells and own side neighbors, and add
+new corner contacts. The first placement replaces the start-square
+condition. Draw a rank and select its set bit in ascending action order.
+Discard both sets at the end of the rollout. Keep search edges sparse.
+Check every rank against the grid oracle and compare seeded search
+statistics and final random streams before timing.
 
 196-bit board (one Python int for dev; 4×uint64 for a compiled hot path). Per in-bounds action precompute `piece_id, orientation_id, anchor, placement_bb, orthogonal_halo_bb, diagonal_halo_bb`. Post-opening legality:
 ```
