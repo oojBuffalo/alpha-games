@@ -8,6 +8,7 @@ report. Pair records still go through the normal ordered cell appender.
 
 from __future__ import annotations
 
+import gc
 import json
 import multiprocessing
 import selectors
@@ -60,10 +61,19 @@ def _worker(ports: list[Connection], prepare: Callable[[Exchange], Play], thread
     if torch.get_num_threads() != threads:
         raise EvalWorkerError("worker did not apply the requested torch thread count")
     lanes = [threading.Thread(target=_lane, args=(port, prepare)) for port in ports]
-    for lane in lanes:
-        lane.start()
-    for lane in lanes:
-        lane.join()
+    # Several live search trees share the same process. Walking them at
+    # every small allocation burst stalls all lanes. Leave cyclic GC on
+    # and preserve a disabled or already higher threshold.
+    prior = gc.get_threshold()
+    try:
+        if prior[0]:
+            gc.set_threshold(max(prior[0], 80_000), *prior[1:])
+        for lane in lanes:
+            lane.start()
+        for lane in lanes:
+            lane.join()
+    finally:
+        gc.set_threshold(*prior)
 
 
 class _Task(NamedTuple):

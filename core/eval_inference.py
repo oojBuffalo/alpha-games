@@ -85,11 +85,11 @@ class _Row(NamedTuple):
 
 
 def _independent_forward(net: Network, inputs: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
-    """Use row-wise kernels at the two boundaries that changed FP32 results on the target."""
+    """Keep the stem at widths up to four and run the value convolution row by row."""
     if len(inputs) == 1:
         return net(inputs)[:2]
-    if len(inputs) == MAX_GROUP:
-        stem = torch.cat([net.stem(x) for x in inputs.split(1)])
+    if len(inputs) > 4:
+        stem = torch.cat([net.stem(x) for x in inputs.split(4)])
     else:
         stem = net.stem(inputs)
     trunk = net.blocks(stem)
