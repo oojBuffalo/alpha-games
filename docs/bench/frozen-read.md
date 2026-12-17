@@ -163,3 +163,74 @@ at the October cadence alone would leave production on hold.
 | CUDA | 2 | 1 | 18 | 468 |
 | CUDA | 1 | 1 | 10 | 260 |
 | CUDA | 1 | 2 | 10 | 260 |
+
+## Training with evaluation active
+
+Each trial ran training alone, then repeated it with evaluation active
+from an independent copy of the same snapshot. The starting counts
+were 16 games and 4 learner steps. We timed 200 games after 50 new
+completions, from count 66 through count 266. Each rate is 720,000
+divided by the monotonic elapsed seconds. A loss strictly above 5%
+breaches §9 pin 11. The two step counts are changes within those windows.
+
+| Evaluation | OFF games/GPU-h | ON games/GPU-h | Slowdown | Steps OFF / ON | Verdict | Evidence |
+| --- | ---: | ---: | ---: | ---: | --- | --- |
+| CUDA 4 × 1 | 4844.51 | 3169.13 | 34.58% | 21 / 21 | Breach | [Windows](amp-cuda-w4-t1.json) |
+| CUDA 4 × 2 | 4947.30 | 3127.12 | 36.79% | 20 / 22 | Breach | [Windows](amp-cuda-w4-t2.json) |
+| CUDA 2 × 2 | 4874.76 | 4148.14 | 14.91% | 23 / 20 | Breach | [Windows](amp-cuda-w2-t2.json) |
+| CUDA 2 × 1 | 4852.40 | 4087.58 | 15.76% | 22 / 21 | Breach | [Windows](amp-cuda-w2-t1.json) |
+| CUDA 1 × 1 | 4849.78 | 4480.25 | 7.62% | 22 / 21 | Breach | [Windows](amp-cuda-w1-t1.json) |
+| CUDA 1 × 2 | 4800.68 | 4504.05 | 6.18% | 20 / 23 | Breach | [Windows](amp-cuda-w1-t2.json) |
+
+### Independent checks
+
+The wall-clock cross-check uses the timestamps of the same completions
+across the four actor logs. For an evaluation call covering [A, B] with
+measured play duration D, B − D is the latest possible start and A + D
+the earliest possible end. The margins below use those bounds. Each
+evaluation game count covers the complete benchmark call, including
+play outside the measured training window.
+
+| Evaluation | OFF wall games/h | ON wall games/h | Eval games | Before, s | After, s |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| CUDA 4 × 1 | 4993.33 | 3261.36 | 624 | 51.077 | 1130.882 |
+| CUDA 4 × 2 | 5076.24 | 3217.78 | 624 | 51.335 | 1125.438 |
+| CUDA 2 × 2 | 5040.21 | 4263.94 | 468 | 44.465 | 1233.091 |
+| CUDA 2 × 1 | 5012.59 | 4201.46 | 468 | 44.610 | 1223.469 |
+| CUDA 1 × 1 | 5013.00 | 4620.95 | 260 | 44.008 | 1260.064 |
+| CUDA 1 × 2 | 4931.43 | 4649.13 | 260 | 44.609 | 1261.132 |
+
+The largest boundary detection delay was 27.907 ms. Clock spans
+differed by at most 3.28277%. This difference does not enter the
+verdict. The independent audit matched every boundary
+to its learner counter and durable actor record and checked the closed
+training segments, AMP state and original input hashes. Recomputing
+each verdict from its JSON on the Mac gave the same result.
+
+### Decision
+
+All six settings that met the October timing target exceeded the
+5% training slowdown limit.
+CUDA 1 × 2 came closest at 6.18%. This concludes the registered
+comparisons for this build.
+
+The trials played 2,704 evaluation games in all, separate from the
+312 games in the sizing grid. The evaluator continued after each
+training window to finish its assigned pairs. Its complete call
+duration includes that extra play. Dividing the complete game count
+by the shorter training interval would overstate the evaluation rate.
+
+Even without concurrent training the fastest sample reached
+1,638.36 games/hour. Holding that rate for the October mix
+would take 22.85 minutes to score a 624-game member.
+The corrected learner averaged 18.24 minutes between publications.
+Later members add games between two search agents. The 720-game
+estimate assumes constant cost per game and leaves out report fitting.
+The preflight supports neither a production launch nor a claim about
+lag across all 30 members.
+
+M5 passed. Keep production on hold. Test independent
+searches sharing a frozen forward pass, keeping one outstanding leaf
+per search. Compare full-precision values, legal logits, actions,
+visits and outcomes against the serial control before repeating sizing
+and the paired comparison on a new execution.
