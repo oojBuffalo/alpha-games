@@ -204,20 +204,66 @@ def require_recorded_eval_config(run_dir: Path | str) -> None:
         raise ValueError("missing eval/config.json for a recorded evaluation, restore the original")
 
 
+def published_eval_prefix(run_dir: Path) -> tuple[int, str] | None:
+    """Read an existing verdict and its immutable curve before reading the manifest.
+
+    Matching the content-addressed curve distinguishes a known evidence
+    prefix from a missing or broken report that the harness can regenerate.
+    No path from a verdict is opened directly.
+    """
+    if not _has_watch_record(run_dir):
+        return None
+    try:
+        verdict = json.loads(verdict_path(run_dir).read_bytes())
+        if not isinstance(verdict, dict):
+            return None
+        count = verdict.get("checkpoints_evaluated")
+        digest = verdict.get("elo_curve_fingerprint")
+        evidence = verdict.get("evidence_fingerprint")
+        if (
+            type(count) is not int
+            or count <= 0
+            or not isinstance(digest, str)
+            or not isinstance(evidence, str)
+            or not re.fullmatch(r"[0-9a-f]{64}", evidence)
+        ):
+            return None
+        path = elo_curve_artifact_path(run_dir, digest)
+        content = path.read_bytes()
+        if (
+            verdict.get("elo_curve_artifact") != path.name
+            or hashlib.sha256(content).hexdigest() != digest
+        ):
+            return None
+        curve = json.loads(content)
+        if (
+            curve["snapshot_fingerprint"] == evidence
+            and len(curve["rows"]) == count
+            and all(row["model_version"] == i for i, row in enumerate(curve["rows"], 1))
+        ):
+            return count, evidence
+    except (FileNotFoundError, KeyError, TypeError, ValueError):
+        pass
+    return None
+
+
 def load_analysis_snapshot(run_dir: Path | str) -> EvalSnapshot:
     """Apply the harness checks to the same manifest view as the storage checks."""
     root = Path(run_dir)
+    published = published_eval_prefix(root)
 
-    def verify(members: Mapping[str, Any], headers: Mapping[str, CellHeader]) -> None:
+    def verify(
+        members: Mapping[str, Any], headers: Mapping[str, CellHeader], hashes: Mapping[str, str]
+    ) -> None:
         # Liveness can measure the lag before the first member is scheduled,
         # with only operational execution metadata from a throughput check.
-        if not members and not eval_schedule_path(root).exists():
+        if not published and not members and not eval_schedule_path(root).exists():
             return
         if _has_watch_record(root):
             # As below, bare-store analysis needs no harness or torch.
             from core.eval_run import validate_recorded_evaluation
 
-            validate_recorded_evaluation(root, members, headers)
+            validate_recorded_evaluation(root, members, headers, hashes, published=published)
 
     return load_snapshot(root, validate=verify)
 

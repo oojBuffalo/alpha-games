@@ -108,6 +108,7 @@ from core.eval_agents import (
 from core.eval_artifacts import (
     eval_schedule_path,
     load_analysis_snapshot,
+    published_eval_prefix,
     require_recorded_eval_config,
 )
 from core.eval_profile import EvalProfile
@@ -135,11 +136,13 @@ from core.eval_store import (
     cell_path,
     complete_cell,
     eval_dir,
+    evidence_fingerprint,
     is_cell_complete,
     load_snapshot,
     open_cell_for_write,
     pair_result_to_record,
     parse_cell_id,
+    read_cell,
     register_member,
 )
 from core.game import Game
@@ -1087,11 +1090,47 @@ def _read_schedule(
     return names, encoding
 
 
+def _verify_published_cells(
+    run_dir: Path,
+    published: tuple[int, str],
+    headers: Mapping[str, CellHeader],
+    hashes: Mapping[str, str],
+    *,
+    recover: Callable[[int, Sequence[int]], list[str]] | None,
+) -> list[str]:
+    """Check the earlier prefix and return any unregistered cells the writer must verify."""
+    count, expected = published
+    recovered = []
+    prefix = {
+        cid: hashes[cid]
+        for cid, header in headers.items()
+        if header.cell_id.candidate_version <= count
+    }
+    if recover is not None:
+        # Only the exclusive writer may reopen unregistered files. An intact
+        # prefix can be registered again without replaying a single pair.
+        versions = range(1, count + 1)
+        for version in versions:
+            for cid in recover(version, versions):
+                if cid not in prefix:
+                    try:
+                        data = cell_path(run_dir, cid).read_bytes()
+                    except FileNotFoundError as exc:
+                        raise ValueError(f"missing previously published cell {cid}") from exc
+                    prefix[cid] = hashlib.sha256(data).hexdigest()
+                    recovered.append(cid)
+    if evidence_fingerprint(count, prefix) != expected:
+        raise ValueError(f"evaluation disagrees with the published prefix of {count} members")
+    return recovered
+
+
 def validate_recorded_evaluation(
     run_dir: Path,
     members: Mapping[str, Any],
     headers: Mapping[str, CellHeader],
+    hashes: Mapping[str, str],
     *,
+    published: tuple[int, str] | None,
     profile_opponents: Sequence[str] | None = None,
     encoding: Mapping[str, Any] | None = None,
 ) -> None:
@@ -1102,6 +1141,7 @@ def validate_recorded_evaluation(
     consistency across forms and members but cannot infer an opponent erased
     everywhere. Never consult today's checkpoint files to reconstruct history.
     """
+    recovering = profile_opponents is not None
     require_recorded_eval_config(run_dir)
     stored = read_eval_provenance(run_dir)
     config = stored.config
@@ -1123,9 +1163,9 @@ def validate_recorded_evaluation(
             for cid in member["required_cells"]
         }
         profile_opponents = sorted(o for o in opponents if _historical_opponent_version(o) is None)
-    versions = sorted(int(key) for key in members)
-    for version in versions:
-        expected = _required_cells_for_opponents(
+
+    def required(version: int, versions: Sequence[int]) -> list[str]:
+        return _required_cells_for_opponents(
             version,
             profile_opponents,
             versions,
@@ -1135,15 +1175,20 @@ def validate_recorded_evaluation(
             earliest=config.rung8_earliest_version,
             eval_sims=config.eval_sims,
         )
+
+    versions = sorted(int(key) for key in members)
+    for version in versions:
+        expected = required(version, versions)
         actual = members[str(version)]["required_cells"]
         if not profile_opponents or sorted(actual) != expected:
             changed = sorted(set(actual) ^ set(expected))
             raise ValueError(f"member {version}: inconsistent required cells {changed!r}")
 
     expected_config = config.as_eval_config_snapshot()
-    for cid, header in headers.items():
-        if encoding is None:
-            encoding = header.candidate_fingerprint
+    if encoding is None and headers:
+        encoding = next(iter(headers.values())).candidate_fingerprint
+
+    def check_header(cid: str, header: CellHeader) -> None:
         if header.run_id != run_id:
             raise ValueError(f"{cid}: run_id disagrees with the watched run")
         if header.eval_config != expected_config:
@@ -1152,6 +1197,16 @@ def validate_recorded_evaluation(
             raise ValueError(f"{cid}: cell_seed disagrees with eval/config.json")
         if header.candidate_fingerprint != encoding:
             raise ValueError(f"{cid}: candidate_fingerprint disagrees with the run encoding")
+
+    for cid, header in headers.items():
+        check_header(cid, header)
+    if published is not None:
+        recovered = _verify_published_cells(
+            run_dir, published, headers, hashes, recover=required if recovering else None
+        )
+        for cid in recovered:
+            header, _ = read_cell(cell_path(run_dir, cid))
+            check_header(cid, header)
 
 
 def _resolve_opponent_factory(
@@ -2649,10 +2704,17 @@ def run_watch_loop(
     opponents = sorted(rung_identities)
     # Verify already-complete cells too, before replacing execution.json or
     # starting a worker. Reopening pending cells alone would skip this evidence.
+    published = published_eval_prefix(run_dir)
     load_snapshot(
         run_dir,
-        validate=lambda members, headers: validate_recorded_evaluation(
-            run_dir, members, headers, profile_opponents=opponents, encoding=candidate_fingerprint
+        validate=lambda members, headers, hashes: validate_recorded_evaluation(
+            run_dir,
+            members,
+            headers,
+            hashes,
+            published=published,
+            profile_opponents=opponents,
+            encoding=candidate_fingerprint,
         ),
     )
     schedule = eval_schedule_path(run_dir)

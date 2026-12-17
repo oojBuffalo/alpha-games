@@ -1278,10 +1278,24 @@ def _assert_evidence_stamps_agree(headers: Sequence[CellHeader]) -> None:
         raise ConfigMismatchError(f"evidence cells disagree on run_id: {run_ids!r}")
 
 
+def evidence_fingerprint(member_prefix: int, cell_hashes: Mapping[str, str]) -> str:
+    """Hash the complete cells of exactly one contiguous prefix (pin 9)."""
+    payload = {
+        "schema_version": SCHEMA_VERSION,
+        "cell_ids": sorted(cell_hashes),
+        "cell_hashes": dict(cell_hashes),
+        "member_prefix": member_prefix,
+    }
+    return hashlib.sha256(
+        json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()
+
+
 def load_snapshot(
     run_dir: Path | str,
     *,
-    validate: Callable[[Mapping[str, Any], Mapping[str, CellHeader]], None] | None = None,
+    validate: Callable[[Mapping[str, Any], Mapping[str, CellHeader], Mapping[str, str]], None]
+    | None = None,
 ) -> EvalSnapshot:
     """Read the manifest once and freeze it into an immutable :class:`EvalSnapshot`.
 
@@ -1295,7 +1309,7 @@ def load_snapshot(
     Args:
         run_dir: The run's root directory.
         validate: Optional analysis checks on the same registered members and
-            completed headers, without a second manifest read.
+            completed headers and hashes, without a second manifest read.
 
     Returns:
         The frozen snapshot.
@@ -1352,7 +1366,7 @@ def load_snapshot(
         cell_headers[cid] = header
 
     if validate is not None:
-        validate(members, cell_headers)
+        validate(members, cell_headers, cell_hashes)
     completed_frozen = frozenset(completed_ids)
     member_prefix = _compute_member_prefix(members, completed_frozen)
     evidence_ids = sorted(
@@ -1363,15 +1377,9 @@ def load_snapshot(
         }
     )
     _assert_evidence_stamps_agree([cell_headers[cid] for cid in evidence_ids])
-    fingerprint_payload = {
-        "schema_version": SCHEMA_VERSION,
-        "cell_ids": evidence_ids,
-        "cell_hashes": {cid: cell_hashes[cid] for cid in evidence_ids},
-        "member_prefix": member_prefix,
-    }
-    snapshot_fingerprint = hashlib.sha256(
-        json.dumps(fingerprint_payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
-    ).hexdigest()
+    snapshot_fingerprint = evidence_fingerprint(
+        member_prefix, {cid: cell_hashes[cid] for cid in evidence_ids}
+    )
     return EvalSnapshot(
         run_dir=run_dir,
         member_prefix=member_prefix,
