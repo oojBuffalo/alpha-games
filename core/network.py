@@ -22,6 +22,7 @@ from __future__ import annotations
 import math
 from collections.abc import Sequence
 from dataclasses import dataclass
+from threading import Lock
 
 import torch
 import torch.nn.functional as F
@@ -310,8 +311,47 @@ def _state_tensor(planes: object, device: torch.device, deduplicate: bool) -> to
     return torch.as_tensor(planes, dtype=torch.float32, device=device)
 
 
+def _capture_forward(
+    net: Network, device: torch.device
+) -> tuple[torch.cuda.CUDAGraph, torch.Tensor, torch.Tensor, torch.Tensor]:
+    """Capture the immutable batch-one forward in a dedicated evaluation process.
+
+    Warm up on a side stream before capture. The evaluator keeps the network
+    and these tensors alive as long as the graph can reference their storage.
+    """
+    cfg = net.config
+    with torch.cuda.device(device), torch.inference_mode(), torch.autocast("cuda", enabled=False):
+        inputs = torch.zeros(
+            (1, cfg.input_planes, *cfg.input_shape), device=device, dtype=torch.float32
+        )
+        stream = torch.cuda.Stream()
+        current = torch.cuda.current_stream()
+        stream.wait_stream(current)
+        with torch.cuda.stream(stream):
+            for _ in range(3):
+                net(inputs)
+            graph = torch.cuda.CUDAGraph()
+            with torch.cuda.graph(graph, stream=stream):
+                policy, value, _ = net(inputs)
+        current.wait_stream(stream)
+    return graph, inputs, policy, value
+
+
+def _legal_logits(
+    policy: torch.Tensor, value: torch.Tensor, legal: list[Action]
+) -> tuple[float, dict[Action, float]]:
+    """Read only Python scalars so no caller retains a view of a graph buffer."""
+    idx = torch.as_tensor(legal, dtype=torch.long, device=policy.device)
+    return value.item(), dict(zip(legal, policy[0, idx].tolist(), strict=True))
+
+
 def make_network_evaluator(
-    net: Network, game: Game, device: str = "cpu", *, deduplicate_planes: bool = False
+    net: Network,
+    game: Game,
+    device: str = "cpu",
+    *,
+    deduplicate_planes: bool = False,
+    capture_cuda: bool = False,
 ) -> Evaluator:
     """Bridge ``net`` into the ``MCTS.evaluate`` seam (§12 M0: "from M2, the network").
 
@@ -365,6 +405,10 @@ def make_network_evaluator(
         deduplicate_planes: Convert repeated plane references once within
             each tuple input. Used by checkpoint evaluation. The scalar
             self-play control retains its original conversion path.
+        capture_cuda: On CUDA, replay a fixed FP32 forward for a frozen
+            checkpoint. Create it only in an otherwise idle CUDA process,
+            as in a harness worker. Keep the weights and eval mode fixed.
+            CPU inference and the default self-play path stay eager.
 
     Returns:
         An ``Evaluator``: ``(game, state) -> (value, {action_id: raw_logit})``
@@ -378,15 +422,29 @@ def make_network_evaluator(
     surface = _validated_surface(net, game)
     dev = torch.device(device)
     net.to(dev).eval()
+    captured = _capture_forward(net, dev) if capture_cuda and dev.type == "cuda" else None
+    input_device = dev if captured is None else torch.device("cpu")
+    lock = Lock()
 
     def evaluate(game: Game, state: State) -> tuple[float, dict[Action, float]]:
         _reject_cross_wiring(adapter, surface, game)
         legal = list(game.legal_moves(state))
-        x = _state_tensor(adapter.encode_state(state), dev, deduplicate_planes)
+        planes = adapter.encode_state(state)
+        x = _state_tensor(planes, input_device, deduplicate_planes).unsqueeze(0)
         with torch.inference_mode():
-            policy, value, _ = net(x.unsqueeze(0))
-        idx = torch.as_tensor(legal, dtype=torch.long, device=dev)
-        return value.item(), dict(zip(legal, policy[0, idx].tolist(), strict=True))
+            if captured is None:
+                policy, value, _ = net(x)
+                return _legal_logits(policy, value, legal)
+
+            # Replay overwrites the same storage. Serialize through the sparse
+            # readback, including when this evaluator is shared across agents.
+            graph, inputs, policy, value = captured
+            if x.shape != inputs.shape:
+                raise ValueError(f"expected encoded batch {inputs.shape}, got {x.shape}")
+            with lock, torch.cuda.device(inputs.device):
+                inputs.copy_(x, non_blocking=True)
+                graph.replay()
+                return _legal_logits(policy, value, legal)
 
     return evaluate
 

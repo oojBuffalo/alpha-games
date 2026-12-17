@@ -79,8 +79,9 @@ def load_eval_network(path: Path | str, game: Game, device: str = "cpu") -> tupl
     5. Return the evaluator plus the bundle's ``version`` — the model-version
        ordinal every rung-5/6/7 identity string is parameterized by.
 
-    Inference stays the evaluator's existing batch-1 ``torch.inference_mode()``
-    path; batched inference is M5, out of scope here.
+    Inference uses one state per forward under ``torch.inference_mode()``.
+    CUDA harness workers capture each immutable checkpoint once. Load it
+    while no other thread in this process is using CUDA.
 
     Args:
         path: The checkpoint file to load (a published ``ckpt-<version>.pt``
@@ -119,7 +120,9 @@ def _eval_network_from_bundle(
         )
     net = Network(bundle.network_config)  # architecture is independent of the weights
     net.load_state_dict(bundle.model_state_dict, strict=True)  # step 3: strict restore
-    evaluator = make_network_evaluator(net, game, device, deduplicate_planes=True)
+    evaluator = make_network_evaluator(
+        net, game, device, deduplicate_planes=True, capture_cuda=True
+    )
     return evaluator, bundle.version  # step 5
 
 

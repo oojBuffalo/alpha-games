@@ -225,6 +225,17 @@ def test_evaluator_accepts_surface_preserving_wrapper():
     assert -1.0 <= value <= 1.0
 
 
+def test_frozen_cpu_evaluation_never_captures_cuda(monkeypatch):
+    def unexpected_capture(*args):
+        pytest.fail("CPU evaluator attempted CUDA capture")
+
+    monkeypatch.setattr("core.network._capture_forward", unexpected_capture)
+    eager = make_network_evaluator(OTHELLO_NET, OTHELLO)
+    frozen = make_network_evaluator(OTHELLO_NET, OTHELLO, capture_cuda=True)
+    state = OTHELLO.initial_state()
+    assert frozen(OTHELLO, state) == eager(OTHELLO, state)
+
+
 def test_shared_plane_input_restores_order_and_keeps_the_tensor_fallback():
     # Equal but distinct planes, repeated references and non-binary values.
     a = ((0.5, 0.25),)

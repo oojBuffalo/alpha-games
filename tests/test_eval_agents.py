@@ -149,6 +149,47 @@ def _write_checkpoint(tmp_path, game, *, version, seed, sub_dir="ckpt", return_s
 # --- distinct-weights golden (the P1 killer) -----------------------------------------
 
 
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA graph replay requires CUDA")
+@pytest.mark.parametrize("game", [MICRO, OTHELLO])
+def test_cuda_checkpoint_replays_fresh_inputs_and_restricted_legal_logits(
+    tmp_path, game, monkeypatch
+):
+    initial = game.initial_state()
+    first = list(game.legal_moves(initial))[0]
+    restricted = _OpeningRestricted(game, lambda a: a == first)
+    second = game.apply(initial, first)
+    calls = [(game, initial), (game, second), (restricted, initial), (game, initial)]
+    trials = []
+    for version in (1, 2):
+        path = _write_checkpoint(tmp_path, game, version=version, seed=version)
+        bundle = eval_agents_module.load_checkpoint(path, game)
+        net = Network(bundle.network_config)
+        net.load_state_dict(bundle.model_state_dict, strict=True)
+        eager = make_network_evaluator(net, game, "cuda")
+        expected = [eager(view, state) for view, state in calls]
+        evaluate, loaded = load_eval_network(path, game, "cuda")
+        assert loaded == version
+        trials.append((evaluate, expected))
+    assert trials[0][1][0] != trials[1][1][0]
+
+    def unexpected_forward(*args, **kwargs):
+        pytest.fail("checkpoint replay reran the eager Python forward")
+
+    monkeypatch.setattr(Network, "forward", unexpected_forward)
+    for index, (view, state) in enumerate(calls):
+        for evaluate, expected in trials:
+            assert evaluate(view, state) == expected[index]
+    for evaluate, _ in trials:
+        with pytest.raises(ValueError):
+            evaluate(TTT, TTT.initial_state())
+
+    # copy_ would silently broadcast a single row into the graph's full input.
+    encode = game.encode_state
+    monkeypatch.setattr(game, "encode_state", lambda state: encode(state)[:1])
+    with pytest.raises(ValueError, match="encoded batch"):
+        trials[0][0](game, initial)
+
+
 def test_checkpoint_evaluation_converts_shared_planes_once_per_state(tmp_path, monkeypatch):
     game = BlokusDuo()
     path, direct = _write_checkpoint(tmp_path, game, version=1, seed=1, return_source=True)
