@@ -109,3 +109,30 @@ def test_uct_matches_literal_list_rollouts_through_the_balancer(restricted, monk
     monkeypatch.setattr(game, "uniform_rollout", traced)
     assert run(view) == run(original)
     assert calls > 0
+
+
+def test_rank_selection_at_every_partition_boundary():
+    rng = random.Random(271828)
+    for width in (8, 16, 32, 256, 2048, 8192, 16384, 32768):
+        for end in (width - 1, width, width + 1):
+            ids = sorted({0, 1, end // 2, end - 1, end, *rng.sample(range(end), min(128, end))})
+            mask = sum(1 << action for action in ids)
+            assert [bitboard._action_at_rank(mask, k) for k in range(len(ids))] == ids
+            assert bitboard._action_at_rank(1 << end, 0) == end
+
+
+def test_rank_selection_preserves_repeated_uniform_draws_and_rng_state():
+    source, stream = random.Random(4096), random.Random(4096)
+    game = BlokusDuo()
+    state = game.initial_state()
+    for _ in range(60):
+        if game.is_terminal(state):
+            state = game.initial_state()
+        actions = sorted(game.legal_moves(state))
+        mask = sum(1 << action for action in actions)
+        for _ in range(16):
+            rank = stream.choice(range(mask.bit_count()))
+            chosen = bitboard._action_at_rank(mask, rank)
+            assert chosen == source.choice(actions)
+        assert source.getstate() == stream.getstate()
+        state = game.apply(state, chosen)
