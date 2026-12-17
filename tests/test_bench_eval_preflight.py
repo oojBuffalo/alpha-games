@@ -1,0 +1,393 @@
+"""Matched preflight measurements over independent, durable metrics streams."""
+
+import json
+from concurrent.futures import ThreadPoolExecutor
+from threading import Event
+from types import SimpleNamespace
+
+import pytest
+
+from core.metrics import EpochMetricsWriter, epoch_metrics_path
+from core.replay_window import ReplayWindow
+from core.run_identity import compute_config_hash
+from scripts import bench_eval_preflight as bench
+from tests.test_m5_acceptance import TTT, make_run
+
+
+def _segment(target=4):
+    return [
+        {"kind": "segment_start", "timestamp": 0},
+        {"kind": "spike_stop", "target": target, "games_completed": target, "timestamp": 18},
+        {"kind": "segment_end", "timestamp": 19},
+    ]
+
+
+def _metrics(root):
+    actors = [EpochMetricsWriter(root, f"actor-{i}") for i in range(2)]
+    learner = EpochMetricsWriter(root, "learner")
+    for i in range(4):
+        actors[i % 2].append_many([{"series": "games_completed", "value": 1, "timestamp": 4.0 + i}])
+        learner.append({"series": "learner_step", "value": 20 + i, "timestamp": 3.5 + i})
+    return [epoch_metrics_path(root, name, 0) for name in ("actor-0", "actor-1", "learner")]
+
+
+def test_observer_retries_a_partial_line_and_captures_the_step_at_detection(tmp_path, monkeypatch):
+    actors = [EpochMetricsWriter(tmp_path, "actor-0")]
+    learner = EpochMetricsWriter(tmp_path, "learner")
+    actor = epoch_metrics_path(tmp_path, "actor-0", 0)
+    steps = epoch_metrics_path(tmp_path, "learner", 0)
+    actors[0].append_many([{"series": "games_completed", "timestamp": 10, "value": 1}])
+    learner.append({"series": "learner_step", "timestamp": 9, "value": 14})
+    with actor.open("ab") as f:
+        f.write(b'[{"series":"games_completed","value":1')
+    times = iter((100.5, 106.0))
+    walls = iter((10.004, 15.001))
+    monkeypatch.setattr(bench, "monotonic", lambda: next(times))
+    monkeypatch.setattr(bench, "time", lambda: next(walls))
+
+    class Finish:
+        def wait(self, _timeout):
+            learner.append({"series": "learner_step", "timestamp": 14, "value": 15})
+            with actor.open("ab") as f:
+                f.write(b',"timestamp":15}]\n')
+            return False
+
+    result = bench.observe([actor], steps, 16, 1, 1, Finish())
+    assert result["start_completed_games"] == 17 and result["end_completed_games"] == 18
+    assert result["start_learner_steps"] == 14 and result["end_learner_steps"] == 15
+    assert result["end_monotonic"] - result["start_monotonic"] == 5.5
+    bench.reconcile(
+        [actor], steps, 1, 1, result, {"restored_games": 16, "restored_steps": 13}, _segment(18)
+    )
+
+
+def test_short_arm_never_yields_a_window(tmp_path):
+    done = Event()
+    done.set()
+    with pytest.raises(ValueError, match="incomplete"):
+        bench.observe([tmp_path / "missing"], tmp_path / "missing", 16, 50, 200, done)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"start_actor_timestamp": 4.0},
+        {"end_learner_steps": 22},
+        {"start_detection_seconds": -0.01},
+        {"end_detection_seconds": 0.125},
+        {"start_completed_games": 1},
+        {"end_monotonic": 1.0},
+    ],
+)
+def test_reconciliation_checks_both_actor_streams_and_the_learner(tmp_path, change):
+    a, b, steps = _metrics(tmp_path)
+    marks = {
+        "start_monotonic": 1.0,
+        "end_monotonic": 3.0,
+        "start_completed_games": 2,
+        "end_completed_games": 4,
+        "start_actor_timestamp": 5.0,
+        "start_learner_steps": 21,
+        "start_detection_seconds": 0.004,
+        "end_actor_timestamp": 7.0,
+        "end_learner_steps": 23,
+        "end_detection_seconds": 0.002,
+    }
+    snapshot = {"restored_games": 0, "restored_steps": 19}
+    bench.reconcile([a, b], steps, 2, 2, marks, snapshot, _segment())
+    with pytest.raises(ValueError):
+        bench.reconcile([a, b], steps, 2, 2, marks | change, snapshot, _segment())
+
+
+def test_digest_covers_replay_bytes_and_refuses_links(tmp_path):
+    root = tmp_path / "seed"
+    shard = root / "shards" / "shard.npz"
+    shard.parent.mkdir(parents=True)
+    shard.write_bytes(b"one")
+    before = bench.fingerprint(root)
+    shard.write_bytes(b"two")
+    assert bench.fingerprint(root) != before
+    (root / "other").symlink_to(shard)
+    with pytest.raises(ValueError, match="symlink"):
+        bench.fingerprint(root)
+
+
+def test_benchmark_must_cover_the_window_even_if_overhead_was_at_one_end():
+    window = {"start_monotonic": 11.0, "end_monotonic": 21.0}
+    active = {"call_start": 10.0, "call_end": 22.0, "elapsed_seconds": 11.0}
+    bench.check_coverage(window, active)
+    with pytest.raises(ValueError, match="cover"):
+        bench.check_coverage(window, active | {"elapsed_seconds": 10.99})
+
+
+def test_poll_merges_concurrent_actor_flushes_and_excludes_later_steps(tmp_path, monkeypatch):
+    a, b, steps = _metrics(tmp_path)
+    # Actor 0 has games 1 and 3. Actor 1 has games 2 and 4. The learner
+    # has already flushed step 23 by the time the observer reads game 2.
+    wall = iter((5.002, 7.004))
+    mono = iter((100.0, 102.0))
+    monkeypatch.setattr(bench, "time", lambda: next(wall))
+    monkeypatch.setattr(bench, "monotonic", lambda: next(mono))
+    marks = bench.observe([b, a], steps, 0, 2, 2, Event())
+    assert marks["start_actor_timestamp"] == 5.0
+    assert marks["start_learner_steps"] == 21
+    assert marks["end_actor_timestamp"] == 7.0
+    assert marks["end_learner_steps"] == 23
+    snapshot = {"restored_games": 0, "restored_steps": 19}
+    bench.reconcile([a, b], steps, 2, 2, marks, snapshot, _segment())
+    with pytest.raises(ValueError, match="restored step"):
+        bench.reconcile([a, b], steps, 2, 2, marks, snapshot | {"restored_steps": 20}, _segment())
+    with pytest.raises(ValueError, match="bounded stop"):
+        bench.reconcile([a, b], steps, 2, 2, marks, snapshot, _segment(3))
+    with pytest.raises(ValueError, match="segment"):
+        bench.reconcile([a, b], steps, 2, 2, marks, snapshot, _segment()[:-1])
+
+
+@pytest.fixture
+def pair(tmp_path, monkeypatch):
+    """Exercise the live file formats, copy, resume, bench and verdict plumbing without CUDA."""
+    seed, reference, output = (tmp_path / name for name in ("seed", "reference", "trial"))
+    cfg = bench.load_launch_config(bench.CONFIG)
+    make_run(seed, games=12)
+    (seed / "config.json").write_text(json.dumps(cfg.to_dict()))
+    replay = ReplayWindow(seed / "shards", TTT)
+    replay.rescan()
+    (seed / "checkpoints" / "resume.pt").write_bytes(b"restore")
+    (reference / "checkpoints").mkdir(parents=True)
+    for name in ("run_record.json", "config.json"):
+        (reference / name).write_bytes((seed / name).read_bytes())
+    for v in (1, 2):
+        (reference / "checkpoints" / f"ckpt-{v}.pt").write_text(str(v))
+    bundle = SimpleNamespace(
+        artifact_kind="resume",
+        learner_step=5,
+        optimizer_state_dict={"state": {"t": 5}},
+        scaler_state_dict={"scale": 1},
+    )
+    monkeypatch.setattr(bench, "select_resume_bundle", lambda *args: bundle)
+    monkeypatch.setattr(bench, "require_gpu", lambda: "test")
+    monkeypatch.setattr(bench, "ProcessPoolExecutor", lambda n, **kwargs: ThreadPoolExecutor(n))
+    settings = SimpleNamespace(
+        bench_end=460, elapsed=240, on_duration=100, amp=1, device="cuda", change=None
+    )
+    execution = bench.EvalExecution(workers=4, torch_threads=2)
+    calls = []
+
+    def resume(config, root, *, spike_games):
+        assert config == root / "config.json" and spike_games == 262
+        assert bench.fingerprint(root) == bench.fingerprint(seed)
+        assert root.parent.name == ("harness_off", "harness_on")[len(calls)]
+        calls.append(root)
+        driver = EpochMetricsWriter(root, "orchestrator")
+        driver.append(next(bench.iter_epoch_records(seed, "orchestrator")))
+        learner = EpochMetricsWriter(root, "learner")
+        learner.append({"series": "learner_amp_active", "value": 1, "timestamp": 1})
+        for step in range(6, 31):
+            learner.append(
+                {"series": "learner_step", "value": step, "timestamp": (step - 5) * 10 - 1}
+            )
+        actors = [EpochMetricsWriter(root, f"actor-{i}") for i in range(4)]
+        for writer in actors:
+            writer.append({"series": "actor_amp_active", "value": settings.amp, "timestamp": 1})
+        for i in range(250):
+            actors[i % 4].append_many(
+                [{"series": "games_completed", "value": 1, "timestamp": i + 1}]
+            )
+        driver.append(
+            {
+                "kind": "spike_stop",
+                "timestamp": 251,
+                "target": spike_games,
+                "games_completed": spike_games,
+            }
+        )
+        driver.append({"kind": "segment_end", "timestamp": 252})
+        (root / "checkpoints" / "resume.pt").write_text("advanced")
+        if settings.change:
+            settings.change(root)
+        return SimpleNamespace(spike_completed=True)
+
+    def observer(actors, learner, base, warmup, count, done):
+        assert (base, warmup, count) == (12, 50, 200) and learner.name == "learner-1.jsonl"
+        active = learner.parents[2].name == "harness_on"
+        return dict(
+            start_actor_timestamp=50,
+            end_actor_timestamp=250,
+            start_detection_seconds=0.005,
+            end_detection_seconds=0.005,
+            start_completed_games=62,
+            end_completed_games=262,
+            start_learner_steps=10,
+            end_learner_steps=30,
+            start_monotonic=300 if active else 100,
+            end_monotonic=300 + settings.on_duration if active else 200,
+        )
+
+    def play(path, *, execution, n_pairs):
+        cfg = bench.load_eval_config(path)
+        assert cfg.run_dir == str(reference.resolve()) and cfg.production_schedule and n_pairs == 4
+        return SimpleNamespace(
+            to_dict=lambda: dict(
+                candidate_version=2,
+                eval_sims=512,
+                device=settings.device,
+                workers=execution.workers,
+                torch_threads=execution.torch_threads,
+                pairs_per_cell=24,
+                bench_pairs_per_cell=n_pairs,
+                cells_benched=13,
+                games_played=104,
+                elapsed_seconds=settings.elapsed,
+            )
+        )
+
+    ticks = iter([210, None])
+    monkeypatch.setattr(bench, "monotonic", lambda: next(ticks) or settings.bench_end)
+    monkeypatch.setattr(bench, "cmd_resume", resume)
+    monkeypatch.setattr(bench, "observe", observer)
+    monkeypatch.setattr(bench, "cmd_bench", play)
+    return SimpleNamespace(
+        seed=seed,
+        reference=reference,
+        output=output,
+        settings=settings,
+        calls=calls,
+        bundle=bundle,
+        run=lambda: bench.run(seed, reference, output, "cuda", execution, 4),
+    )
+
+
+@pytest.mark.parametrize("seconds,breached", [(100, False), (125, True)])
+def test_both_arms_restore_the_seed_and_preserve_valid_breaches(pair, seconds, breached):
+    original = bench.fingerprint(pair.seed), bench.fingerprint(pair.reference)
+    pair.settings.on_duration = seconds
+    result = pair.run()
+    assert result["throughput_breached"] is breached
+    assert result["throughput_degradation"] == pytest.approx(1 - 100 / seconds)
+    assert len(pair.calls) == 2
+    assert json.loads((pair.output / "active.json").read_text())["games_played"] == 104
+    assert original == (bench.fingerprint(pair.seed), bench.fingerprint(pair.reference))
+    assert not (pair.reference / "eval").exists()
+    assert json.loads((pair.output / "verdict.json").read_text()) == result
+    windows = json.loads((pair.output / "windows.json").read_text())
+    assert windows == result["throughput_windows"]
+    off, on = windows["harness_off"], windows["harness_on"]
+    assert off["restored_checkpoint"]["sha256"] == original[0]
+    assert on["config_identity"] == compute_config_hash(bench.load_launch_config(bench.CONFIG))
+    assert on["eval_checkpoint"]["member"] == 2 and on["eval_games"] == 104
+    assert not off["eval_active"] and on["eval_active"]
+    with pytest.raises(ValueError, match="new trial"):
+        pair.run()
+
+
+@pytest.mark.parametrize(
+    "key,value,message",
+    [
+        ("amp", 0, "missing active AMP"),
+        ("elapsed", 100, "cover ON"),
+        ("device", "cpu", "requested execution"),
+    ],
+)
+def test_invalid_trial_cannot_publish_evidence(pair, key, value, message):
+    setattr(pair.settings, key, value)
+    with pytest.raises(ValueError, match=message):
+        pair.run()
+    assert len(pair.calls) == (1 if key == "amp" else 2)
+    assert (pair.output / "harness_off" / "observed.json").is_file()
+    assert not (pair.output / "windows.json").exists()
+    assert not (pair.output / "verdict.json").exists()
+
+
+def test_changed_reference_blocks_on_and_preserves_completed_off(pair):
+    pair.settings.change = lambda root: (pair.reference / "checkpoints" / "ckpt-3.pt").touch()
+    with pytest.raises(ValueError, match="inputs changed"):
+        pair.run()
+    assert len(pair.calls) == 1
+    assert (pair.output / "harness_off.json").is_file()
+    assert not (pair.output / "windows.json").exists()
+
+
+def test_seed_requires_matching_optimizer_step_and_live_replay(pair):
+    pair.bundle.learner_step = 4
+    with pytest.raises(ValueError, match="resume state"):
+        pair.run()
+    pair.bundle.learner_step = 5
+    next((pair.seed / "shards").glob("*.npz")).unlink()
+    with pytest.raises(ValueError, match="live replay"):
+        pair.run()
+    assert not pair.output.exists()
+
+
+def test_trial_never_follows_a_dangling_output_link_or_writes_inside_inputs(pair):
+    outside = pair.output.with_name("outside")
+    pair.output.symlink_to(outside)
+    with pytest.raises(ValueError, match="new trial"):
+        pair.run()
+    assert not outside.exists()
+    for root in (pair.seed, pair.reference):
+        with pytest.raises(ValueError, match="outside"):
+            bench.run(pair.seed, pair.reference, root / "trial", "cuda", bench.EvalExecution(), 4)
+        assert not (root / "trial").exists()
+
+
+def test_final_flush_can_arrive_between_poll_and_clean_stop(tmp_path, monkeypatch):
+    actor = EpochMetricsWriter(tmp_path, "actor-0")
+    learner = EpochMetricsWriter(tmp_path, "learner")
+    actor.append({"series": "games_completed", "value": 1, "timestamp": 3})
+    learner.append({"series": "learner_step", "value": 11, "timestamp": 2})
+    wall = iter((3.001, 4.003))
+    monkeypatch.setattr(bench, "time", lambda: next(wall))
+
+    class Stopped:
+        def wait(self, timeout):
+            learner.append({"series": "learner_step", "value": 12, "timestamp": 3.5})
+            actor.append({"series": "games_completed", "value": 1, "timestamp": 4})
+            return True
+
+    observed = bench.observe(
+        [epoch_metrics_path(tmp_path, "actor-0", 0)],
+        epoch_metrics_path(tmp_path, "learner", 0),
+        10,
+        1,
+        1,
+        Stopped(),
+    )
+    assert observed["end_learner_steps"] == 12
+
+
+def test_config_change_in_private_bench_cannot_pass_as_requested_execution(pair):
+    def change(root):
+        path = pair.output / "eval.json"
+        raw = json.loads(path.read_text())
+        raw["eval_seed"] += 1
+        path.write_text(json.dumps(raw))
+
+    pair.settings.change = change
+    with pytest.raises(ValueError, match="inputs changed"):
+        pair.run()
+    assert len(pair.calls) == 1 and not (pair.output / "windows.json").exists()
+
+
+@pytest.mark.parametrize("seconds,code", [(100, 0), (125, 1)])
+def test_cli_reports_a_valid_pass_or_breach(pair, monkeypatch, seconds, code):
+    pair.settings.on_duration = seconds
+    monkeypatch.setattr(
+        bench.sys,
+        "argv",
+        [
+            "bench_eval_preflight",
+            str(pair.seed),
+            str(pair.reference),
+            str(pair.output),
+            "--device",
+            "cuda",
+            "--workers",
+            "4",
+            "--torch-threads",
+            "2",
+            "--bench-pairs",
+            "4",
+        ],
+    )
+    assert bench.main() == code
+    assert (pair.output / "windows.json").is_file()

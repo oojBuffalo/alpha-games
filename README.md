@@ -145,6 +145,15 @@ Launch JSON uses schema 4. Stored config versions 1–3 migrate in memory
 without rewriting their provenance. Use `--fork-from RUN_DIR` to change
 search budgets, PCR or batch size.
 
+### M5.5 evaluation preflight
+
+Follow the [paired measurement runbook](docs/bench/m5_5-runbook.md) to
+measure the training slowdown from concurrent evaluation. Run
+`scripts/bench_eval_preflight.py` once per execution, using the same
+frozen training seed and published checkpoints. Preserve the result
+even if the slowdown exceeds 5%. The [sizing grid](docs/bench/anchor-evaluation.md)
+also needs to show that evaluation can keep up with published checkpoints.
+
 ## Project Layout
 
 - `core/` — game-generic engine: the `Game` ABC + v1-envelope assertion (`core/game.py`)

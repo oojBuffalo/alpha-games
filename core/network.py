@@ -286,7 +286,33 @@ def _reject_cross_wiring(adapter: Game, surface: tuple, game: Game) -> None:
             )
 
 
-def make_network_evaluator(net: Network, game: Game, device: str = "cpu") -> Evaluator:
+def _state_tensor(planes: object, device: torch.device, deduplicate: bool) -> torch.Tensor:
+    """Convert shared tuple planes once, restoring the exact original channel order.
+
+    Some adapters broadcast inventory or flag values by reusing the same
+    immutable plane object. Each reference stays alive in the input tuple
+    throughout this call. No plane or state survives in a cache between calls.
+    """
+    if deduplicate and isinstance(planes, tuple):
+        indices: dict[int, int] = {}
+        unique = []
+        order = []
+        for plane in planes:
+            index = indices.setdefault(id(plane), len(indices))
+            if index == len(unique):
+                unique.append(plane)
+            order.append(index)
+        if len(unique) < len(planes):
+            # Reconstruct before the single host-to-device transfer.
+            values = torch.as_tensor(unique, dtype=torch.float32, device="cpu")
+            rows = torch.as_tensor(order, dtype=torch.long, device="cpu")
+            return values.index_select(0, rows).to(device)
+    return torch.as_tensor(planes, dtype=torch.float32, device=device)
+
+
+def make_network_evaluator(
+    net: Network, game: Game, device: str = "cpu", *, deduplicate_planes: bool = False
+) -> Evaluator:
     """Bridge ``net`` into the ``MCTS.evaluate`` seam (§12 M0: "from M2, the network").
 
     The returned callable matches the M0 ``Evaluator`` seam exactly — the same
@@ -336,6 +362,9 @@ def make_network_evaluator(net: Network, game: Game, device: str = "cpu") -> Eva
             ``net.config`` so a mismatched pairing fails loudly here instead
             of silently indexing the wrong logits.
         device: Torch device for inference (default ``"cpu"``).
+        deduplicate_planes: Convert repeated plane references once within
+            each tuple input. Used by checkpoint evaluation. The scalar
+            self-play control retains its original conversion path.
 
     Returns:
         An ``Evaluator``: ``(game, state) -> (value, {action_id: raw_logit})``
@@ -353,7 +382,7 @@ def make_network_evaluator(net: Network, game: Game, device: str = "cpu") -> Eva
     def evaluate(game: Game, state: State) -> tuple[float, dict[Action, float]]:
         _reject_cross_wiring(adapter, surface, game)
         legal = list(game.legal_moves(state))
-        x = torch.as_tensor(adapter.encode_state(state), dtype=torch.float32, device=dev)
+        x = _state_tensor(adapter.encode_state(state), dev, deduplicate_planes)
         with torch.inference_mode():
             policy, value, _ = net(x.unsqueeze(0))
         idx = torch.as_tensor(legal, dtype=torch.long, device=dev)

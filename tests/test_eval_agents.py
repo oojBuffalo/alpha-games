@@ -149,6 +149,32 @@ def _write_checkpoint(tmp_path, game, *, version, seed, sub_dir="ckpt", return_s
 # --- distinct-weights golden (the P1 killer) -----------------------------------------
 
 
+def test_checkpoint_evaluation_converts_shared_planes_once_per_state(tmp_path, monkeypatch):
+    game = BlokusDuo()
+    path, direct = _write_checkpoint(tmp_path, game, version=1, seed=1, return_source=True)
+    evaluate, _ = load_eval_network(path, game)
+    state = game.initial_state()
+    state = game.apply(state, list(game.legal_moves(state))[0])
+    # Count source planes presented for Python-to-tensor conversion. The value
+    # and legal logits must still match the original full input exactly.
+    converted = []
+    original = torch.as_tensor
+
+    def track(data, *args, **kwargs):
+        result = original(data, *args, **kwargs)
+        if result.ndim == 3:
+            converted.append(result.shape[0])
+        return result
+
+    monkeypatch.setattr(torch, "as_tensor", track)
+    expected = direct(game, state)
+    assert converted == [game.input_planes]
+    converted.clear()
+    assert evaluate(game, state) == expected
+    planes = game.encode_state(state)
+    assert sum(converted) == len({id(plane) for plane in planes}) < len(planes)
+
+
 def test_distinct_checkpoints_load_distinct_evaluators_and_actions(tmp_path):
     """Two checkpoints with known-different weights -> different logits and
     different chosen actions on the same probe state, each its own

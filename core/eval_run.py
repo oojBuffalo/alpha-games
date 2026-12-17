@@ -141,7 +141,12 @@ from core.mcts import Evaluator
 from core.metrics import _EPOCH_PATTERN, list_procs, metrics_dir, parse_metrics_line
 from core.observability import CHECKPOINT_PUBLISHED_KIND, KIND_DELTA, SERIES_GAMES_COMPLETED
 from core.replay_shard import _atomic_write_json
-from core.run_identity import read_run_record, read_stored_config
+from core.run_identity import (
+    compute_document_hash,
+    read_run_record,
+    read_stored_config,
+    read_stored_config_document,
+)
 from core.runconfig import _check_keys, _int, _non_empty, _positive, _str
 from core.runner import AgentFactory, play_pairs
 from core.seeding import PURPOSE_EVAL, derive_seed
@@ -890,42 +895,18 @@ def cell_seed(eval_seed: int, cell_id: str) -> int:
 
 @dataclass
 class _CandidateCache:
-    """One :func:`run_watch_loop` call's checkpoint-load cache (memory stance).
+    """Keep the current candidate and its required opponents on the evaluation device.
 
-    :func:`core.eval_agents.load_eval_network` reconstructs a checkpoint's exact
-    trained architecture and restores its weights from disk -- expensive to
-    repeat for every cell a version appears in. This cache loads a given
-    candidate version's evaluator **exactly once** and reuses it to build every
-    one of that version's rung-5/6/7 agents directly
-    (:class:`~core.eval_agents.NetworkPolicyAgent` /
-    :class:`~core.eval_agents.SearchAgent`) -- the same one-load-per-checkpoint
-    contract ``rung5_agent_factory``/``rung_search_agent_factory`` each give on
-    their own, inlined here so the *one* loaded evaluator is shared across all
-    three forms instead of being reloaded once per form.
+    Both schedulers group work by member. Its forms 5, 6 and 7 share a
+    single evaluator across cells and mirrored pairs. The historical role
+    always goes through the separate fingerprint check in
+    :func:`core.eval_agents.historical_opponent_factory`.
 
-    A rung-8 historical opponent is cached separately, one entry per opponent
-    version, built through :func:`core.eval_agents.historical_opponent_factory`
-    -- deliberately never sharing an entry with that same version's own
-    candidate-role load above, even though both would restore byte-identical
-    weights: the historical path's pre-load fingerprint assert exists
-    specifically to re-verify a checkpoint at the moment it is seated as an
-    opponent (a version scored as a candidate long ago and only much later
-    reused as someone else's opponent is exactly the staleness window that
-    assert guards -- see
-    :func:`core.eval_agents.assert_historical_checkpoint_matches_live_game`),
-    and folding it into the candidate cache would silently skip that
-    re-verification whenever a version's candidate load happened to already be
-    warm.
-
-    **Memory stance:** entries here are never evicted. Every loaded net is a
-    small, batch-1-inference CPU model at production scale (D5's 8x128 trunk),
-    and a production run's full membership is only ``K = 30`` versions, so the
-    unbounded growth over one run is a deliberate, bounded trade against the
-    complexity of deciding what can be freed while other cells might still
-    reference it. The cache's lifetime is exactly one :func:`run_watch_loop`
-    call: a real process kill and relaunch -- the scenario this loop exists to
-    survive -- starts a fresh, empty cache next time and simply pays the reload
-    cost again for whatever had already been loaded before the kill.
+    Changing candidates releases the previous member's entries. Each
+    process therefore retains at most one candidate and the three possible
+    opponents from :func:`core.eval_agents.historical_opponents`. A later
+    matchup can reload an immutable checkpoint and recheck its fingerprint.
+    This matters on CUDA, where all workers share the training GPU.
 
     Attributes:
         ckpt_dir: The watched run's checkpoint directory.
@@ -939,14 +920,13 @@ class _CandidateCache:
     game: Game
     device: str
     eval_sims: int
-    _candidates: dict[int, tuple[Evaluator, int]] = field(default_factory=dict, init=False)
+    _candidate: tuple[Evaluator, int] | None = field(default=None, init=False)
     _historical: dict[int, AgentFactory] = field(default_factory=dict, init=False)
 
     def candidate_factory(self, version: int, form: int) -> AgentFactory:
         """Return the ``AgentFactory`` for one candidate version's rung ``form``.
 
-        Loads ``version``'s evaluator on first use only (any form); every
-        later call for the same version, at any of the three forms, reuses it.
+        Load once per active member and share the result across all forms.
 
         Args:
             version: The candidate checkpoint's version.
@@ -960,10 +940,11 @@ class _CandidateCache:
         """
         if form not in (5, 6, 7):
             raise ValueError(f"form must be 5, 6, or 7, got {form}")
-        if version not in self._candidates:
+        if self._candidate is None or self._candidate[1] != version:
+            self._historical.clear()
             path = published_checkpoint_path(self.ckpt_dir, version)
-            self._candidates[version] = load_eval_network(path, self.game, self.device)
-        evaluator, model_version = self._candidates[version]
+            self._candidate = load_eval_network(path, self.game, self.device)
+        evaluator, model_version = self._candidate
 
         if form == 5:
 
@@ -982,11 +963,8 @@ class _CandidateCache:
     def historical_factory(self, version: int) -> AgentFactory:
         """Return the rung-8 ``AgentFactory`` for historical opponent ``version``.
 
-        Built through :func:`core.eval_agents.historical_opponent_factory` on
-        first use only -- its pre-load fingerprint assert therefore runs
-        exactly once per version, the first time it is seated as an opponent
-        in this process; every later call for the same version reuses the
-        already-built factory.
+        Check the historical fingerprint on first use for each candidate.
+        Later pairs for that matchup reuse the validated factory.
 
         Args:
             version: The historical checkpoint's version.
@@ -1324,7 +1302,9 @@ def _pair_worker_main(
         cache = _CandidateCache(
             ckpt_dir=Path(ckpt_dir), game=game, device=device, eval_sims=eval_sims
         )
-        factories: dict[str, tuple[AgentFactory, AgentFactory]] = {}
+        # A factory closes over its evaluator. Retaining every cell here
+        # would keep every old model alive after the member cache advances.
+        active_cell = None
         results.put(("ready", torch.get_num_threads()))
         while os.getppid() == parent_pid:
             try:
@@ -1334,13 +1314,12 @@ def _pair_worker_main(
             if task is None:
                 return
             cell_id, version, pair_index = task
-            if cell_id not in factories:
+            if cell_id != active_cell:
                 parsed = parse_cell_id(cell_id)
                 candidate = cache.candidate_factory(version, parsed.rung)
                 opponent = _resolve_opponent_factory(parsed.opponent_id, rung_identities, cache)
                 _check_cell_factories(parsed, candidate, opponent)
-                factories[cell_id] = (candidate, opponent)
-            candidate, opponent = factories[cell_id]
+                active_cell = cell_id
             (result,) = play_pairs(
                 game,
                 candidate,
@@ -1359,7 +1338,7 @@ class _PairWorkerPool:
     """``W`` spawned pair workers sharing one task queue and one result queue.
 
     Lives for one :func:`run_watch_loop` (or :func:`bench_candidate`) call, so
-    each worker's checkpoint cache stays warm across polls. Every message is
+    each worker can reuse a member's checkpoints across pairs. Every message is
     read through :meth:`next_pair`, which raises :class:`EvalWorkerError` on a
     reported failure or on a worker that exited without one.
 
@@ -1799,11 +1778,49 @@ class _ReportCoalescer:
             self.reported_through = version
 
 
+def _check_trial_boundaries(off: Mapping, on: Mapping, warmup: int) -> None:
+    """Check the common restore, OFF then ON ordering and any recorded play interval."""
+    if off["end_monotonic"] > on["start_monotonic"]:
+        raise ValueError("OFF must finish before ON starts on the same monotonic clock")
+    if off["start_completed_games"] != on["start_completed_games"]:
+        raise ValueError("both windows must begin at the same completed-game count")
+
+    restore = off["restored_checkpoint"]
+    if isinstance(restore, Mapping):
+        for key in ("restored_games", "restored_steps"):
+            if key in restore and (type(restore[key]) is not int or restore[key] < 0):
+                raise ValueError(f"{key} must be a non-negative integer")
+        if "restored_games" in restore:
+            if off["start_completed_games"] != restore["restored_games"] + warmup:
+                raise ValueError("the warmup must begin at restored_games")
+        if "restored_steps" in restore and any(
+            window["start_learner_steps"] < restore["restored_steps"] for window in (off, on)
+        ):
+            raise ValueError("a learner counter precedes restored_steps")
+
+    if "eval_games" in on and (type(on["eval_games"]) is not int or on["eval_games"] < 1):
+        raise ValueError("eval_games must be a positive integer")
+    timing = ("eval_call_start", "eval_call_end", "eval_elapsed")
+    if any(key in on for key in timing):
+        start, end, elapsed = (on[key] for key in timing)
+        if any(type(t) not in (int, float) or not math.isfinite(t) for t in (start, end, elapsed)):
+            raise ValueError("ON evaluation timing must be finite")
+        # The play timer excludes call overhead. Allow all overhead on either side.
+        if (
+            start < off["end_monotonic"]
+            or not 0 < elapsed <= end - start
+            or end - elapsed > on["start_monotonic"]
+            or start + elapsed < on["end_monotonic"]
+        ):
+            raise ValueError("recorded evaluation must cover the entire ON window")
+
+
 def compare_liveness_throughput(
     windows: Mapping[str, Any] | None,
     *,
     eval_device: str | None = None,
     throughput_counts: Mapping[str, int] | None = None,
+    training_config_hash: str | None = None,
     eval_execution: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Compare matched single-GPU off/on windows after a fixed game warmup.
@@ -1821,6 +1838,8 @@ def compare_liveness_throughput(
             each arm discards ``throughput.warmup_games`` completions and times
             the next ``throughput.measure_games``); the evidence's counts must
             equal them exactly, so a shorter, transient window cannot pass.
+        training_config_hash: The watched run's original config digest, when
+            validating evidence for a specific run.
         eval_execution: The harness's latest launch execution record
             (:func:`read_eval_execution`), or ``None`` before any launch. The
             ON arm must record its own ``eval_workers``/``eval_torch_threads``;
@@ -1866,6 +1885,11 @@ def compare_liveness_throughput(
         for key in ("restored_checkpoint", "config_identity", "hardware_identity", "seeds"):
             if not off[key] or off[key] != on[key]:
                 raise ValueError(f"off/on {key} must identify the same restored trial conditions")
+        if training_config_hash is not None and off["config_identity"] not in (
+            training_config_hash,
+            f"sha256:{training_config_hash}",
+        ):
+            raise ValueError("config_identity differs from the watched training config")
         if off["eval_active"] is not False or on["eval_active"] is not True:
             raise ValueError("eval must be idle OFF and active throughout ON")
         if eval_device is None:
@@ -1920,11 +1944,19 @@ def compare_liveness_throughput(
                 raise ValueError(f"{name}: counters must be integers")
             rates[name] = 3600 * measure / (end - start)
             steps_per_second[name] = (steps_end - steps_start) / (end - start)
-    except (KeyError, TypeError) as exc:
+            if not all(0 < r < math.inf for r in (rates[name], steps_per_second[name])):
+                raise ValueError(f"{name}: throughput rates must be positive and finite")
+        _check_trial_boundaries(off, on, warmup)
+    except (KeyError, TypeError, OverflowError) as exc:
         raise ValueError(f"invalid throughput window evidence: {exc}") from exc
     if eval_execution is not None:
-        launched = {key: eval_execution[key] for key in ("workers", "torch_threads")}
-        if launched != on_execution:
+        if not isinstance(eval_execution, Mapping):
+            raise ValueError("invalid eval launch record")
+        on_execution["device"] = on["eval_device"]
+        launched = {key: eval_execution.get(key) for key in on_execution}
+        if launched != on_execution or any(
+            type(launched[key]) is not int for key in ("workers", "torch_threads")
+        ):
             return {
                 "throughput_degradation": None,
                 "throughput_breached": None,
@@ -1935,6 +1967,8 @@ def compare_liveness_throughput(
                 "throughput_windows": windows,
             }
     degradation = 1 - rates["harness_on"] / rates["harness_off"]
+    if not math.isfinite(degradation):
+        raise ValueError("throughput degradation must be finite")
     return {
         "throughput_degradation": degradation,
         "throughput_breached": degradation > LIVENESS_MAX_THROUGHPUT_DEGRADATION + 1e-12,
@@ -1956,12 +1990,13 @@ LIVENESS_OBSERVATION_RULE = {
         "after training ends"
     ),
     "throughput": (
-        "paired A/B from one restored learner checkpoint: OFF (harness idle) then ON "
+        "paired A/B from one restored learner checkpoint and the watched config digest, "
+        "matching game counters on a common monotonic clock: OFF (harness idle) then ON "
         "(harness playing at production S on its configured device, recording its "
         "worker count and intra-op threads); each arm discards warmup_games "
         "completed games, then times exactly measure_games; degradation = 1 - "
         "ON_rate/OFF_rate, breach strictly above max_throughput_degradation; an ON "
-        "arm whose workers/threads differ from the harness's latest launch "
+        "arm whose device/workers/threads differ from the harness's latest launch "
         "execution is insufficient data"
     ),
     "in_run_series": (
@@ -2061,13 +2096,15 @@ class _MetricsTail:
         return rows
 
 
-def _stored_throughput_counts(run_dir) -> dict[str, int] | None:
-    """The watched run's configured A/B counts, or ``None`` with no stored config."""
+def _stored_throughput_profile(run_dir) -> tuple[dict[str, int] | None, str | None]:
+    """Return the configured counts and the digest before in-memory schema migration."""
     try:
-        throughput = read_stored_config(run_dir).run.throughput
+        raw, launch = read_stored_config_document(run_dir)
     except FileNotFoundError:
-        return None
-    return {"warmup_games": throughput.warmup_games, "measure_games": throughput.measure_games}
+        return None, None
+    throughput = launch.run.throughput
+    counts = {"warmup_games": throughput.warmup_games, "measure_games": throughput.measure_games}
+    return counts, compute_document_hash(raw)
 
 
 def _stored_eval_device(run_dir) -> str | None:
@@ -2104,18 +2141,24 @@ def build_liveness_report(
     Raises:
         EvalWriterBusyError: If ``throughput_windows`` is given while a harness
             holds the writer lock.
+        ValueError: If new evidence is invalid or mismatches the current launch.
+            Previously stored evidence is left intact.
     """
     run_dir = Path(run_dir)
     k_total = watched_k_total(run_dir)
     eval_device = eval_device or _stored_eval_device(run_dir)
     if throughput_windows is not None:
         with _writer_lock(run_dir):
-            compare_liveness_throughput(
+            counts, digest = _stored_throughput_profile(run_dir)
+            verdict = compare_liveness_throughput(
                 throughput_windows,
                 eval_device=eval_device,
-                throughput_counts=_stored_throughput_counts(run_dir),
+                throughput_counts=counts,
+                training_config_hash=digest,
                 eval_execution=read_eval_execution(run_dir),
             )
+            if verdict["throughput_reason"] is not None:
+                raise ValueError(verdict["throughput_reason"])
             _atomic_write_json(
                 eval_dir(run_dir) / "liveness-throughput.json", dict(throughput_windows)
             )
@@ -2140,7 +2183,7 @@ class _LivenessMonitor:
         self.run_dir = Path(run_dir)
         self.k_total = k_total
         self.eval_device = eval_device
-        self.throughput_counts = _stored_throughput_counts(run_dir)
+        self.throughput_counts, self.config_hash = _stored_throughput_profile(run_dir)
         self.path = eval_dir(run_dir) / "liveness.jsonl"
         self.tail = _MetricsTail(run_dir, k_total)
         self.samples = []
@@ -2202,13 +2245,19 @@ class _LivenessMonitor:
 
     def report(self, *, write=True):
         throughput_path = eval_dir(self.run_dir) / "liveness-throughput.json"
-        windows = json.loads(throughput_path.read_text()) if throughput_path.exists() else None
-        throughput = compare_liveness_throughput(
-            windows,
-            eval_device=self.eval_device,
-            throughput_counts=self.throughput_counts,
-            eval_execution=read_eval_execution(self.run_dir),
-        )
+        try:
+            windows = json.loads(throughput_path.read_text()) if throughput_path.exists() else None
+            throughput = compare_liveness_throughput(
+                windows,
+                eval_device=self.eval_device,
+                throughput_counts=self.throughput_counts,
+                training_config_hash=self.config_hash,
+                eval_execution=read_eval_execution(self.run_dir),
+            )
+        except ValueError as exc:
+            # An incompatible saved A/B must not interrupt publish-time lag monitoring.
+            throughput = compare_liveness_throughput(None)
+            throughput["throughput_reason"] = f"insufficient_data: {exc}"
         ordered = sorted(self.samples, key=lambda sample: sample["published_version"])
         consecutive = 0
         breached = False
