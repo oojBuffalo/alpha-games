@@ -207,3 +207,30 @@ data = b"".join(struct.pack(">d", row[a]) for row in rows for a in sorted(point)
 print(len(data), hashlib.sha256(data).hexdigest())
 PY
 ```
+
+## Work repeated in every fit
+
+Keep the [same search for the score crossing](#locating-the-crossing)
+and the [same parallel fit order](parallel-reports.md). Reduce the
+cost of work surrounding those comparisons. The point estimate and
+each of the 1,999 bootstrap replicates have a different set of scores.
+Build the following data separately for each fit.
+
+- Use the existing opponent lists to walk the graph from the anchor.
+  Visit both directions of each matchup once. Retain the sorted error
+  message for a disconnected component.
+- Sum an agent's scores once after aggregating reversed matchups and
+  adding the virtual draws. Preserve each opponent's game count and
+  position in that list. Resolve the opponent's current rating at every
+  coordinate update, including earlier moves in the same sweep.
+- Evaluate each expected score with the same operations and the same
+  ordered Python `sum`. Materialize the terms once per probe to avoid
+  resuming a generator for every opponent.
+
+Compare fresh copies of the 30-member Micro-Blokus rehearsal. Use
+one process and three processes for the baseline and the changed
+build. Alternate the builds at each process count. Require exact
+agreement with the serial control for all 188,000 binary64 ratings,
+the full published curve, verdict and original input files. Treat
+these timings as a check on reporting alone. They cannot qualify a
+self-play or evaluation execution.

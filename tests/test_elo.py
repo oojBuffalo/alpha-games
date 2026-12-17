@@ -72,3 +72,48 @@ def test_matches_from_pairs_aggregates_scores_and_games():
     a, b, score_a, n_games = match
     assert (a, b, n_games) == ("x", "y", 12)
     assert score_a == sum(p.score_a for p in pairs)
+
+
+def test_sparse_ladder_does_not_compare_each_agent_to_every_matchup():
+    # Count comparisons instead of relying on a wall-clock bound. No sweeps
+    # are needed to exercise validation, including the reachability walk.
+    class Name(str):
+        comparisons = 0
+        __hash__ = str.__hash__
+
+        def __eq__(self, other):
+            Name.comparisons += 1
+            return super().__eq__(other)
+
+    ladder = [Name(f"rung-{i:03}") for i in range(128)]
+    games = [(b, a, 1.0, 2) for a, b in zip(ladder[:-1], ladder[1:], strict=True)]
+    result = fit_elo(iter(games), anchor=ladder[0], max_iter=0)
+    assert len(result) == len(ladder)
+    assert Name.comparisons < 10 * len(ladder)
+
+
+def test_disconnected_component_lists_every_missing_agent():
+    games = [("z", "b", 1.0, 2), ("anchor", "a", 0.5, 2), ("x", "z", 2.0, 2)]
+    with pytest.raises(ValueError, match=r"not connected to the anchor: \['b', 'x', 'z'\]"):
+        fit_elo(games, anchor="anchor")
+
+
+def test_each_coordinate_uses_current_ratings_and_original_matchup_order(monkeypatch):
+    from core import elo
+
+    seen = []
+
+    def record(current, actual, fixed):
+        seen.append((current, actual, fixed))
+        return current + 1.0
+
+    monkeypatch.setattr(elo, "_coordinate_rating", record)
+    games = [("c", "b", 2.0, 4), ("a", "b", 1.5, 2), ("b", "c", 1.0, 2)]
+    ratings = fit_elo(games, anchor="a", max_iter=2, initial_ratings={"a": 9, "b": 2, "c": -4})
+    assert ratings == {"a": 0.0, "b": 4.0, "c": -2.0}
+    assert seen == [
+        (2.0, 4.5, [(-4.0, 7), (0.0, 3)]),
+        (-4.0, 3.5, [(3.0, 7)]),
+        (3.0, 4.5, [(-3.0, 7), (0.0, 3)]),
+        (-3.0, 3.5, [(4.0, 7)]),
+    ]
