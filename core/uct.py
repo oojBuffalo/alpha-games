@@ -260,8 +260,7 @@ class UCTSearcher:
         """
         s = state
         while not self.game.is_terminal(s):
-            moves = list(self.game.legal_moves(s))
-            a = self.rng.choice(moves)
+            a = self.game.sample_legal_move(s, self.rng)
             s = self.game.apply(s, a)
         return self.game.terminal_utility(s, ref_player)
 

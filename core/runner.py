@@ -156,6 +156,11 @@ class _OpeningRestricted(Game):
             raise ValueError("opening balancer excluded every legal opening")
         return filtered
 
+    def sample_legal_move(self, state, rng):
+        if state == self._initial:
+            return super().sample_legal_move(state, rng)
+        return self._inner.sample_legal_move(state, rng)
+
     def apply(self, state, action):
         return self._inner.apply(state, action)
 

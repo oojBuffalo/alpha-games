@@ -9,7 +9,8 @@ Both paths share only the action codec and piece data with the oracle.
 from __future__ import annotations
 
 from collections.abc import Iterator
-from functools import cache
+from functools import cache, lru_cache
+from random import Random
 
 from games.blokus_duo.actions import action_codec
 from games.blokus_duo.config import FULL_CONFIG, BlokusConfig
@@ -100,6 +101,63 @@ def _anchor_tables(config: BlokusConfig):
     return tuple(tuple(group) for group in pieces)
 
 
+@lru_cache(maxsize=1)
+def _rollout_tables(config: BlokusConfig):
+    """Index in-bounds placements by covered square and piece for one board size.
+
+    Each bit is the codec's flat action ID. Precompute the union for every
+    group of four squares so a rollout can look up contacts and exclusions
+    without walking the full set of occupied squares. The last group is padded.
+    """
+    covered = [0] * (config.board_size**2)
+    pieces = []
+    for rows in build_piece_action_tables(config):
+        actions = 0
+        for action, placement, _, _ in rows:
+            bit = 1 << action
+            actions |= bit
+            while placement:
+                cell = placement.bit_length() - 1
+                covered[cell] |= bit
+                placement ^= 1 << cell
+        pieces.append(actions)
+
+    covered.extend([0] * (-len(covered) % 8))
+    groups = []
+    for start in range(0, len(covered), 4):
+        unions = [0]
+        for mask in covered[start : start + 4]:
+            unions += [value | mask for value in unions]
+        groups.append(tuple(unions))
+    return tuple(zip(groups[::2], groups[1::2], strict=True)), tuple(pieces)
+
+
+def _covering_actions(groups, cells: int) -> int:
+    """Union the placements covering any marked cell in a board bitmap."""
+    actions = 0
+    for (low, high), byte in zip(groups, cells.to_bytes(len(groups), "little"), strict=True):
+        if byte:
+            actions |= low[byte & 15] | high[byte >> 4]
+    return actions
+
+
+def _action_at_rank(actions: int, rank: int) -> int:
+    """Select the zero-based rank among set bits in ascending action order."""
+    offset = 0
+    while actions > 1:
+        width = actions.bit_length() // 2
+        high = actions >> width
+        low = actions ^ (high << width)
+        count = low.bit_count()
+        if rank < count:
+            actions = low
+        else:
+            rank -= count
+            offset += width
+            actions = high
+    return offset
+
+
 class BitboardEngine:
     """Mask-based rules engine over the shared state tuple (occupancies as ints).
 
@@ -120,6 +178,7 @@ class BitboardEngine:
         self._board_size = config.board_size
         self._pieces = build_pieces(config)[0]
         self._anchors = _anchor_tables(config)
+        self._last_moves: tuple[tuple, int, list[int]] | None = None
         n = self._board_size
         self._board_mask = (1 << (n * n)) - 1
         self._left = sum(1 << (r * n) for r in range(n))
@@ -134,15 +193,19 @@ class BitboardEngine:
         full = frozenset(range(len(self._pieces)))
         return (0, 0, full, full, False, False, 0, False)
 
-    def _legal_anchors(self, state, player: int) -> Iterator[tuple[int, int]]:
-        """Yield (orientation, anchor mask) for each orientation with a legal placement."""
+    def _placement_masks(self, state, player: int) -> tuple[int, int]:
+        """Return blocked cells and the unobstructed required contacts."""
         own = state[player]
         width = self._board_size
         # Mask the edge columns so horizontal neighbors cannot wrap between rows.
         sides = ((own & ~self._left) >> 1) | ((own & ~self._right) << 1)
         blocked = own | state[1 - player] | sides | (own >> width) | (own << width)
         targets = ((sides >> width) | (sides << width)) if own else self._starts
-        targets &= self._board_mask & ~blocked
+        return blocked & self._board_mask, targets & self._board_mask & ~blocked
+
+    def _legal_anchors(self, state, player: int) -> Iterator[tuple[int, int]]:
+        """Yield (orientation, anchor mask) for each orientation with a legal placement."""
+        blocked, targets = self._placement_masks(state, player)
         if not targets:
             return
 
@@ -158,12 +221,32 @@ class BitboardEngine:
                 if legal:
                     yield orientation, legal
 
+    def sample_legal_action(self, state, player: int, rng: Random) -> int:
+        """Draw exactly the same sorted action as list-based uniform selection."""
+        # Bound table space for custom boards larger than the full game.
+        if self._board_size > FULL_CONFIG.board_size:
+            return rng.choice(self.legal_actions(state, player))
+        groups, pieces = _rollout_tables(self.config)
+        blocked, targets = self._placement_masks(state, player)
+        available = 0
+        for piece in state[2 + player]:
+            available |= pieces[piece]
+        legal = available & _covering_actions(groups, targets) & ~_covering_actions(groups, blocked)
+        return _action_at_rank(legal, rng.choice(range(legal.bit_count())))
+
     def has_legal_action(self, state, player: int) -> bool:
         """Pass resolution can stop at the first playable orientation."""
         return next(self._legal_anchors(state, player), None) is not None
 
     def legal_actions(self, state, player: int) -> list[int]:
         """Return sorted legal action ids for either player, independent of the mover."""
+        # Search expands a leaf, then inference requests its legal logits. Keep
+        # just that immutable state and a private list. Opening restrictions
+        # are applied by the caller, so they never enter this cache.
+        last = self._last_moves
+        if last is not None and last[0] is state and last[1] == player:
+            return last[2].copy()
+
         actions = []
         count = self._codec.num_orientations
         for orientation, anchors in self._legal_anchors(state, player):
@@ -172,7 +255,8 @@ class BitboardEngine:
                 actions.append(cell * count + orientation)
                 anchors ^= 1 << cell
         actions.sort()
-        return actions
+        self._last_moves = (state, player, actions)
+        return actions.copy()
 
     def place(self, state, action: int):
         """Apply ``action`` for the mover ``state[6]``; no normalization (adapter's job).

@@ -188,3 +188,48 @@ def test_differential_fuzz_random_playouts(config, n_games):
 @pytest.mark.parametrize("config,n_games", FUZZ_SLOW)
 def test_differential_fuzz_random_playouts_slow(config, n_games):
     _fuzz(config, n_games, seed=13)
+
+
+@pytest.mark.parametrize("config", [FULL_CONFIG, MICRO_CONFIG])
+def test_repeated_legal_moves_reuse_one_enumeration_without_sharing_lists(config, monkeypatch):
+    engine = BitboardEngine(config)
+    reference = BitboardEngine(config)
+    start = engine.initial_state()
+    state = engine.place(start, reference.legal_actions(start, 0)[0])
+    expected = reference.legal_actions(state, 1)
+    assert expected and expected != reference.legal_actions(state, 0)
+    calls = 0
+    generate = engine._legal_anchors
+
+    def counted(board, player):
+        nonlocal calls
+        calls += 1
+        return generate(board, player)
+
+    monkeypatch.setattr(engine, "_legal_anchors", counted)
+    first = engine.legal_actions(state, 1)
+    assert first == expected
+    first.clear()
+    again = engine.legal_actions(state, 1)
+    assert again == expected
+    again.reverse()
+    assert engine.legal_actions(state, 1) == expected
+    assert calls == 1
+
+    # The same state for the other player and a new state both need fresh masks.
+    assert engine.legal_actions(state, 0) == reference.legal_actions(state, 0)
+    assert engine.legal_actions(start, 0) == reference.legal_actions(start, 0)
+    assert engine.legal_actions(state, 1) == expected
+    assert calls == 4
+
+
+def test_occupancy_rows_preserve_width_bit_order_and_board_edges():
+    # The same packed row can occur on boards of different widths.
+    for config in (MICRO_CONFIG, FULL_CONFIG, MICRO_CONFIG):
+        game = BlokusDuo(config=config)
+        n = config.board_size
+        cells = frozenset({(0, 0), (1, 0), (n - 1, n - 1), (n - 1, 0)})
+        plane = game._occupancy_plane(cells_to_bb(cells, n))
+        assert plane == game._occupancy_plane(cells)
+        assert plane[0] is plane[1]
+        assert isinstance(plane[0], tuple)
