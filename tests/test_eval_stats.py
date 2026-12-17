@@ -62,13 +62,16 @@ from core.eval_stats import (
 )
 from core.eval_store import (
     CellId,
+    CorruptedCellError,
     GameRecordSnapshot,
+    ManifestError,
     PairRecord,
     append_pair_record,
     build_header,
     cell_path,
     complete_cell,
     load_snapshot,
+    manifest_path,
     open_cell_for_write,
     register_member,
 )
@@ -2413,3 +2416,76 @@ def test_elo_curve_artifact_path_rejects_non_digest_names(tmp_path):
 
     with pytest.raises(ValueError, match="hex digest"):
         elo_curve_artifact_path(tmp_path, "../verdict")
+
+
+def test_impossible_mirrored_score_cannot_replace_a_verified_report(tmp_path):
+    _write_member(tmp_path, 1, [(7, "random", [1.0] * eval_protocol.PAIRS_PER_CELL)])
+    _write_checkpoint_markers(tmp_path, [1])
+    _write_run_config(tmp_path, checkpoint_count=1, eval_seed=271828)
+    build_verdict(tmp_path, B=BOOTSTRAP_B_PRODUCTION)
+    files = [verdict_path(tmp_path), elo_curve_path(tmp_path)]
+    before = [path.read_bytes() for path in files]
+
+    # The pair count, both games, header, index and derived seed still agree.
+    path = cell_path(tmp_path, "rung7-v1-1|random")
+    lines = path.read_bytes().splitlines(keepends=True)
+    pair = json.loads(lines[1])
+    pair["score_a"] = 0.25
+    lines[1] = json.dumps(pair).encode() + b"\n"
+    path.write_bytes(b"".join(lines))
+    with pytest.raises(CorruptedCellError, match="score_a"):
+        build_verdict(tmp_path, B=BOOTSTRAP_B_PRODUCTION)
+    assert [path.read_bytes() for path in files] == before
+
+
+def test_report_cli_identifies_the_bad_cell_and_pair_without_rewriting_it(tmp_path, capsys):
+    from scripts import run_eval
+
+    _write_member(tmp_path, 1, [(7, "random", [1.0, 0.5])])
+    _write_checkpoint_markers(tmp_path, [1])
+    _write_run_config(tmp_path, checkpoint_count=1, eval_seed=271828)
+    config = json.loads(Path("configs/m4_eval.json").read_text())
+    config["run_dir"] = str(tmp_path)
+    launch = tmp_path / "eval-config.json"
+    launch.write_text(json.dumps(config))
+
+    path = cell_path(tmp_path, "rung7-v1-1|random")
+    lines = path.read_text().splitlines()
+    pair = json.loads(lines[2])
+    pair["score_a"] = 1.75
+    lines[2] = json.dumps(pair)
+    damaged = "\n".join(lines) + "\n"
+    path.write_text(damaged)
+    assert run_eval.main([str(launch), "--report"]) == 1
+    out = capsys.readouterr()
+    assert not out.out
+    assert f"{path.name}:3:" in out.err and "score_a" in out.err
+    assert path.read_text() == damaged
+    assert not verdict_path(tmp_path).exists()
+
+
+def test_manifest_cannot_omit_a_scheduled_cell_to_promote_a_partial_verdict(tmp_path):
+    _write_run_config(tmp_path, checkpoint_count=1, eval_seed=7)
+    _write_checkpoint_markers(tmp_path, [1])
+    n = eval_protocol.PAIRS_PER_CELL
+    scored, pending = [
+        _header(candidate_version=1, rung=rung, opponent_id="random", n_pairs=n) for rung in (7, 6)
+    ]
+    required = [scored.cell_id.to_string(), pending.cell_id.to_string()]
+    register_member(tmp_path, 1, required)
+    _fill(tmp_path, scored, [1.0] * n)
+    complete_cell(tmp_path, required[0])
+    _fill(tmp_path, pending, [0.5])
+    result = build_verdict(tmp_path, B=BOOTSTRAP_B_PRODUCTION)
+    assert result["checkpoints_evaluated"] == 0 and result["delta"] is None
+    reports = [verdict_path(tmp_path), elo_curve_path(tmp_path)]
+    before = [path.read_bytes() for path in reports]
+
+    # The remaining rung-7 cell alone would pass every per-cell authority check.
+    path = manifest_path(tmp_path)
+    manifest = json.loads(path.read_text())
+    manifest["members"]["1"]["required_cells"].remove(required[1])
+    path.write_text(json.dumps(manifest))
+    with pytest.raises(ManifestError, match=r"rung6-v1-1\|random"):
+        build_verdict(tmp_path, B=BOOTSTRAP_B_PRODUCTION)
+    assert [p.read_bytes() for p in reports] == before

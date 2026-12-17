@@ -501,6 +501,87 @@ def test_register_member_is_idempotent_on_the_identical_set(tmp_path):
     assert sorted(payload["members"]["1"]["required_cells"]) == sorted(cids)
 
 
+@pytest.mark.parametrize(
+    "damage",
+    [
+        "empty",
+        "duplicate",
+        "wrong_member",
+        "missing_cell",
+        "orphan",
+        "bad_id",
+        "unknown_status",
+        "missing_completion",
+        "boolean_completion",
+        "nonfinite_completion",
+        "scheduled_with_completion",
+    ],
+)
+def test_inconsistent_manifest_is_rejected_on_read_and_before_mutation(tmp_path, damage):
+    done = _write_and_complete_cell(tmp_path, _make_header(candidate_version=1))
+    pending = build_cell_id(3, 6, "random")
+    register_member(tmp_path, 3, [pending])  # out-of-order registration is valid
+    assert load_snapshot(tmp_path).member_prefix == 1
+
+    path = manifest_path(tmp_path)
+    contents = json.loads(path.read_text())
+    members, cells = contents["members"], contents["cells"]
+    if damage == "empty":
+        members["2"] = {"required_cells": []}
+    elif damage == "duplicate":
+        members["1"]["required_cells"].append(done)
+    elif damage == "wrong_member":
+        members["2"] = members.pop("3")
+    elif damage == "missing_cell":
+        del cells[pending]
+    elif damage == "orphan":
+        del members["3"]
+    elif damage == "bad_id":
+        members["3"]["required_cells"] = ["broken"]
+        cells["broken"] = cells.pop(pending)
+    elif damage == "unknown_status":
+        cells[done]["status"] = "complet"
+    elif damage == "missing_completion":
+        cells[done]["completed_at"] = None
+    elif damage == "boolean_completion":
+        cells[done]["completed_at"] = True
+    elif damage == "nonfinite_completion":
+        cells[done]["completed_at"] = math.nan
+    elif damage == "scheduled_with_completion":
+        cells[pending]["completed_at"] = 123.0
+    else:
+        pytest.fail(damage)
+    raw = json.dumps(contents).encode()
+    path.write_bytes(raw)
+
+    with pytest.raises(ManifestError, match="manifest"):
+        load_snapshot(tmp_path)
+    with pytest.raises(ManifestError, match="manifest"):
+        register_member(tmp_path, 2, [build_cell_id(2, 6, "random")])
+    assert path.read_bytes() == raw
+
+
+def test_damaged_status_does_not_reopen_a_completed_cell(tmp_path):
+    header = _make_header(candidate_version=1)
+    cid = _write_and_complete_cell(tmp_path, header)
+    manifest = manifest_path(tmp_path)
+    contents = json.loads(manifest.read_text())
+    contents["cells"][cid]["status"] = "scheduled"
+    manifest.write_text(json.dumps(contents))
+    path = cell_path(tmp_path, cid)
+    before = path.read_bytes()
+    with pytest.raises(ManifestError, match="manifest"):
+        open_cell_for_resume(path, header)
+    assert path.read_bytes() == before
+
+
+@pytest.mark.parametrize("version", [True, 1.0])
+def test_register_member_requires_an_integer_key(tmp_path, version):
+    with pytest.raises(ValueError, match="member_version"):
+        register_member(tmp_path, version, [build_cell_id(1, 7, "random")])
+    assert not manifest_path(tmp_path).exists()
+
+
 def _unsynced_manifest_retry_syncs(tmp_path, monkeypatch, first_call, retry):
     """Fail the manifest's directory fsync after ``os.replace``, then retry.
 
@@ -1142,3 +1223,71 @@ def test_complete_cell_syncs_recovered_cell_before_committing_manifest(tmp_path,
     commit = events.index("manifest_complete")
     assert "cell" in events[:commit]
     assert "cells_dir" in events[:commit]
+
+
+@pytest.mark.parametrize("score", [0, 0.5, 1.0, 1.5, 2])
+def test_every_mirrored_pair_score_round_trips(score):
+    record = _flat_record(0, score)
+    assert PairRecord.from_dict(json.loads(json.dumps(record.to_dict()))) == record
+
+
+@pytest.mark.parametrize("score", [-0.5, 0.25, 2.5, True, "1.0", math.nan, math.inf, -math.inf])
+def test_invalid_score_never_reaches_the_append_log(tmp_path, score):
+    path = _fill_cell(tmp_path, _make_header(), 1)
+    before = path.read_bytes()
+    with pytest.raises(CorruptedCellError, match="score_a"):
+        append_pair_record(path, _flat_record(1, score))
+    assert path.read_bytes() == before
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("score_a", 1.25),
+        ("score_a", "0.5"),
+        ("score_a", False),
+        ("score_a", math.nan),
+        ("pair_index", 0.75),
+        ("pair_index", False),
+        ("pair_seed", str(derive_seed(0, "pair", 0))),
+        ("plies", 0),
+        ("plies", 1.25),
+        ("opening", False),
+    ],
+)
+def test_invalid_pair_fields_cannot_be_coerced_on_read_or_resume(tmp_path, field, value):
+    header = _make_header()
+    path = _fill_cell(tmp_path, header, 2)
+    lines = path.read_bytes().splitlines(keepends=True)
+    pair = json.loads(lines[1])
+    if field in ("plies", "opening"):
+        pair["games"][0][field] = value
+    else:
+        pair[field] = value
+    lines[1] = json.dumps(pair).encode() + b"\n"
+    damaged = b"".join(lines)
+    path.write_bytes(damaged)
+    with pytest.raises(CorruptedCellError, match=field):
+        read_cell(path)
+    with pytest.raises(CorruptedCellError, match=field):
+        open_cell_for_resume(path, header)
+    assert path.read_bytes() == damaged
+
+
+def test_an_incomplete_pair_is_refused_before_serialization():
+    record = _flat_record(0)
+    with pytest.raises(CorruptedCellError, match="two games"):
+        dataclasses.replace(record, games=record.games[:1])
+
+
+@pytest.mark.parametrize("identity", ["rung7-v2-1", "rung7-v1-s64-1"])
+def test_completed_cell_cannot_be_relabelled_under_another_form(tmp_path, identity):
+    header = _make_header(candidate_version=1, rung=7, opponent_id="random")
+    path = cell_path(tmp_path, _write_and_complete_cell(tmp_path, header))
+    lines = path.read_bytes().splitlines(keepends=True)
+    payload = json.loads(lines[0])
+    payload["candidate_identity"] = identity
+    lines[0] = json.dumps(payload).encode() + b"\n"
+    path.write_bytes(b"".join(lines))
+    with pytest.raises(ManifestError, match="identity"):
+        load_snapshot(tmp_path)
