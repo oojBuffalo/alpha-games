@@ -436,6 +436,8 @@ comparison on the chosen build before production.
 
 **2026-12-17 — Evaluation on separate cores.** The [paired measurements](../docs/bench/evaluation-service.md#paired-training-comparisons) used separate physical cores for training and evaluation. All 7 settings fit the isolated 672-game projection. All exceeded 5% training loss. The smallest loss was 21.54%. Each comparison reproduced 140 reference pair records over 7,990 plies. Keep M5.5 on hold and retain the original bounds. Profile the actor and evaluation work under contention before the next change.
 
+**Self-play transfer experiment.** Under the [contention plan](../docs/bench/actor-transfers.md), an actor may pack exact observation bytes and the caller's legal actions, capture the forward under its existing CUDA autocast policy and return the value and legal logits together. Keep the actual batch size, order and precision unchanged. Require exact correspondence to the ordinary actors on the target GPU. Keep the separate FP32 evaluator and all training and scoring pins. Repeat the M5 sweep and independent check for a changed actor before using its publication cadence for §9.
+
 ---
 
 ## 10. Resolved decisions (D1–D12)
