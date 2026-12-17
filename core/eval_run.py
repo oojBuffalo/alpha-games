@@ -1804,6 +1804,48 @@ class _ReportCoalescer:
             self.reported_through = version
 
 
+def _check_observer_marks(off: Mapping, on: Mapping) -> None:
+    """Keep optional actor observations consistent with the preflight observer."""
+    keys = (
+        "start_actor_timestamp",
+        "end_actor_timestamp",
+        "start_detection_seconds",
+        "end_detection_seconds",
+    )
+    if not any(key in off or key in on for key in keys):
+        return
+    for arm in (off, on):
+        values = [arm[key] for key in keys]
+        if any(type(v) not in (float, int) or not math.isfinite(v) for v in values):
+            raise ValueError("actor timestamps and detection delays must be finite numbers")
+        start, end, first_delay, last_delay = values
+        if end < start:
+            raise ValueError("actor completion timestamps are out of order")
+        if not (0 <= first_delay < 0.1 and 0 <= last_delay < 0.1):
+            raise ValueError("detection delays must be non-negative and below 100 ms")
+
+
+def _check_eval_reference(reference) -> None:
+    """A recorded member and the reference's hash table must identify the same weights."""
+    if isinstance(reference, str) and reference:
+        return  # Earlier callers used an opaque identity.
+    if not isinstance(reference, Mapping) or not reference:
+        raise ValueError("ON window must identify its fixed eval_checkpoint")
+    if "member" in reference or "members" in reference:
+        member = reference.get("member")
+        if type(member) is not int or member < 1:
+            raise ValueError("eval_checkpoint must identify a published member")
+        if "members" in reference:
+            hashes, digest = reference["members"], reference.get("sha256")
+            if (
+                not isinstance(hashes, Mapping)
+                or not isinstance(digest, str)
+                or not digest
+                or hashes.get(str(member)) != digest
+            ):
+                raise ValueError("eval_checkpoint hash does not match the selected member")
+
+
 def _check_trial_boundaries(off: Mapping, on: Mapping, warmup: int) -> None:
     """Check the common restore, OFF then ON ordering and any recorded play interval."""
     if off["end_monotonic"] > on["start_monotonic"]:
@@ -1824,8 +1866,11 @@ def _check_trial_boundaries(off: Mapping, on: Mapping, warmup: int) -> None:
         ):
             raise ValueError("a learner counter precedes restored_steps")
 
-    if "eval_games" in on and (type(on["eval_games"]) is not int or on["eval_games"] < 1):
-        raise ValueError("eval_games must be a positive integer")
+    _check_observer_marks(off, on)
+    if "eval_games" in on:
+        games = on["eval_games"]
+        if type(games) is not int or games < 2 or games % 2:
+            raise ValueError("eval_games must count one or more complete mirrored pairs")
     timing = ("eval_call_start", "eval_call_end", "eval_elapsed")
     if any(key in on for key in timing):
         start, end, elapsed = (on[key] for key in timing)
@@ -1911,6 +1956,11 @@ def compare_liveness_throughput(
         for key in ("restored_checkpoint", "config_identity", "hardware_identity", "seeds"):
             if not off[key] or off[key] != on[key]:
                 raise ValueError(f"off/on {key} must identify the same restored trial conditions")
+        # Python considers 0 == False and 1 == 1.0, even inside equal mappings.
+        for arm in (off, on):
+            seeds = arm["seeds"]
+            if not isinstance(seeds, Mapping) or any(type(v) is not int for v in seeds.values()):
+                raise ValueError("seeds must be a mapping of integer values")
         if training_config_hash is not None and off["config_identity"] not in (
             training_config_hash,
             f"sha256:{training_config_hash}",
@@ -1920,13 +1970,16 @@ def compare_liveness_throughput(
             raise ValueError("eval must be idle OFF and active throughout ON")
         if eval_device is None:
             raise ValueError("the harness's configured eval device is required to judge the ON arm")
-        if on["eval_sims"] != EVAL_SIMS or on["eval_device"] != eval_device:
+        if (
+            type(on["eval_sims"]) is not int
+            or on["eval_sims"] != EVAL_SIMS
+            or on["eval_device"] != eval_device
+        ):
             raise ValueError(
                 f"ON window must use production eval_sims={EVAL_SIMS} and the configured "
                 f"eval device {eval_device!r}"
             )
-        if not on["eval_checkpoint"]:
-            raise ValueError("ON window must identify its fixed eval checkpoint")
+        _check_eval_reference(on["eval_checkpoint"])
         on_execution = {"workers": on["eval_workers"], "torch_threads": on["eval_torch_threads"]}
         if any(
             isinstance(value, bool) or not isinstance(value, int) or value < 1
@@ -2021,7 +2074,9 @@ LIVENESS_OBSERVATION_RULE = {
         "matching game counters on a common monotonic clock: OFF (harness idle) then ON "
         "(harness playing at production S on its configured device, recording its "
         "worker count and intra-op threads); each arm discards warmup_games "
-        "completed games, then times exactly measure_games; degradation = 1 - "
+        "completed games, then times exactly measure_games; recorded actor marks require "
+        "ordered timestamps and detection delays below 100 ms on both arms; recorded "
+        "evaluation game counts must cover whole mirrored pairs; degradation = 1 - "
         "ON_rate/OFF_rate, breach strictly above max_throughput_degradation; an ON "
         "arm whose device/workers/threads differ from the harness's latest launch "
         "execution is insufficient data"
