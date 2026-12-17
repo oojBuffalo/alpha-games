@@ -2716,6 +2716,78 @@ def test_liveness_report_stamps_observation_rule_and_interval_series(tmp_path):
     assert row["learner_steps_per_sec"] == pytest.approx(30 / 300)
 
 
+@pytest.mark.parametrize("parallel", [False, True])
+def test_live_lag_refreshes_during_the_report_after_the_last_publish(tmp_path, parallel):
+    """Scoring can occupy the writer for minutes while a reader watches catch-up."""
+    import time
+
+    _build_watched_run(tmp_path, k_total=2)
+    path = tmp_path / "eval" / "liveness.json"
+    samples = path.with_suffix(".jsonl")
+    seen = []
+
+    def read_while_busy(version):
+        before = samples.read_bytes()
+        deadline = time.monotonic() + 5
+        while True:
+            status = json.loads(path.read_bytes())
+            if status["current_lag"] == 2 - version or time.monotonic() >= deadline:
+                break
+            time.sleep(0.01)
+        seen.append((version, status, before, samples.read_bytes()))
+
+    execution = eval_run.EvalExecution(workers=2, torch_threads=1, pairs_per_worker=2)
+    run_watch_loop(
+        tmp_path,
+        _eval_config(tmp_path),
+        FAST_PROFILE,
+        GAME,
+        single_pass=True,
+        poll_interval=0.01,
+        on_member_complete=read_while_busy,
+        execution=execution if parallel else None,
+        worker_setup=_fast_worker_setup if parallel else None,
+    )
+    versions = [row[0] for row in seen]
+    assert versions == [1, 2] or (parallel and versions == [2])
+    for version, status, before, after in seen:
+        assert status["current_lag"] == status["final_post_training_lag"] == 2 - version
+        assert status["caught_up"] is (version == 2)
+        assert status["samples"] == 2
+        assert before == after == samples.read_bytes()
+
+
+def test_live_lag_retries_without_a_report_hook_or_new_publish(tmp_path, monkeypatch):
+    import time
+
+    _build_watched_run(tmp_path, k_total=2)
+    play = eval_run._play_pending_cell
+    report = eval_run._LivenessMonitor.report
+    attempts = []
+
+    def fail_first_refresh(self, *, write=True):
+        if eval_run.eval_lag(tmp_path, 2) == 1:
+            attempts.append(1)
+            if len(attempts) == 1:
+                raise OSError("temporary write failure")
+        return report(self, write=write)
+
+    def pause_before_next_member(run_dir, run_id, config, game, profile, parsed, *rest):
+        if parsed.candidate_version == 2 and len(attempts) < 2:
+            deadline = time.monotonic() + 5
+            while len(attempts) < 2 and time.monotonic() < deadline:
+                time.sleep(0.01)
+            assert len(attempts) == 2
+        return play(run_dir, run_id, config, game, profile, parsed, *rest)
+
+    monkeypatch.setattr(eval_run._LivenessMonitor, "report", fail_first_refresh)
+    monkeypatch.setattr(eval_run, "_play_pending_cell", pause_before_next_member)
+    run_watch_loop(
+        tmp_path, _eval_config(tmp_path), FAST_PROFILE, GAME, single_pass=True, poll_interval=0.01
+    )
+    assert len(attempts) == 2
+
+
 def test_liveness_is_readable_and_refreshed_while_the_harness_is_live(tmp_path):
     import time
 

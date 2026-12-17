@@ -101,6 +101,13 @@ intervals. A feasible flag from the October reference alone cannot
 qualify a production launch. Account for the additional historical
 opponents later in the run and leave time to generate reports.
 
+During catch-up, use `current_lag` in `eval/liveness.json` to track the
+remaining checkpoints. The monitor refreshes it on the next successful
+tick after the complete prefix advances, even during the final report.
+Several completions can share a refresh. The lag limit still uses the
+samples recorded at publication. Catch-up can bring the backlog to zero
+without clearing a prior breach.
+
 Only when a corresponding evaluation launch exists, attach the measured
 windows to its liveness report. This updates the launch's
 `eval/liveness.json`. Set `EVAL_CONFIG` to that launch's configuration.
