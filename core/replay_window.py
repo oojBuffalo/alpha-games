@@ -72,9 +72,8 @@ always re-sweeps everything once, which is exactly the retry a resumed
 process needs.)
 
 The manifest's ``positions_stored_total`` counts only ingestion, never
-eviction, so it is monotone by construction — the running numerator the D5
-replay ratio's "positions stored" side wants (design doc §7). The
-denominator, "samples drawn," needs no counter at all: it is
+eviction, so it is monotone by construction — the denominator in D5's
+replay ratio (design doc §7). The numerator, "samples drawn," needs no counter at all: it is
 ``learner_step * batch_size`` by construction (:func:`samples_drawn`), since
 every learner step draws exactly one seeded batch of a fixed size. Both
 totals are exposed here; enforcing the [2, 4] band on their ratio is the
@@ -93,7 +92,7 @@ from pathlib import Path
 
 import numpy as np
 
-from core.artifact_fingerprint import fingerprint_digest
+from core.artifact_fingerprint import build_fingerprint, fingerprint_digest
 from core.game import Game
 from core.replay_shard import (
     GameId,
@@ -388,10 +387,8 @@ def _record_eviction(shard_dir: Path, entry: ShardEntry, game: Game) -> None:
     _atomic_write_json(_receipt_path(shard_dir, entry), receipt)
 
 
-def evicted_samples(
-    shard_dir: Path, entry: ShardEntry, fingerprint: str
-) -> Iterator[tuple[GameId, int]]:
-    """Read a missing shard's identities. The manifest alone cannot prove game IDs."""
+def _read_eviction(shard_dir: Path, entry: ShardEntry, fingerprint: str) -> list[list[int]]:
+    """Validate the recorded identities against the evicted shard and game."""
     if entry.status != STATUS_EVICTED:
         raise ReplayManifestError(f"missing live shard {entry.shard_id}")
     path = _receipt_path(shard_dir, entry)
@@ -411,7 +408,14 @@ def evicted_samples(
         or receipt != _receipt(entry, fingerprint, samples)
     ):
         raise ReplayManifestError(f"inconsistent eviction evidence at {path}")
-    for index, version in samples:
+    return samples
+
+
+def evicted_samples(
+    shard_dir: Path, entry: ShardEntry, fingerprint: str
+) -> Iterator[tuple[GameId, int]]:
+    """Read a missing shard's identities. The manifest alone cannot prove game IDs."""
+    for index, version in _read_eviction(shard_dir, entry, fingerprint):
         yield (entry.run_id, entry.actor_id, index), version
 
 
@@ -601,23 +605,30 @@ class ReplayWindow:
             _save_manifest(self._manifest_path, updated)
             self._manifest = updated
 
-        self._sweep_evicted_files()
+        self._sweep_evicted_files(set(evicted_now))
         return tuple(evicted_now)
 
-    def _sweep_evicted_files(self) -> None:
-        """Delete every evicted entry's file, idempotently and at most once each.
+    def _sweep_evicted_files(self, just_recorded: set[str]) -> None:
+        """Finish pending unlinks without losing the only surviving D12 evidence.
 
-        ``Path.unlink(missing_ok=True)`` makes a retry after a crash between
-        mark-evicted and delete safe by construction: whether this call
-        finds the file present (a prior process died before deleting it) or
-        already gone (a prior process finished the delete, or this shard was
-        never evicted by a process that crashed), the outcome converges to
-        "gone" either way.
+        Earlier processes may have committed a mark before deletion. Validate
+        the receipt on retry. Older writers never made one, so recover it from
+        the original payload while that is still possible. Neither a validation
+        nor a write failure may unlink the file or suppress the next retry.
         """
         for entry in self._manifest.shards:
             if entry.status != STATUS_EVICTED or entry.shard_id in self._deleted_shard_ids:
                 continue
-            (self.shard_dir / entry.shard_id).unlink(missing_ok=True)
+            path = self.shard_dir / entry.shard_id
+            if entry.shard_id in just_recorded:
+                path.unlink(missing_ok=True)
+            elif path.exists():
+                fingerprint = fingerprint_digest(build_fingerprint(self.game))
+                try:
+                    _read_eviction(self.shard_dir, entry, fingerprint)
+                except FileNotFoundError:
+                    _record_eviction(self.shard_dir, entry, self.game)
+                path.unlink(missing_ok=True)
             self._deleted_shard_ids.add(entry.shard_id)
             self._decoded_cache.pop(entry.shard_id, None)
 
