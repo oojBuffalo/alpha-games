@@ -99,3 +99,52 @@ in complete 512-simulation searches.
 These are CPU timings for selection, expansion, backup and the rules
 engine. Only full games at the intended cadence and the paired
 training test can establish production readiness.
+
+## Gathering the prior logits in legal order
+
+The ordinary network evaluator produces a dictionary whose keys are
+the leaf's legal action IDs in that order. For a plain dictionary,
+compare the complete ordered key list before taking its values. Equal
+lengths or equal sets alone would mix up actions. Other evaluators can
+return a different order, omit actions, supply extra scores or override
+`get`. Those cases retain the per-action lookup with a default logit of
+zero. Extra actions never enter the softmax. Uniform priors bypass it.
+
+The softmax still subtracts the maximum logit, exponentiates, sums
+and divides in the same order. If all logits are finite or negative
+infinity and one is finite, the largest contributes exactly one.
+Every term is in [0, 1]. A NaN, a positive infinity or a list entirely
+of negative infinities produces a NaN term and a non-finite sum.
+Checking this sum detects invalid priors without a second pass over
+the probabilities. An invalid evaluation still unwinds the batch.
+
+### Checks and timings
+
+Use the same CPU fixture and leaf checks as above with the
+[combined search build](https://github.com/oojBuffalo/alpha-games/commit/6cbb9dcb7556749c8837d35080aa75affac91c53).
+Change only `MCTS._priors` between builds. Run twelve rounds with the
+original first on odd rounds, counting from one. The
+[measurements](ordered-priors.json) alternate learned then uniform
+priors at each of the six positions. Sum each mode within a round
+before taking its median. The decisions digest matched the earlier
+5,190-reply reference.
+
+| Six 512-simulation searches | Original median (ms) | Updated median (ms) | Rounds faster |
+| --- | ---: | ---: | ---: |
+| Learned priors | 236.40 | 211.06 | 12/12 |
+| Uniform priors | 167.48 | 165.60 | 7/12 |
+
+The learned-prior searches took 10.72% less time in this fixture.
+The uniform branch is unchanged and serves as a control. Network
+inference is outside the timer. Other tests ran on the Mac during
+some of these measurements.
+
+Separately, repeat the [26-game D5 control](https://github.com/oojBuffalo/alpha-games/blob/18b8d61a272d2827014c9212d57e7a4caddbc8d1/docs/bench/blokus-legality.md#independent-check-with-live-inference)
+with inference active. At every expansion, pack the old and new
+probabilities as binary64 in the leaf's action order and require equal
+bytes. All 24,639,414 entries matched across 112,195 expansions. All
+64,028 learned-prior results arrived in legal order. The other 48,167
+expansions used uniform priors. The 244 searches and 94 direct
+policy moves reproduced the entire 715-ply control trace, including
+visits, values and outcomes. Neither test measures concurrent GPU
+throughput.

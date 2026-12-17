@@ -615,13 +615,19 @@ class MCTS:
         n = len(actions)
         if raw is None or self.uniform_prior:
             return [1.0 / n] * n
-        # Softmax over the legal-action logits only (sparse everywhere).
-        logits = [raw.get(a, 0.0) for a in actions]
+        # The network normally returns one logit per legal ID in leaf order.
+        # Preserve get() semantics for partial, reordered or custom mappings.
+        if type(raw) is dict and len(raw) == n and list(raw) == actions:
+            logits = list(raw.values())
+        else:
+            logits = [raw.get(a, 0.0) for a in actions]
         m = max(logits)
         exps = [math.exp(z - m) for z in logits]
         s = sum(exps)
         priors = [e / s for e in exps]
-        if not all(math.isfinite(p) for p in priors):
+        # A finite max contributes exp(0) = 1 and all other terms lie in
+        # [0, 1]. A NaN, +inf or all -inf instead makes the sum non-finite.
+        if not math.isfinite(s):
             raise ValueError(f"priors must be finite; logits {logits!r} gave {priors!r}")
         return priors
 
