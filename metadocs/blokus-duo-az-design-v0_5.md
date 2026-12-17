@@ -246,6 +246,25 @@ cached sequences immutable and the returned lists independent. Check
 eviction and memory as well as the [search and game comparisons](../docs/bench/blokus-legality.md#decoding-repeated-groups-of-moves).
 This leaves the game, training and evaluation settings unchanged.
 
+**Search after a uniform playout.** Once an instance has used the
+rollout placement index, it may apply the same placement effects to
+ordinary moves. Retain at most 256 positions per instance. Use both
+occupancies and both remaining inventories as the key. Store only
+the immutable pair of free and legal masks for each player. A hit may
+also decide whether a player must pass. On a miss the ordinary
+geometry remains authoritative. Never retain the intermediate
+positions of a random playout, an opening restriction, a network
+result, a search statistic or a random draw in this table. Instances
+that never perform a uniform playout must keep the existing path.
+Larger boards and the oracle keep their existing behavior.
+
+Before timing, check the masks for both players through terminal
+states, passes and eviction. Compare complete seeded games, visit
+counts, values, opening choices and random streams. Report retained
+space separately from the existing rollout index. Use the
+[measurement plan](../docs/bench/blokus-legality.md#search-after-a-uniform-playout)
+for the host comparison. This does not qualify a production run.
+
 196-bit board (one Python int for dev; 4×uint64 for a compiled hot path). Per in-bounds action precompute `piece_id, orientation_id, anchor, placement_bb, orthogonal_halo_bb, diagonal_halo_bb`. Post-opening legality:
 ```
 piece available

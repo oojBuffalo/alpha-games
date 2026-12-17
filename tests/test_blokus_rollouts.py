@@ -155,3 +155,96 @@ def test_rollout_effects_match_every_pair_of_placements(config):
             assert bool(own & bit) == (index != piece and not target & (squares | sides))
             assert bool(other & bit) == (not target & squares)
             assert bool(contacts & bit) == bool(target & corners)
+
+
+@pytest.mark.parametrize("config", [FULL_CONFIG, MICRO_CONFIG, TINY, ONLY_MONO, NO_MONO])
+def test_descents_after_rollout_preserve_both_players_through_terminal(config):
+    engine = bitboard.BitboardEngine(config)
+    game = BlokusDuo(engine)
+    rebuilt = bitboard.BitboardEngine(config)
+    grid = BlokusDuo(OracleEngine(config))
+    state, reference = game.initial_state(), grid.initial_state()
+    game.uniform_rollout(state, random.Random(17))
+    rng = random.Random(4096)
+    while True:
+        assert state == bb_state(reference, config.board_size)
+        for player in (0, 1):
+            expected = grid._engine.legal_actions(reference, player)
+            assert engine.legal_actions(state, player) == sorted(expected)
+            assert engine.has_legal_action(state, player) == bool(expected)
+            assert engine._placement_sets(state, player) == rebuilt._placement_sets(state, player)
+        if game.is_terminal(state):
+            assert grid.is_terminal(reference)
+            assert engine.scores(state) == grid._engine.scores(reference)
+            break
+        move = rng.choice(sorted(grid.legal_moves(reference)))
+        assert engine.place(state, move) == rebuilt.place(state, move)
+        state = game.apply(state, move)
+        reference = grid.apply(reference, move)
+
+
+def test_cached_descent_and_pass_detection_do_not_rebuild_the_child(monkeypatch):
+    game = BlokusDuo()
+    state = game.initial_state()
+    first = game.legal_moves(state)[0]
+    game.uniform_rollout(state, random.Random(17))
+    child = game.apply(state, first)
+    baseline = bitboard.BitboardEngine()
+    masks = [baseline._placement_sets(child, player) for player in (0, 1)]
+
+    def unexpected(*_):
+        pytest.fail("the ordinary child already has both placement masks")
+
+    monkeypatch.setattr(game._engine, "_placement_masks", unexpected)
+    for player, (free, legal) in enumerate(masks):
+        assert game._engine._placement_sets(child, player) == (free, legal)
+        assert game._engine.has_legal_action(child, player) == bool(legal)
+        assert game._engine.legal_actions(child, player) == bitboard._action_ids(legal)
+    assert game.uniform_rollout(child, random.Random(1)) == Game.uniform_rollout(
+        BlokusDuo(), child, random.Random(1)
+    )
+
+
+def test_search_retains_only_bounded_ordinary_positions_and_rebuilds_evicted_ones():
+    game = BlokusDuo()
+    engine = game._engine
+    state = game.initial_state()
+    moves = game.legal_moves(state)
+    game.apply(state, moves[0])
+    assert engine._recent is None
+    game.uniform_rollout(state, random.Random(4096))
+    assert engine._recent == {}
+    first = game.apply(state, moves[0])
+    for move in moves[1:]:
+        game.apply(state, move)
+        assert 0 < len(engine._recent) <= 256
+    assert first[:4] not in engine._recent
+    baseline = BlokusDuo()
+    assert game.legal_moves(first) == baseline.legal_moves(first)
+    action = game.legal_moves(first)[-1]
+    child = game.apply(first, action)
+    assert child == baseline.apply(first, action)
+    before = engine._recent.copy()
+    game.uniform_rollout(child, random.Random(4096))
+    assert engine._recent == before
+
+
+def test_both_inventories_distinguish_identical_occupancies_after_rollout():
+    game = BlokusDuo()
+    state = game.initial_state()
+    game.uniform_rollout(state, random.Random(12))
+    action = game.legal_moves(state)[0]
+    game.apply(state, action)
+    uncached = bitboard.BitboardEngine()
+    used = uncached._codec.action_piece(action)
+    retired = next(piece for piece in state[2] if piece != used)
+    for player in (0, 1):
+        changed = list(state)
+        changed[2 + player] -= {retired}
+        parent = tuple(changed)
+        child = game.apply(parent, action)
+        assert child == BlokusDuo(uncached).apply(parent, action)
+        for side in (0, 1):
+            assert game._engine._placement_sets(child, side) == uncached._placement_sets(
+                child, side
+            )
