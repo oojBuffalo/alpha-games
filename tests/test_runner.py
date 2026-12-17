@@ -265,6 +265,7 @@ def test_opening_restricted_delegates_every_game_abc_member():
         "training_targets": (lambda g: g.training_targets(terminal, 0), None),
         # encoding surface
         "encode_state": (lambda g: g.encode_state(state1), None),
+        "encode_state_bytes": (lambda g: g.encode_state_bytes(state1), None),
         "encode_action": (lambda g: g.encode_action(move1), None),
         "decode_action": (lambda g: g.decode_action(a1), None),
         "policy_shape": (lambda g: g.policy_shape, None),

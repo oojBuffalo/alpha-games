@@ -311,6 +311,20 @@ def _state_tensor(planes: object, device: torch.device, deduplicate: bool) -> to
     return torch.as_tensor(planes, dtype=torch.float32, device=device)
 
 
+def _frozen_input(game: Game, state: State, deduplicate: bool) -> torch.Tensor:
+    """Build a fresh CPU FP32 input for the captured forward."""
+    packed = game.encode_state_bytes(state)
+    if packed is None:
+        return _state_tensor(game.encode_state(state), torch.device("cpu"), deduplicate)
+    shape = (game.input_planes, *game.input_shape)
+    if not isinstance(packed, bytearray):
+        raise TypeError("encode_state_bytes must return a bytearray or None")
+    if len(packed) != math.prod(shape):
+        raise ValueError(f"expected encoded batch with shape {shape}, got {len(packed)} bytes")
+    # Conversion owns its FP32 storage before the asynchronous upload.
+    return torch.frombuffer(packed, dtype=torch.uint8).view(shape).float()
+
+
 def _capture_forward(
     net: Network, device: torch.device
 ) -> tuple[torch.cuda.CUDAGraph, torch.Tensor, torch.Tensor, torch.Tensor]:
@@ -408,6 +422,7 @@ def make_network_evaluator(
         capture_cuda: On CUDA, replay a fixed FP32 forward for a frozen
             checkpoint. Create it only in an otherwise idle CUDA process,
             as in a harness worker. Keep the weights and eval mode fixed.
+            Use the adapter's exact byte representation when available.
             CPU inference and the default self-play path stay eager.
 
     Returns:
@@ -423,14 +438,16 @@ def make_network_evaluator(
     dev = torch.device(device)
     net.to(dev).eval()
     captured = _capture_forward(net, dev) if capture_cuda and dev.type == "cuda" else None
-    input_device = dev if captured is None else torch.device("cpu")
     lock = Lock()
 
     def evaluate(game: Game, state: State) -> tuple[float, dict[Action, float]]:
         _reject_cross_wiring(adapter, surface, game)
         legal = list(game.legal_moves(state))
-        planes = adapter.encode_state(state)
-        x = _state_tensor(planes, input_device, deduplicate_planes).unsqueeze(0)
+        if captured is None:
+            planes = _state_tensor(adapter.encode_state(state), dev, deduplicate_planes)
+        else:
+            planes = _frozen_input(adapter, state, deduplicate_planes)
+        x = planes.unsqueeze(0)
         with torch.inference_mode():
             if captured is None:
                 policy, value, _ = net(x)

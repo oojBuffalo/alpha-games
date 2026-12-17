@@ -183,6 +183,9 @@ class _OpeningRestricted(Game):
     def encode_state(self, state):
         return self._inner.encode_state(state)
 
+    def encode_state_bytes(self, state):
+        return self._inner.encode_state_bytes(state)
+
     def encode_action(self, move):
         return self._inner.encode_action(move)
 

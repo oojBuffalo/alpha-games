@@ -184,6 +184,13 @@ def test_cuda_checkpoint_replays_fresh_inputs_and_restricted_legal_logits(
             evaluate(TTT, TTT.initial_state())
 
     # copy_ would silently broadcast a single row into the graph's full input.
+    if game is MICRO:
+        packed = game.encode_state_bytes(initial)
+        monkeypatch.setattr(game, "encode_state_bytes", lambda _: packed[:-1])
+        with pytest.raises(ValueError, match="encoded batch"):
+            trials[0][0](game, initial)
+        monkeypatch.setattr(game, "encode_state_bytes", lambda _: None)
+        assert trials[0][0](game, initial) == trials[0][1][0]
     encode = game.encode_state
     monkeypatch.setattr(game, "encode_state", lambda state: encode(state)[:1])
     with pytest.raises(ValueError, match="encoded batch"):
@@ -223,6 +230,22 @@ def test_cuda_checkpoint_reads_only_value_and_current_legal_logits(tmp_path, gam
         reads.clear()
         assert value == expected_value
         assert list(logits.items()) == [(a, expected_logits[a]) for a in actions]
+
+
+def test_cpu_evaluators_keep_the_canonical_encoding(monkeypatch):
+    game = BlokusDuo()
+    net = Network(_tiny_network_config(game))
+    initial = game.initial_state()
+    direct = make_network_evaluator(net, game)
+    expected = direct(game, initial)
+
+    def unexpected(state):
+        pytest.fail("requested compact transport outside CUDA graph replay")
+
+    monkeypatch.setattr(game, "encode_state_bytes", unexpected)
+    assert direct(game, initial) == expected
+    capture = make_network_evaluator(net, game, capture_cuda=True, deduplicate_planes=True)
+    assert capture(game, initial) == expected
 
 
 def test_checkpoint_evaluation_converts_shared_planes_once_per_state(tmp_path, monkeypatch):
