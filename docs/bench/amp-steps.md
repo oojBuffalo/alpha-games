@@ -181,3 +181,51 @@ The [seven uncorrected controls](https://github.com/oojBuffalo/alpha-games/blob/
 also show why a warning check alone is inadequate. All seven runs
 lost an SGD update. The cap-2 run lost it on its second batch,
 after the scheduler had already seen a successful first call.
+
+## Full-board sweep
+
+All seven independent launches on `3d2ea19` stopped cleanly after
+2,482 games in total. The [selection record](m5-leaf-batch.md)
+contains unrounded rates, the batch histograms and root comparisons.
+Each row below covers 200 completions between the two counts.
+Both clocks use the same games. The learner column shows the step counters at the
+two boundaries. The last three columns cover the entire launch.
+
+| Leaves | Counts | Actor games/h | Monotonic games/h | Learner | End step | Scale reductions | Updates since reduction |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 125–325 | 445.04 | 434.54 | 491–492 | 493 | 1 | 493 |
+| 2 | 127–327 | 942.40 | 918.80 | 247–248 | 249 | 2 | 249 |
+| 4 | 131–331 | 1,387.72 | 1,355.13 | 159–160 | 161 | 1 | 161 |
+| 8 | 129–329 | 2,386.20 | 2,330.72 | 93–94 | 95 | 1 | 95 |
+| 16 | 128–328 | 3,496.74 | 3,404.33 | 61–62 | 63 | 2 | 63 |
+| 32 | 127–327 | 4,523.62 | 4,411.39 | 55–56 | 57 | 1 | 57 |
+| 64 | 123–323 | 5,042.85 | 4,904.99 | 45–46 | 47 | 1 | 47 |
+
+The smallest cap reaching 95% of 5,042.85 games per GPU-hour was
+**64**. The [independent clock](amp-leaf-clocks.json) selected **64**.
+The longest detection delay at a window boundary was
+7.90 ms. The largest difference between durations was
+2.734% of the monotonic span. On the Mac, recomputing all seven
+config hashes, rates and selections agreed with WSL. The selected
+cap matched the serial move on 42 of 50 fixed positions.
+This check measures search agreement only.
+
+The [checkpoint audit](amp-learner-audit.json) covers all published
+versions and the final resume state for each cap. The seven runs
+recorded 1,165 learner steps in total. All 19 batch-normalization
+counters matched the step count. All nine scale reductions occurred
+before the first successful update of their respective runs. Each final
+streak equals the full step counter. The longest run was 493 steps,
+below the 2,000-step scale growth interval. A later overflow would
+have reset the streak. The [optimizer test](#first-optimizer-step-on-the-4060-ti)
+counts calls directly during recovery.
+
+### Selected profile
+
+The [combined branch](https://github.com/oojBuffalo/alpha-games/commit/c6ec21fe1c6c12e8353a39e2268438552aa69fb4)
+carries the same executable trees as the sweep. Its extra files
+record the contributing experiments. The selected full-board config
+hash is `adc196d6ceb2795bebfffd3f95983c77ca867ea42ae24a4aa3f463deebc31f6d`.
+Use this config for the independent 5,200-game launch. Keep both
+the [prior sweep](anchor-leaf-batch.md) and the [prior acceptance](anchor-throughput.md)
+as evidence for the December 14 build.
