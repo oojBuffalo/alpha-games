@@ -48,8 +48,8 @@ tree and pinned perft fixtures are also exercised by the test suite.
 
 ## RTX 4060 Ti results
 
-On 2026-12-14 UTC, the [fresh sweep](m5-leaf-batch.md) at `f7ce00f`
-selected **32 leaves**. The [separate acceptance run](m5-throughput.md)
+On 2026-12-14 UTC, the [fresh sweep](anchor-leaf-batch.md) at `f7ce00f`
+selected **32 leaves**. The [separate acceptance run](anchor-throughput.md)
 used that profile at `24b819f`. Both reports include the run IDs and
 config hashes. The [protocol](https://github.com/oojBuffalo/alpha-games/pull/123)
 fixed the decision rule before the first run.
