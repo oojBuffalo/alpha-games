@@ -186,12 +186,28 @@ def _action_ids(mask: int) -> list[int]:
 _BYTE_RANKS = tuple(tuple(i for i in range(8) if byte & (1 << i)) for byte in range(256))
 
 
+@lru_cache(maxsize=16)
+def _rank_splits(levels: int) -> tuple[tuple[int, int], ...]:
+    """Halve a power-of-two bit range down to one byte, high widths first."""
+    widths = (1 << k for k in range(levels - 1, 2, -1))
+    return tuple((width, (1 << width) - 1) for width in widths)
+
+
 def _action_at_rank(actions: int, rank: int) -> int:
     """Select the zero-based rank among set bits in ascending action order."""
+    if actions <= 255:
+        return _BYTE_RANKS[actions][rank]
+    if rank == 0:
+        return (actions & -actions).bit_length() - 1
+
+    # The smallest enclosing power of two fixes every split. Reuse masks
+    # across plies without retaining positions, legal moves or RNG draws.
+    levels = (actions.bit_length() - 1).bit_length()
     offset = 0
-    while actions > 255:
-        width = actions.bit_length() // 2
-        low = actions & ((1 << width) - 1)
+    for width, mask in _rank_splits(levels):
+        if actions <= mask:
+            continue
+        low = actions & mask
         count = low.bit_count()
         if rank < count:
             actions = low
