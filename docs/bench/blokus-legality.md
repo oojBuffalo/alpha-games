@@ -478,3 +478,82 @@ including every root visit count.
 These checks establish local equivalence and timing. The full
 evaluation rate and concurrent training slowdown require separate
 measurements on the target hardware.
+
+## Fixed placement effects in UCT
+
+A placement always removes the same options. Both players lose moves
+that overlap the new piece. The mover also loses the used piece and
+side contacts, and gains corner contacts. Only the first move replaces
+the starting-square constraint. The engine now computes three masks
+per in-bounds placement from the existing piece, side and corner
+geometry. Two filters intersect the current options. The third supplies
+new contacts. The rollout still draws a rank from the current legal
+set and advances the board one move at a time.
+
+Build this table on the first uniform rollout in a worker. Keep one
+board configuration. The table contains no positions, evaluated
+moves, random choices or scores. Ordinary network searches and
+self-play never request it. Custom boards above 14 still use lists.
+
+### Geometry and playback
+
+For each square, build an independent union of all in-bounds action
+IDs covering that square. Compare the three masks for every placement
+with the unions for its squares and halos, removing the played piece
+only from the mover's options. This covered 13,729 placements on the
+full board and 407 on four smaller configurations.
+
+As a separate check, use starts at plies `j % 26` for zero-based
+trial number `j`, stopping early at terminal positions. Start a
+random prefix stream at 271828 and two rollout streams at 4096 for
+each configuration and reference, keeping them across trials.
+Compare the complete ordered move list and each random choice against
+list play, then compare the terminal board and the RNG state. Calling
+the rollout a second time on the terminal position must leave both
+unchanged.
+
+Use 2,048 full-board starts with the previous bitboard and 128 with
+the cell-grid oracle. Also run the oracle on the [rollout fixtures](../../tests/test_blokus_rollouts.py)
+in this order, with 1,024 starts on the micro board, 1,024 without
+the monomino, 104 with just the monomino and 520 on the 3×3 board.
+Of the 4,848 starts, 2,248 were already terminal. The other 2,600
+covered 33,211 plays, 2,959 skips and 3,949,752 legal IDs. Every
+comparison matched. The choice digest covers the selected actions
+in order as four-byte little-endian integers.
+
+### Six full-board games with the UCT opponent
+
+Use the [October traces](https://github.com/oojBuffalo/alpha-games/blob/3544196e27f7b3a1d3ee73b45389e8b5b2df6733/docs/bench/frozen-cuda-replay.json)
+for rungs 5, 6 and 7 against UCT. Recompute the mirrored pair seed
+at index zero from evaluation seed 271828 and the cell ID. Give the
+UCT agent a fresh RNG from the pair's `b` seed in both seats. Supply
+the network agent's recorded actions after checking legality. Apply
+the opening balancer in game two. Require all selected actions,
+utilities and final board scores to match.
+
+Time each UCT search alone at 1,000 simulations. Compare the old and
+new engines in the [same build](https://github.com/oojBuffalo/alpha-games/commit/3544196e27f7b3a1d3ee73b45389e8b5b2df6733),
+alternating the first engine over six rounds, starting with the old
+one. After each search feed `[action, actions, N, W, Q, rng.getstate()]`
+as compact JSON into SHA-256, using ordered root arrays and no
+separators between records. The digest matched for all 97 searches
+in every round.
+
+| Mac M3 Pro, CPython 3.12.10 | Per-square effects | Per-placement effects |
+| --- | ---: | ---: |
+| Median UCT time over six games | 9.308 s | 6.987 s |
+| Median time to build tables | 18.54 ms | 82.65 ms |
+| Reachable table storage | 7.13 MiB | 88.25 MiB |
+
+The [raw measurements](rollout-effects.json) show a 24.94% reduction
+in median UCT time. The placement table took less search time in
+every round. Build times start with the ordinary piece geometry in
+memory and empty action and rollout caches. Sum `sys.getsizeof`
+once per distinct reachable object across the piece, action and
+rollout tables. This scope includes the geometry shared by both
+engines. Peak process memory may be higher.
+
+Allow about 81 MiB extra per worker that plays UCT, about 325 MiB
+if all four workers do. The test excludes the network, disk writes,
+worker startup and learner. Full evaluation and paired training
+measurements remain necessary.
