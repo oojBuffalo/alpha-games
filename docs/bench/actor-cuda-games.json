@@ -1,0 +1,118 @@
+{
+  "candidate": "b0695d1b00ecf131b9ebea85516cd79ae69899d8",
+  "control": "373ba154385785685eec96e8f264d55acaf73466",
+  "driver_sha256": "b7a109ea51df2b6afbedf345ebf625e9f0be4b47d4571dc6cd1143b1ab8550b1",
+  "games": [
+    {
+      "forwards": 111,
+      "game_index": 0,
+      "leaves": 3456,
+      "plies": 26,
+      "seconds": [
+        5.552361310998094,
+        2.621731921997707
+      ],
+      "sims": 3712,
+      "skips": 2,
+      "stored": 8
+    },
+    {
+      "forwards": 119,
+      "game_index": 1,
+      "leaves": 3621,
+      "plies": 23,
+      "seconds": [
+        6.716763569002069,
+        3.2366643989989825
+      ],
+      "sims": 3904,
+      "skips": 2,
+      "stored": 10
+    },
+    {
+      "forwards": 114,
+      "game_index": 2,
+      "leaves": 3462,
+      "plies": 27,
+      "seconds": [
+        6.7613000639976235,
+        3.6169603369999095
+      ],
+      "sims": 3776,
+      "skips": 1,
+      "stored": 8
+    },
+    {
+      "forwards": 127,
+      "game_index": 3,
+      "leaves": 3668,
+      "plies": 27,
+      "seconds": [
+        6.9285171199990145,
+        3.4724234219975187
+      ],
+      "sims": 4160,
+      "skips": 0,
+      "stored": 10
+    },
+    {
+      "forwards": 87,
+      "game_index": 4,
+      "leaves": 2697,
+      "plies": 24,
+      "seconds": [
+        5.342686801999662,
+        2.9827594839989615
+      ],
+      "sims": 3008,
+      "skips": 3,
+      "stored": 5
+    },
+    {
+      "forwards": 104,
+      "game_index": 5,
+      "leaves": 3211,
+      "plies": 27,
+      "seconds": [
+        6.004645150002034,
+        2.972684846001357
+      ],
+      "sims": 3584,
+      "skips": 1,
+      "stored": 7
+    },
+    {
+      "forwards": 111,
+      "game_index": 6,
+      "leaves": 3230,
+      "plies": 28,
+      "seconds": [
+        6.173274639000738,
+        3.2842205749984714
+      ],
+      "sims": 3456,
+      "skips": 0,
+      "stored": 6
+    },
+    {
+      "forwards": 114,
+      "game_index": 7,
+      "leaves": 3578,
+      "plies": 28,
+      "seconds": [
+        6.86587149800107,
+        3.4389302220006357
+      ],
+      "sims": 3840,
+      "skips": 2,
+      "stored": 8
+    }
+  ],
+  "gpu": "NVIDIA GeForce RTX 4060 Ti",
+  "inputs_checked": 127,
+  "torch": "2.13.0+cu130",
+  "total_seconds": [
+    50.345420153000305,
+    25.626375206993544
+  ]
+}
