@@ -1,0 +1,72 @@
+# Reproduce one M5.5 evaluation preflight
+
+Run a single OFF then ON pair on the idle 16 GB RTX 4060 Ti used for
+M5. Use the [measured execution order](anchor-evaluation.md) and the
+same frozen reference directory throughout. The command only writes
+to a new experiment directory. It leaves the original snapshot and
+scored evaluation namespace alone.
+
+## Prepare the inputs
+
+1. Set `OMP_NUM_THREADS=1`, `OPENBLAS_NUM_THREADS=1` and `MKL_NUM_THREADS=1`
+   in the environment. Start a short seed run with
+   `python3 scripts/run_selfplay.py configs/blokus_duo.json --spike-games 12`.
+   Keep the printed directory as `SEED`. The run must have a resume
+   checkpoint with optimizer and scaler state, stored replay and at
+   least one learner step.
+2. Set `REFERENCE` to the immutable training directory containing the
+   already published evaluation checkpoints. The sizing run used
+   October members 1 and 2. The newest schedulable member will be the
+   candidate. Use a trusted local run, as for `scripts/run_eval.py`.
+3. Size `--bench-pairs` to keep evaluation running past the entire ON
+   interval. The value controls the number of mirrored pairs played
+   per cell during the benchmark. It does not change the 24-pair scoring
+   protocol. The example uses the first anchor-mask execution.
+
+```sh
+python3 scripts/bench_eval_preflight.py "$SEED" "$REFERENCE" runs/paired-cuda \
+  --device cuda --workers 4 --torch-threads 2 --bench-pairs 4
+```
+
+## Read the result
+
+The two training launches use independent byte-for-byte copies of the
+same snapshot. They stop at the original completed-game count plus the
+configured warm-up and measurement counts. Each arm observes complete
+actor records as they arrive, reading the monotonic clock and learner
+step at the two boundaries. The observer polls every 5 ms, orders
+simultaneous actor flushes by their timestamps and excludes learner
+updates after each game. It rejects a boundary detected 100 ms or more
+late and verifies both observations against the complete event logs.
+
+Self-play continues on CUDA in both arms. Only ON starts the real
+evaluation benchmark. Its measured play time must cover the entire
+window even if all setup and teardown time fell on one side.
+
+A complete pair produces `windows.json` and `verdict.json`. Keep both
+even for a breach. The command exits 0 for a pass, 1 for a valid breach
+and 2 for invalid arguments or rejected measurements. A slowdown
+strictly above 5% breaches the throughput bound. The benchmark cannot
+establish publish-time lag. Production also needs a feasible evaluator
+and matching device, workers and thread count.
+
+Only when a corresponding evaluation launch exists, attach the measured
+windows to its liveness report. This updates the launch's
+`eval/liveness.json`. Set `EVAL_CONFIG` to that launch's configuration.
+
+```sh
+python3 scripts/run_eval.py "$EVAL_CONFIG" --liveness \
+  --throughput-windows runs/paired-cuda/windows.json
+```
+
+An incomplete arm, a changed input, a missing learner update or an
+evaluation interval too short to prove coverage invalidates the pair.
+Retain the directory for diagnosis. Each arm saves its resumed training
+logs and a successful observation in `observed.json`. A completed
+benchmark saves `active.json`. Only `windows.json` indicates both arms
+passed validation.
+
+Retry both arms in a new directory, increasing `--bench-pairs` if
+coverage was short. Never repeat a valid breach to replace it with a
+better result. For a subsequent execution, reuse the original seed,
+never a resumed copy.
