@@ -403,6 +403,17 @@ identity, scoring, report fingerprints and the relaunch guard.
 Matching fast isolated runs cannot establish concurrent throughput
 or lag.
 
+**Serving independent leaves.** The [service measurements](../docs/bench/evaluation-service.md)
+allow a grouped worker to prepare fixed move tables and collect Python
+cycles less often. The CUDA owner may wait briefly for independent
+requests, use a blocking completion event and run a width-eight stem
+as two groups of four. Preserve each row's exact FP32 policy and value
+on the target. Keep the value convolution separate per row and bound
+the residual blocks to eight rows. Check any CPU partition under the
+same training allocation for both arms and reproduce it at launch.
+These choices affect execution only. Require a fresh sizing and paired
+comparison on the chosen build before production.
+
 `W` and `T` are **execution settings**, not protocol: they change no game, so they are neither material for the relaunch guard nor fingerprinted, and they appear in no cell header. They are recorded wherever they shape an operational number: on every `--bench` result, whose projection becomes games per checkpoint ÷ aggregate wall-clock games/hour so that `W` workers are measured rather than assumed; on the harness's per-launch execution record; and on the A/B's ON arm (pin 11). Sizing order: a `--bench` sweep over `W × T` on each device picks the production execution, the M5.5 A/B then runs under it, and production launches under the same execution.
 
 **2026-12-13 — evaluation sizing and CUDA preflight.** The [12-point sweep](../docs/bench/m4-execution-sizing.md) selected four CUDA workers with two threads each. That execution projects to 7.19 hours per 624-game member. The [matched A/B](../docs/bench/m5_5-preflight.md) fell from 615.85 to 429.59 games/GPU-hour, a **30.24% slowdown** that exceeds pin 11's 5% limit. Do not start production with this execution. The lag projection is a planning warning. No production publish samples exist yet.
