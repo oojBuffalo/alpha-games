@@ -1,5 +1,6 @@
 """Compare coordinate updates with the original 80-step Elo bisection."""
 
+import math
 import random
 
 import pytest
@@ -83,3 +84,40 @@ def test_verified_prediction_saves_expected_score_calls(monkeypatch):
     args = 100.0, 30.5, [(0.0, 49)]
     assert elo._coordinate_rating(*args).hex() == _reference(*args).hex()
     assert 0 < calls < 40
+
+
+def test_crossing_at_limits_and_power_of_two_boundaries():
+    # Near zero the 80th midpoint can differ from the adjacent-float limit.
+    # Exercise both sides of the shortcut's range and the spacing change at
+    # a power of two, including cases where the initial bracket must grow.
+    for base in (0.0, 1e-22, 2.0, 128.0, 8192.0, 10_000.0):
+        for target in (base, math.nextafter(base, -math.inf), math.nextafter(base, math.inf)):
+            for sign in (-1, 1):
+                opponents = [(sign * target, 49)]
+                for offset in (0.0, -800.0, 800.0, -1200.0, 1200.0):
+                    args = sign * target + offset, 24.5, opponents
+                    assert elo._coordinate_rating(*args).hex() == _reference(*args).hex()
+
+
+@pytest.mark.parametrize("direction", (-1, 1))
+def test_verified_adjacent_scores_need_only_two_comparisons(monkeypatch, direction):
+    args = 110.0, 33.5, [(200.0, 49)]
+    expected = _reference(*args)
+    probed = []
+    original = elo._expected
+
+    def record(delta):
+        probed.append(delta)
+        return original(delta)
+
+    # Start on either of the two floats bounding the true score crossing.
+    lower = upper = expected
+    if 49 * original(expected - 200.0) < args[1]:
+        upper = math.nextafter(expected, math.inf)
+    else:
+        lower = math.nextafter(expected, -math.inf)
+    guess = lower if direction < 0 else upper
+    monkeypatch.setattr(elo, "_predict_rating", lambda *args: guess)
+    monkeypatch.setattr(elo, "_expected", record)
+    assert elo._coordinate_rating(*args).hex() == expected.hex()
+    assert sorted(probed) == [lower - 200.0, upper - 200.0]

@@ -41,9 +41,6 @@ def _expected(delta: float) -> float:
 
 
 _BISECTIONS = 80
-# From the normal 1,600-point span, 48 halvings leave about 6e-12 Elo.
-# A shorter prediction is easier to verify but saves fewer score evaluations.
-_PREDICTED_STEPS = 48
 _ELO_SCALE = 400.0 / math.log(10.0)
 
 
@@ -70,34 +67,43 @@ def _predict_rating(
 
 
 def _coordinate_rating(current: float, actual: float, opponents: list[tuple[float, int]]) -> float:
-    """Run the original bisection with a checked shortcut for its early comparisons."""
+    """Find the same final midpoint as 80 bisections of the original bracket."""
 
     def expected_at(r: float) -> float:
         return sum(n * _expected(r - other) for other, n in opponents)
 
     lo, hi = current - 800.0, current + 800.0
-    while expected_at(lo) > actual:
-        lo -= 800.0
-    while expected_at(hi) < actual:
-        hi += 800.0
-
     guess = _predict_rating(current, actual, opponents, lo, hi)
-    a, b = lo, hi
-    for _ in range(_PREDICTED_STEPS):
-        mid = (a + b) / 2.0
-        if mid < guess:
-            a = mid
-        else:
-            b = mid
 
-    # Every predicted lower midpoint is <= a and every upper one >= b.
-    # Monotonicity proves all those decisions at once, with the original
-    # strict comparison. On a miss we still have the untouched bracket.
-    steps = _BISECTIONS
-    if expected_at(a) < actual <= expected_at(b):
-        lo, hi = a, b
-        steps -= _PREDICTED_STEPS
-    for _ in range(steps):
+    # The predictor is usually a few representable floats from the score
+    # crossing. Walk toward it, doubling the distance on each miss. Keep
+    # only a bracket verified on BOTH sides by the original comparison.
+    found = False
+    if abs(current) <= 8192 and 2 <= abs(guess) <= 8192 and lo < guess < hi:
+        below = expected_at(guess) < actual
+        step = math.ulp(guess) if below else -math.ulp(guess)
+        for _ in range(7):
+            other = guess + step
+            if not lo < other < hi:
+                break
+            if (expected_at(other) < actual) != below:
+                lo, hi = (guess, other) if below else (other, guess)
+                found = True
+                break
+            guess = other
+            step *= 2.0
+
+    # Inside these bounds both bisections must reach the same adjacent
+    # floats before iteration 80 (docs/bench/elo-reporting.md). Near zero
+    # the original can run out of iterations first. Keep its whole path
+    # there, on a missed prediction, and when the bracket needs expansion.
+    if not found:
+        while expected_at(lo) > actual:
+            lo -= 800.0
+        while expected_at(hi) < actual:
+            hi += 800.0
+
+    for _ in range(_BISECTIONS):
         mid = (lo + hi) / 2.0
         if mid == lo or mid == hi:
             # Either update gives the same midpoint from here on.
