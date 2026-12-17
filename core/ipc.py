@@ -113,7 +113,12 @@ from typing import Any
 
 from core.actor import ActorDriver, PacingFn, RefreshFn, RefreshResult, WaitFn
 from core.amp import AmpMode, amp_evaluator
-from core.checkpoint import load_checkpoint, published_checkpoint_path, read_latest_pointer
+from core.checkpoint import (
+    list_published_versions,
+    load_checkpoint,
+    published_checkpoint_path,
+    read_latest_pointer,
+)
 from core.game import Game
 from core.learner import PACING_HOLD, LearnerDriver, pacing_file_path, read_pacing_file
 from core.metrics import EpochMetricsWriter
@@ -642,7 +647,9 @@ class LaunchedRun:
             ``segment_start`` record before returning; :meth:`shutdown`
             appends the matching ``segment_end``.
         spike_games: The run-wide completed-game target :meth:`wait` stops
-            the run at, or ``None`` (the default) for no run-wide stop.
+            the run at, or ``None`` for no game target.
+        training_target: Checkpoint directory and final member K for an
+            uncapped training run. Its actors have no independent stop.
     """
 
     ctx: BaseContext
@@ -650,6 +657,7 @@ class LaunchedRun:
     actors: dict[int, multiprocessing.process.BaseProcess]
     metrics_writer: EpochMetricsWriter
     spike_games: int | None = None
+    training_target: tuple[Path, int] | None = None
     _ended: bool = field(default=False, init=False, repr=False)
     _spike_stop: dict[str, Any] | None = field(default=None, init=False, repr=False)
     _spike_stop_written: bool = field(default=False, init=False, repr=False)
@@ -664,13 +672,29 @@ class LaunchedRun:
     @property
     def spike_completed(self) -> bool:
         """Whether this launch met its target and every child exited cleanly."""
-        return (
-            self._ended
-            and self._spike_stop_written
-            and not any(
-                record["kind"] in (KIND_CHILD_FAILED, KIND_SHUTDOWN_FORCED)
-                for record in self._final_records or ()
-            )
+        return self._spike_stop_written and self._clean_shutdown
+
+    @property
+    def _clean_shutdown(self) -> bool:
+        return self._ended and not any(
+            record["kind"] in (KIND_CHILD_FAILED, KIND_SHUTDOWN_FORCED)
+            for record in self._final_records or ()
+        )
+
+    @property
+    def training_completed(self) -> bool:
+        """Check orderly shutdown and the scheduled publications, including v0.
+
+        A stopped learner alone could mean an interrupt, a worker failure
+        or an early return. Validating checkpoint contents and the rest of
+        the experiment remains the responsibility of the acceptance checks.
+        """
+        if self.training_target is None or not self._clean_shutdown or self.learner.exitcode != 0:
+            return False
+        directory, final_version = self.training_target
+        versions = list_published_versions(directory)
+        return len(versions) == final_version + 1 and all(
+            index == version for index, version in enumerate(versions)
         )
 
     def games_completed(self) -> int:
@@ -697,8 +721,12 @@ class LaunchedRun:
     ) -> None:
         """Block until the run ends, then shut it down.
 
-        The run ends when every process has exited on its own, or when the
-        caller is interrupted (``KeyboardInterrupt``). With
+        Uncapped training ends when the learner exits after its last
+        publish. Signal the actors then, even if pacing holds them. If
+        any child exits early, shut down its siblings too. See
+        :attr:`training_completed` for the separate success check.
+        Independently capped tests wait for every child to exit.
+        A caller interrupt (``KeyboardInterrupt``) ends any run. With
         :attr:`spike_games` set it also ends when the run-wide completed-game
         total reaches that target, or when the total is below it and a
         child fails, every actor exits, or the learner exits. The orchestrating
@@ -772,6 +800,15 @@ class LaunchedRun:
                     if not (actors_alive and learner_alive):
                         break
                     if any(p.exitcode not in (None, 0) for p in self.all_processes()):
+                        break
+                elif self.training_target is not None:
+                    # Uncapped actors can only exit early. A surviving
+                    # producer must not hide the loss of a sibling.
+                    if (
+                        not learner_alive
+                        or not actors_alive
+                        or any(actor.exitcode is not None for actor in self.actors.values())
+                    ):
                         break
                 if not (actors_alive or learner_alive):
                     break
@@ -1004,6 +1041,9 @@ def launch_run(
     """
     if spike_games is not None and spike_games < 1:
         raise ValueError(f"spike_games must be >= 1, got {spike_games}")
+    training_target = None
+    if spike_games is None and max_games_per_actor is None and max_learner_steps is None:
+        training_target = (Path(ckpt_dir), run_config.training.checkpoint_count)
     metrics_writer = EpochMetricsWriter(run_dir, "orchestrator")
     metrics_writer.append(segment_start_record(device=device))
     ctx = new_spawn_context()
@@ -1045,4 +1085,5 @@ def launch_run(
         actors=actors,
         metrics_writer=metrics_writer,
         spike_games=spike_games,
+        training_target=training_target,
     )

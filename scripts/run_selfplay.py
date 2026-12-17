@@ -8,9 +8,8 @@ acceptance criteria (``core.acceptance``).
 
 Usage::
 
-    # Fresh launch, blocking until every process exits on its own
-    # (production: never, until Ctrl-C; a bounded test run: at its own
-    # --max-games-per-actor / --max-learner-steps caps).
+    # Fresh launch. Stop actors when the learner exits after the last
+    # scheduled publish. Independently capped tests wait for both caps.
     python3 scripts/run_selfplay.py configs/blokus_duo.json
 
     # Resume an existing run directory. Refuses (no override flag) if
@@ -132,11 +131,10 @@ def wait_for_completion(
 ) -> None:
     """Block until the run ends, or until interrupted, then shut down.
 
-    A production run (no test-facing step/game caps) never exits on its own,
-    so this blocks until Ctrl-C (``SIGINT``); a bounded test run's processes
-    exit on their own once they hit their caps, and this returns promptly; a
-    run launched with ``--spike-games`` is stopped once its run-wide
-    completed-game total reaches that target. Either way,
+    With no caps, the first child exit triggers shutdown. Normally the
+    learner is first, after publishing the final checkpoint. Independently
+    capped tests wait for both caps. A run with ``--spike-games`` stops
+    at the configured game total. All modes support Ctrl-C. In each case,
     :meth:`~core.ipc.LaunchedRun.shutdown` always runs -- signaling every
     process (a no-op for one already dead), waiting until all are gone
     (killing, and recording, any that outlive the grace period) and only then
@@ -537,6 +535,12 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Spike did not reach a clean bounded stop in {root}", file=sys.stderr)
             return 1
         print(f"Spike completed in {root}")
+    elif block and args.max_games_per_actor is None and args.max_learner_steps is None:
+        root = launched.metrics_writer.run_dir
+        if not launched.training_completed:
+            print(f"Training stopped before clean completion in {root}", file=sys.stderr)
+            return 1
+        print(f"Training completed in {root}")
     return 0
 
 
