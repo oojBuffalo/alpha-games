@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
@@ -29,7 +30,7 @@ from core.eval_stats import (
     per_checkpoint_ci,
     replicate_deltas,
 )
-from core.eval_store import EvalSnapshot, eval_dir, iter_cells, load_snapshot, read_cell
+from core.eval_store import CellHeader, EvalSnapshot, eval_dir, iter_cells, load_snapshot, read_cell
 from core.observability import reduce_run
 from core.replay_shard import _atomic_write, _atomic_write_json
 from core.run_identity import read_stored_config
@@ -188,6 +189,35 @@ def _production_identity(identity: str) -> bool:
     return True
 
 
+def eval_schedule_path(run_dir: Path | str) -> Path:
+    """Return the watch's immutable declared ladder record."""
+    return eval_dir(run_dir) / "schedule.json"
+
+
+def _has_watch_record(run_dir: Path | str) -> bool:
+    return eval_schedule_path(run_dir).exists() or (eval_dir(run_dir) / "execution.json").exists()
+
+
+def require_recorded_eval_config(run_dir: Path | str) -> None:
+    """A played evaluation may never fall back to unrecorded defaults."""
+    if _has_watch_record(run_dir) and not (eval_dir(run_dir) / "config.json").exists():
+        raise ValueError("missing eval/config.json for a recorded evaluation, restore the original")
+
+
+def load_analysis_snapshot(run_dir: Path | str) -> EvalSnapshot:
+    """Apply the harness checks to the same manifest view as the storage checks."""
+    root = Path(run_dir)
+
+    def verify(members: Mapping[str, Any], headers: Mapping[str, CellHeader]) -> None:
+        if _has_watch_record(root):
+            # As below, bare-store analysis needs no harness or torch.
+            from core.eval_run import validate_recorded_evaluation
+
+            validate_recorded_evaluation(root, members, headers)
+
+    return load_snapshot(root, validate=verify)
+
+
 def resolve_eval_provenance_defaults(
     run_dir: Path | str,
     *,
@@ -218,6 +248,7 @@ def resolve_eval_provenance_defaults(
     """
     run_dir = Path(run_dir)
     if not (eval_dir(run_dir) / "config.json").exists():
+        require_recorded_eval_config(run_dir)
         if eval_seed is None:
             eval_seed = read_stored_config(run_dir).run.evaluation.eval_seed
         return eval_seed, True if production_schedule is None else production_schedule
@@ -335,7 +366,7 @@ def build_verdict(
     _validate_admissible_B(B)
     run_dir = Path(run_dir)
 
-    snapshot = load_snapshot(run_dir)
+    snapshot = load_analysis_snapshot(run_dir)
     stored_config = read_stored_config(run_dir)
     k_target = stored_config.run.training.checkpoint_count
     eval_seed_value, production_schedule = resolve_eval_provenance_defaults(

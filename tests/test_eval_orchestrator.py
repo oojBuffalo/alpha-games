@@ -1307,6 +1307,167 @@ def _write_eval_config_file(path, config: EvalConfig):
     return path
 
 
+@pytest.fixture(scope="module")
+def _played_store(tmp_path_factory):
+    """One completed watch, copied for each independent recovery fault."""
+    root = tmp_path_factory.mktemp("played")
+    _build_watched_run(root, k_total=2)
+    _write_checkpoint_markers(root, [1, 2])
+    config = _eval_config(root, pairs_per_cell=1)
+    run_watch_loop(root, config, FAST_PROFILE, GAME, single_pass=True)
+    assert build_verdict(root, B=39)["checkpoints_evaluated"] == 2
+    return root
+
+
+@pytest.fixture
+def recovered_eval(_played_store, tmp_path):
+    import shutil
+
+    root = shutil.copytree(_played_store, tmp_path / "run")
+    return root, _eval_config(root, pairs_per_cell=1)
+
+
+def test_recovered_eval_missing_config_cannot_reseed_or_republish(recovered_eval):
+    root, config = recovered_eval
+    original = verdict_path(root).read_bytes()
+    path = eval_run.eval_config_path(root)
+    path.unlink()
+    changed = dataclasses.replace(config, eval_seed=124)
+
+    with pytest.raises(ValueError, match="eval/config.json"):
+        resolve_eval_launch(root, changed)
+    with pytest.raises(ValueError, match="eval/config.json"):
+        build_verdict(root, B=39)
+    with pytest.raises(ValueError, match="eval/config.json"):
+        run_eval.cmd_plateau(_write_eval_config_file(root / "request.json", changed))
+    assert not path.exists()
+    assert verdict_path(root).read_bytes() == original
+
+
+@pytest.mark.parametrize("fault", ["seed", "run_id", "encoding", "settings", "history", "rung"])
+def test_recovered_eval_checks_old_execution_against_one_snapshot(recovered_eval, fault):
+    root, config = recovered_eval
+    directory = root / "eval"
+    # Simulate an older harness, whose execution predates the ladder record.
+    (directory / "schedule.json").unlink(missing_ok=True)
+    original = {p: p.read_bytes() for p in (verdict_path(root), elo_curve_path(root))}
+    path = directory / "manifest.json"
+    manifest = json.loads(path.read_text())
+    required = manifest["members"]["2"]["required_cells"]
+    if fault in ("history", "rung"):
+        # Both indexes agree. One matchup is gone even if no orphan file is left.
+        opponent = "rung7-v1-s4-1" if fault == "history" else "mobility"
+        cid = next(c for c in required if parse_cell_id(c).opponent_id == opponent)
+        required.remove(cid)
+        del manifest["cells"][cid]
+        path.write_text(json.dumps(manifest))
+        cell_path(root, cid).unlink()
+        reason = "required cells"
+    elif fault == "seed":
+        config = dataclasses.replace(config, eval_seed=124)
+        path = eval_run.eval_config_path(root)
+        path.write_text(json.dumps(dict(json.loads(path.read_text()), eval_seed=124)))
+        reason = "cell_seed"
+    elif fault == "run_id":
+        path = root / "run_record.json"
+        path.write_text(json.dumps(dict(json.loads(path.read_text()), run_id="another-run")))
+        reason = "run_id"
+    else:
+        path = cell_path(root, required[0])
+        first, rest = path.read_bytes().split(b"\n", 1)
+        header = json.loads(first)
+        if fault == "encoding":
+            header["candidate_fingerprint"]["orientation_hash"] = "drift"
+            reason = "candidate_fingerprint"
+        else:
+            header["eval_config"]["rung8_lag_divisor"] = 5
+            reason = "eval_config"
+        path.write_bytes(json.dumps(header).encode() + b"\n" + rest)
+
+    request = _write_eval_config_file(root / "request.json", config)
+    cells = _cell_bytes(root)
+    execution = eval_run.eval_execution_path(root).read_bytes()
+    for check in (
+        lambda: run_eval.cmd_report(request),
+        lambda: run_eval.cmd_plateau(request),
+        lambda: build_verdict(root, B=39),
+        lambda: eval_lag(root, 2),
+        lambda: run_watch_loop(root, config, FAST_PROFILE, GAME, single_pass=True),
+    ):
+        with pytest.raises(ValueError, match=reason):
+            check()
+    assert not (directory / "schedule.json").exists()
+    assert eval_run.eval_execution_path(root).read_bytes() == execution
+    assert _cell_bytes(root) == cells
+    assert all(p.read_bytes() == data for p, data in original.items())
+
+
+def test_recovered_eval_checks_whole_ladder_even_when_every_occurrence_is_lost(recovered_eval):
+    root, _ = recovered_eval
+    path = root / "eval" / "manifest.json"
+    manifest = json.loads(path.read_text())
+    for member in manifest["members"].values():
+        required = member["required_cells"]
+        for cid in list(required):
+            if parse_cell_id(cid).opponent_id == "mobility":
+                required.remove(cid)
+                del manifest["cells"][cid]
+    path.write_text(json.dumps(manifest))
+    with pytest.raises(ValueError, match="required cells"):
+        build_verdict(root, B=39)
+
+
+@pytest.mark.parametrize("fault", ["device", "K", "digest", "names", "version"])
+def test_recovered_eval_rejects_drift_outside_the_cell_header(recovered_eval, fault):
+    root, _ = recovered_eval
+    schedule = root / "eval" / "schedule.json"
+    original = verdict_path(root).read_bytes()
+    if fault == "device":
+        path = eval_run.eval_config_path(root)
+        path.write_text(json.dumps(dict(json.loads(path.read_text()), device="cuda")))
+    elif fault == "K":
+        path = root / "config.json"
+        data = json.loads(path.read_text())
+        data["training"]["checkpoint_count"] += 1
+        path.write_text(json.dumps(data))
+    else:
+        data = json.loads(schedule.read_text())
+        if fault == "digest":
+            data["sha256"] = "0" * 64
+        elif fault == "version":
+            data["schema_version"] = True
+        else:
+            data["opponents"] = []
+        schedule.write_text(json.dumps(data))
+    with pytest.raises(ValueError, match="eval/schedule.json"):
+        build_verdict(root, B=39)
+    assert verdict_path(root).read_bytes() == original
+
+
+def test_recovered_eval_validates_profile_before_play_even_without_a_member(tmp_path):
+    _build_watched_run(tmp_path, k_total=2, versions=[])
+    config = _eval_config(tmp_path)
+    run_watch_loop(tmp_path, config, FAST_PROFILE, GAME, single_pass=True)
+    other = EvalProfile(network_free_rungs={1: RandomAgent})
+    with pytest.raises(ValueError, match="opponents"):
+        run_watch_loop(tmp_path, config, other, GAME, single_pass=True)
+
+
+def test_recovered_eval_valid_legacy_restart_preserves_evidence_and_records_ladder(recovered_eval):
+    root, config = recovered_eval
+    path = root / "eval" / "schedule.json"
+    original = path.read_bytes()
+    path.unlink()
+    before = verdict_path(root).read_bytes()
+    assert build_verdict(root, B=39)["checkpoints_evaluated"] == 2
+    assert not path.exists()  # a report cannot adopt or change a schedule
+    result = run_watch_loop(root, config, FAST_PROFILE, GAME, single_pass=True)
+    assert result.pairs_played == 0
+    assert path.read_bytes() == original
+    assert eval_run.report_is_current(root, B=39, eval_seed=config.eval_seed)
+    assert verdict_path(root).read_bytes() == before
+
+
 # --- run_watch_loop's report-hook seam -------------------------------------------
 
 
