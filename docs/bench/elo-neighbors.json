@@ -1,0 +1,116 @@
+{
+  "baseline": "d8df5e49882dc4bedd98f90c3139273af31a560b",
+  "bootstrap_b": 1999,
+  "cells": 438,
+  "control": {
+    "curve": "4e04a6203ae645e93567448af48adb5d11468f585f0981374ad2391a101078b5",
+    "ratings": "8c5944ac84987ca60e7f16808d0b1fe64a5982a03f68a0158ffdd3024cefec8b",
+    "snapshot": "20d0e2428c98df5214438d198e3927bf8bae0f3905a7fa36d15582745c20e41b",
+    "verdict": "89d3d0b2f79e54533177aca1ba95e361fd3c3d87e8f20135f1771fc184480488"
+  },
+  "files_unchanged": 4490,
+  "graphs": {
+    "after_sha256": "45b719949fa95533c592188b29334fe4645fe05ccd8b0d567703f55c473aece0",
+    "before_sha256": "7561c849f72bab6a2618da7208fbe0ad00267e4fbb4903c61c5c1c18f533ae60",
+    "driver": "050589f0ce94fd7f1388dd169f6d6ff54b7960808e02bba498c24c18bb8ccb56",
+    "inputs_sha256": "af11922ea354bf56d523bc967e71df8fd896489f3ca30f7a12500d463fbccbee",
+    "interpreter_effect": {
+      "changed": 3475,
+      "comparison": [
+        "3.11.12",
+        "3.12.10"
+      ],
+      "max_absolute": 7.49787432141602e-09,
+      "total": 6480
+    },
+    "versions": [
+      {
+        "python": "3.11.12",
+        "ratings": 6480,
+        "ratings_sha256": "0c220965fa749c29f281569f60a095e131242bf69a665c57f19259e019140178",
+        "trials": 576
+      },
+      {
+        "python": "3.12.10",
+        "ratings": 6480,
+        "ratings_sha256": "f648ffd81b616cb733edc9d954ada755c742744c8716eafc8e00fbe809f4114e",
+        "trials": 576
+      },
+      {
+        "python": "3.13.5",
+        "ratings": 6480,
+        "ratings_sha256": "f648ffd81b616cb733edc9d954ada755c742744c8716eafc8e00fbe809f4114e",
+        "trials": 576
+      }
+    ]
+  },
+  "means": [
+    {
+      "baseline_seconds": 170.75988958287053,
+      "fraction_saved": 0.1663570880006593,
+      "measured_seconds": 142.35277160455007,
+      "workers": 1
+    },
+    {
+      "baseline_seconds": 61.11033458344173,
+      "fraction_saved": 0.16222851641408764,
+      "measured_seconds": 51.19649566640146,
+      "workers": 3
+    }
+  ],
+  "measured": "9aabbc59dee39e4c1d88a74003ed134aa4f91da2",
+  "pairs": 10512,
+  "ratings": 188000,
+  "report_authoritative": false,
+  "report_trials": [
+    {
+      "build": "baseline",
+      "driver": "2c7c5314dabac136234be21e3e69206c68d3d00b94b01fe1852879734a94d6b5",
+      "seconds": 170.90887849987485,
+      "workers": 1
+    },
+    {
+      "build": "measured",
+      "driver": "f7710b7373f792e9024e88c14a25f5d9f476819c112bd24a01021d1a4d1f4de9",
+      "seconds": 142.58180616702884,
+      "workers": 1
+    },
+    {
+      "build": "baseline",
+      "driver": "5fa7003120d22b3a30455928eac69384b5359e363856ae1f5f89af4e51ff4a32",
+      "seconds": 60.91381162498146,
+      "workers": 3
+    },
+    {
+      "build": "measured",
+      "driver": "686a92b7930126c3083f103cf02fae96b7601c41a9268d531a32d5f3b6f1bdca",
+      "seconds": 51.25010829186067,
+      "workers": 3
+    },
+    {
+      "build": "measured",
+      "driver": "f7710b7373f792e9024e88c14a25f5d9f476819c112bd24a01021d1a4d1f4de9",
+      "seconds": 142.1237370420713,
+      "workers": 1
+    },
+    {
+      "build": "baseline",
+      "driver": "2c7c5314dabac136234be21e3e69206c68d3d00b94b01fe1852879734a94d6b5",
+      "seconds": 170.6109006658662,
+      "workers": 1
+    },
+    {
+      "build": "measured",
+      "driver": "686a92b7930126c3083f103cf02fae96b7601c41a9268d531a32d5f3b6f1bdca",
+      "seconds": 51.14288304094225,
+      "workers": 3
+    },
+    {
+      "build": "baseline",
+      "driver": "5fa7003120d22b3a30455928eac69384b5359e363856ae1f5f89af4e51ff4a32",
+      "seconds": 61.30685754190199,
+      "workers": 3
+    }
+  ],
+  "seed": 123
+}

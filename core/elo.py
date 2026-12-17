@@ -70,7 +70,9 @@ def _coordinate_rating(current: float, actual: float, opponents: list[tuple[floa
     """Find the same final midpoint as 80 bisections of the original bracket."""
 
     def expected_at(r: float) -> float:
-        return sum(n * _expected(r - other) for other, n in opponents)
+        # Keep sum's float handling and matchup order. A short list avoids
+        # suspending a generator for every opponent at every probe.
+        return sum([n * _expected(r - other) for other, n in opponents])
 
     lo, hi = current - 800.0, current + 800.0
     guess = _predict_rating(current, actual, opponents, lo, hi)
@@ -184,13 +186,14 @@ def fit_elo(
     agents = sorted({name for pair in totals for name in pair})
     if anchor not in agents:
         raise ValueError(f"anchor {anchor!r} appears in no matchup")
-    _assert_connected(totals, agents, anchor)
 
     # opponents[i] = list of (j, score_i_vs_j, n_games_ij)
     opponents: dict[str, list[tuple[str, float, int]]] = {name: [] for name in agents}
     for (a, b), (score_a, n) in totals.items():
         opponents[a].append((b, score_a, n))
         opponents[b].append((a, n - score_a, n))
+
+    _assert_connected(opponents, anchor)
 
     ratings = dict.fromkeys(agents, 0.0)
     if initial_ratings is not None:
@@ -209,14 +212,19 @@ def fit_elo(
             ratings[name] = float(value)
         ratings[anchor] = 0.0  # the anchor is always pinned at 0, warm start or cold
 
+    # Scores and game counts are constant for this fit. Resolve opponent
+    # ratings at each update so earlier moves in this sweep are visible.
+    coordinates = []
+    for name in agents:
+        if name != anchor:
+            rows = opponents[name]
+            actual = sum(score for _, score, _ in rows)
+            coordinates.append((name, actual, [(j, n) for j, _, n in rows]))
+
     for _ in range(max_iter):
         biggest_move = 0.0
-        for name in agents:
-            if name == anchor:
-                continue
-            actual = sum(score for _, score, _ in opponents[name])
-
-            fixed = [(ratings[j], n) for j, _, n in opponents[name]]
+        for name, actual, terms in coordinates:
+            fixed = [(ratings[j], n) for j, n in terms]
             new_r = _coordinate_rating(ratings[name], actual, fixed)
             biggest_move = max(biggest_move, abs(new_r - ratings[name]))
             ratings[name] = new_r
@@ -225,17 +233,16 @@ def fit_elo(
     return ratings
 
 
-def _assert_connected(totals: dict, agents: list[str], anchor: str) -> None:
+def _assert_connected(opponents: dict[str, list[tuple[str, float, int]]], anchor: str) -> None:
     """Raise ``ValueError`` unless every agent reaches the anchor via matchups."""
     reached = {anchor}
     frontier = [anchor]
     while frontier:
         cur = frontier.pop()
-        for a, b in totals:
-            for x, y in ((a, b), (b, a)):
-                if x == cur and y not in reached:
-                    reached.add(y)
-                    frontier.append(y)
-    missing = set(agents) - reached
+        for other, _, _ in opponents[cur]:
+            if other not in reached:
+                reached.add(other)
+                frontier.append(other)
+    missing = opponents.keys() - reached
     if missing:
         raise ValueError(f"agents not connected to the anchor: {sorted(missing)}")
