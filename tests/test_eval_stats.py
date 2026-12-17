@@ -742,6 +742,47 @@ def test_warm_start_replicate_refit_matches_cold_start_within_fit_tolerance(tmp_
         assert warm[name] == pytest.approx(cold[name], abs=1e-6)
 
 
+def test_parallel_replicates_keep_seed_order_across_uneven_chunks(tmp_path):
+    _write_bootstrap_fixture(tmp_path)
+    snap = load_snapshot(tmp_path)
+    seed = bootstrap_seed(99)
+    expected = list(bootstrap_replicates(snap, seed, 17))
+    assert len({tuple(r.items()) for r in expected}) > 1
+    assert list(bootstrap_replicates(snap, seed, 17, workers=3)) == expected
+    assert list(bootstrap_replicates(snap, seed, 0, workers=3)) == []
+
+
+@pytest.mark.parametrize("workers", [True, False, 0, -1, 1.5, "2"])
+def test_bad_fit_worker_count_is_rejected_before_reading_cells(tmp_path, workers):
+    with pytest.raises(ValueError, match="workers"):
+        list(bootstrap_replicates(load_snapshot(tmp_path), 123, 39, workers=workers))
+
+
+def _broken_fit(*args, **kwargs):
+    raise RuntimeError("injected replicate failure")
+
+
+def test_parallel_report_matches_serial_and_failure_keeps_previous_publication(
+    tmp_path, monkeypatch
+):
+    from core import eval_stats
+
+    for version in (1, 2, 3):
+        _write_member(tmp_path, version, [(7, "random", [1.0, 1.5, 0.5, 2.0])])
+    _write_checkpoint_markers(tmp_path, [1, 2, 3])
+    _write_run_config(tmp_path, checkpoint_count=3, eval_seed=4242)
+    serial = build_verdict(tmp_path, B=39)
+    paths = [verdict_path(tmp_path), elo_curve_path(tmp_path)]
+    expected = [p.read_bytes() for p in paths]
+    assert build_verdict(tmp_path, B=39, bootstrap_workers=2) == serial
+    assert [p.read_bytes() for p in paths] == expected
+
+    monkeypatch.setattr(eval_stats, "_fit_resample", _broken_fit)
+    with pytest.raises(RuntimeError, match="injected replicate failure"):
+        build_verdict(tmp_path, B=79, bootstrap_workers=2)
+    assert [p.read_bytes() for p in paths] == expected
+
+
 def test_same_store_and_seed_give_bit_identical_replicate_ratings_across_two_runs(tmp_path):
     _write_bootstrap_fixture(tmp_path)
     seed = bootstrap_seed(99)
