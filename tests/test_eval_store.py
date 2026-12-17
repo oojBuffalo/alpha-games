@@ -501,6 +501,87 @@ def test_register_member_is_idempotent_on_the_identical_set(tmp_path):
     assert sorted(payload["members"]["1"]["required_cells"]) == sorted(cids)
 
 
+@pytest.mark.parametrize(
+    "damage",
+    [
+        "empty",
+        "duplicate",
+        "wrong_member",
+        "missing_cell",
+        "orphan",
+        "bad_id",
+        "unknown_status",
+        "missing_completion",
+        "boolean_completion",
+        "nonfinite_completion",
+        "scheduled_with_completion",
+    ],
+)
+def test_inconsistent_manifest_is_rejected_on_read_and_before_mutation(tmp_path, damage):
+    done = _write_and_complete_cell(tmp_path, _make_header(candidate_version=1))
+    pending = build_cell_id(3, 6, "random")
+    register_member(tmp_path, 3, [pending])  # out-of-order registration is valid
+    assert load_snapshot(tmp_path).member_prefix == 1
+
+    path = manifest_path(tmp_path)
+    contents = json.loads(path.read_text())
+    members, cells = contents["members"], contents["cells"]
+    if damage == "empty":
+        members["2"] = {"required_cells": []}
+    elif damage == "duplicate":
+        members["1"]["required_cells"].append(done)
+    elif damage == "wrong_member":
+        members["2"] = members.pop("3")
+    elif damage == "missing_cell":
+        del cells[pending]
+    elif damage == "orphan":
+        del members["3"]
+    elif damage == "bad_id":
+        members["3"]["required_cells"] = ["broken"]
+        cells["broken"] = cells.pop(pending)
+    elif damage == "unknown_status":
+        cells[done]["status"] = "complet"
+    elif damage == "missing_completion":
+        cells[done]["completed_at"] = None
+    elif damage == "boolean_completion":
+        cells[done]["completed_at"] = True
+    elif damage == "nonfinite_completion":
+        cells[done]["completed_at"] = math.nan
+    elif damage == "scheduled_with_completion":
+        cells[pending]["completed_at"] = 123.0
+    else:
+        pytest.fail(damage)
+    raw = json.dumps(contents).encode()
+    path.write_bytes(raw)
+
+    with pytest.raises(ManifestError, match="manifest"):
+        load_snapshot(tmp_path)
+    with pytest.raises(ManifestError, match="manifest"):
+        register_member(tmp_path, 2, [build_cell_id(2, 6, "random")])
+    assert path.read_bytes() == raw
+
+
+def test_damaged_status_does_not_reopen_a_completed_cell(tmp_path):
+    header = _make_header(candidate_version=1)
+    cid = _write_and_complete_cell(tmp_path, header)
+    manifest = manifest_path(tmp_path)
+    contents = json.loads(manifest.read_text())
+    contents["cells"][cid]["status"] = "scheduled"
+    manifest.write_text(json.dumps(contents))
+    path = cell_path(tmp_path, cid)
+    before = path.read_bytes()
+    with pytest.raises(ManifestError, match="manifest"):
+        open_cell_for_resume(path, header)
+    assert path.read_bytes() == before
+
+
+@pytest.mark.parametrize("version", [True, 1.0])
+def test_register_member_requires_an_integer_key(tmp_path, version):
+    with pytest.raises(ValueError, match="member_version"):
+        register_member(tmp_path, version, [build_cell_id(1, 7, "random")])
+    assert not manifest_path(tmp_path).exists()
+
+
 def _unsynced_manifest_retry_syncs(tmp_path, monkeypatch, first_call, retry):
     """Fail the manifest's directory fsync after ``os.replace``, then retry.
 
