@@ -213,6 +213,16 @@ Discard both sets at the end of the rollout. Keep search edges sparse.
 Check every rank against the grid oracle and compare seeded search
 statistics and final random streams before timing.
 
+Precompute each in-bounds placement's effect on all placements. Keep
+three masks per placement for the mover's surviving options, the
+opponent's surviving options and the new corner contacts. Intersect
+these with the position's own remaining options during a rollout.
+Build this table only for uniform playouts on boards up to size 14.
+Retain at most one configuration per worker. Check the masks against
+geometry, compare full searches and opening restrictions with the
+previous loop, and measure cold initialization and memory per worker
+as well as the time spent playing.
+
 **Full move lists.** On boards up to size 14, reuse the rollout's initial
 legality calculation for the complete sorted move list. Enumerate set
 bits from high to low in blocks of at most 256 bits and reverse once.
