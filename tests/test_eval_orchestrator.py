@@ -1453,6 +1453,117 @@ def test_recovered_eval_validates_profile_before_play_even_without_a_member(tmp_
         run_watch_loop(tmp_path, config, other, GAME, single_pass=True)
 
 
+@pytest.mark.parametrize("loss", ["manifest", "member", "status"])
+def test_published_prefix_survives_missing_bookkeeping(recovered_eval, loss):
+    root, config = recovered_eval
+    manifest = root / "eval" / "manifest.json"
+    before = verdict_path(root).read_bytes()
+    original = _cell_bytes(root)
+    data = json.loads(manifest.read_text())
+    ids = data["members"]["2"]["required_cells"]
+    if loss == "manifest":
+        manifest.unlink()
+    elif loss == "member":
+        del data["members"]["2"]
+        for cid in ids:
+            del data["cells"][cid]
+        manifest.write_text(json.dumps(data))
+    else:
+        data["cells"][ids[0]].update(status="scheduled", completed_at=None)
+        manifest.write_text(json.dumps(data))
+
+    with pytest.raises(ValueError, match="published"):
+        build_verdict(root, B=39)
+    assert verdict_path(root).read_bytes() == before
+    # Under the exclusive writer lock, the original files prove their
+    # contents. Re-registration needs no games and preserves the fingerprint.
+    result = run_watch_loop(root, config, FAST_PROFILE, GAME, single_pass=True)
+    assert result.pairs_played == 0 and result.completed_members == (1, 2)
+    assert _cell_bytes(root) == original
+    assert eval_run.report_is_current(root, B=39)
+    assert build_verdict(root, B=39)["checkpoints_evaluated"] == 2
+    assert verdict_path(root).read_bytes() == before
+
+
+@pytest.mark.parametrize("loss", ["gone", "score"])
+def test_published_prefix_cannot_silently_replace_game_bytes(recovered_eval, loss):
+    root, config = recovered_eval
+    before = verdict_path(root).read_bytes()
+    path = root / "eval" / "manifest.json"
+    data = json.loads(path.read_text())
+    cid = data["members"]["1"]["required_cells"][0]
+    file = cell_path(root, cid)
+    if loss == "gone":
+        path.unlink()
+        file.unlink()
+    else:
+        header, pair = file.read_bytes().splitlines()
+        record = json.loads(pair)
+        record["score_a"] = 1.0 if record["score_a"] != 1.0 else 0.0
+        file.write_bytes(header + b"\n" + json.dumps(record).encode() + b"\n")
+        read_cell(file)  # still a structurally valid record with a plausible result
+
+    cells = _cell_bytes(root)
+    with pytest.raises(ValueError, match="published"):
+        build_verdict(root, B=39)
+    with pytest.raises(ValueError, match="published"):
+        run_watch_loop(root, config, FAST_PROFILE, GAME, single_pass=True)
+    assert verdict_path(root).read_bytes() == before
+    assert _cell_bytes(root) == cells
+
+
+def test_published_prefix_checks_displaced_legacy_headers_before_adoption(recovered_eval):
+    root, config = recovered_eval
+    directory = root / "eval"
+    (directory / "manifest.json").unlink()
+    (directory / "schedule.json").unlink()
+    recorded = directory / "config.json"
+    recorded.write_text(json.dumps(dict(json.loads(recorded.read_text()), eval_seed=124)))
+    execution = (directory / "execution.json").read_bytes()
+    with pytest.raises(ValueError, match="cell_seed"):
+        run_watch_loop(
+            root, dataclasses.replace(config, eval_seed=124), FAST_PROFILE, GAME, single_pass=True
+        )
+    assert (directory / "execution.json").read_bytes() == execution
+    assert not (directory / "schedule.json").exists()
+    assert not (directory / "manifest.json").exists()
+
+
+def test_published_prefix_allows_rebuilding_a_broken_report(recovered_eval):
+    root, _ = recovered_eval
+    path = verdict_path(root)
+    original = path.read_bytes()
+    path.write_text("{")
+    assert build_verdict(root, B=39)["checkpoints_evaluated"] == 2
+    assert path.read_bytes() == original
+    # An unsupported checkpoint count in a broken report cannot overrule
+    # a complete schedule and its actual content-addressed curve.
+    path.write_text(json.dumps(dict(json.loads(original), checkpoints_evaluated=100)))
+    assert build_verdict(root, B=39)["checkpoints_evaluated"] == 2
+    assert path.read_bytes() == original
+
+
+def test_published_prefix_can_grow_but_cannot_change_during_growth(tmp_path):
+    root = tmp_path / "run"
+    _build_watched_run(root, k_total=2, versions=[1])
+    _write_checkpoint_markers(root, [1, 2])
+    config = _eval_config(root, pairs_per_cell=1)
+    run_watch_loop(root, config, FAST_PROFILE, GAME, single_pass=True)
+    assert build_verdict(root, B=39)["checkpoints_evaluated"] == 1
+    _write_checkpoint(checkpoint_dir(root), GAME, version=2, seed=2)
+    run_watch_loop(root, config, FAST_PROFILE, GAME, single_pass=True)
+    cid = next(
+        c for c in load_snapshot(root).evidence_cell_ids if parse_cell_id(c).candidate_version == 1
+    )
+    path = cell_path(root, cid)
+    raw = path.read_bytes()
+    path.write_bytes(b" " + raw)  # identical parsed header, different evidence bytes
+    with pytest.raises(ValueError, match="published"):
+        build_verdict(root, B=39)
+    path.write_bytes(raw)
+    assert build_verdict(root, B=39)["checkpoints_evaluated"] == 2
+
+
 def test_recovered_eval_valid_legacy_restart_preserves_evidence_and_records_ladder(recovered_eval):
     root, config = recovered_eval
     path = root / "eval" / "schedule.json"
