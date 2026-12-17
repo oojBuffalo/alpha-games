@@ -28,7 +28,11 @@ from zipfile import BadZipFile
 
 from core import observability as obs
 from core.actor import VALIDATE_TIER_SIMS, validate_actor_self_play_config
-from core.artifact_fingerprint import FingerprintMismatchError
+from core.artifact_fingerprint import (
+    FingerprintMismatchError,
+    build_fingerprint,
+    fingerprint_digest,
+)
 from core.benchmark_hardware import is_canonical_hardware
 from core.checkpoint import list_published_versions
 from core.game import Game
@@ -42,7 +46,13 @@ from core.observability import (
     reduce_run,
 )
 from core.replay_shard import GameId, ShardInvariantError, read_shard
-from core.replay_window import samples_drawn
+from core.replay_window import (
+    ReplayManifestError,
+    evicted_samples,
+    manifest_path,
+    read_manifest,
+    samples_drawn,
+)
 from core.run_identity import STORAGE_POLICY_D12_DROP, read_run_record
 from core.runconfig import RunConfig
 
@@ -116,14 +126,29 @@ def _scan_shards(shard_dir: Path, game: Game, *, all_plies: bool) -> _ShardEvide
     versions: set[int] = set()
     samples = 0
     movers: dict[GameId, list[tuple[int, int]]] = {}
+    # A final actor flush may be newer than the learner's last rescan.
+    # Inspect every payload, including marked files still awaiting unlink.
+    missing = {}
+    if not all_plies:
+        manifest = read_manifest(manifest_path(shard_dir))
+        missing = {entry.shard_id: entry for entry in manifest.shards}
     for path in sorted(shard_dir.glob("shard-*.npz")):
         shard = read_shard(path, game)
+        if (entry := missing.pop(path.name, None)) is not None:
+            entry.check_shard(shard)
         samples += len(shard.records)
         for record in shard.records:
             games.add(record.game_id)
             versions.add(record.model_version)
             if all_plies:
                 movers.setdefault(record.game_id, []).append((record.ply, record.mover))
+    if missing:
+        fingerprint = fingerprint_digest(build_fingerprint(game))
+        for entry in missing.values():
+            for game_id, version in evicted_samples(shard_dir, entry, fingerprint):
+                samples += 1
+                games.add(game_id)
+                versions.add(version)
     # Under D12 adjacent stored samples can have intervening dropped plies.
     # Only an all-stored run can supply this evidence directly.
     for game_id, rows in movers.items():
@@ -363,6 +388,7 @@ def verify_acceptance(
         KeyError,
         BadZipFile,
         ShardInvariantError,
+        ReplayManifestError,
         FingerprintMismatchError,
     ) as exc:
         return AcceptanceReport((CheckResult("shards readable", False, str(exc)),))
@@ -388,7 +414,7 @@ def _verify_metrics(
         CheckResult(
             "shards readable",
             True,
-            f"{evidence.samples} sample(s) across {num_games} game(s) decoded",
+            f"{evidence.samples} sample(s) across {num_games} game(s) accounted for",
         )
     )
     checks.append(

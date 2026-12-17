@@ -21,16 +21,17 @@ Ingestion is all-or-nothing per rescan, so a retried rescan after a fixed
 corrupt shard starts from exactly the state a first attempt would have left
 behind, and never double-counts a shard already in the manifest.
 
-**Fingerprint/invariant validation runs exactly once per shard, at ingest.**
-``core.replay_shard.read_shard`` both compares the stored fingerprint
-against the adapter's live one and checks every array invariant; running it
-again on every later sampling access would re-pay that cost on the hot path
-for a file that provably cannot have changed since — shards publish once,
-atomically, and are never rewritten (``core.replay_shard``'s own contract).
-So ingest is the *only* place the checked reader runs; every later access
-goes through :func:`_read_shard_records_unchecked`, which reuses
-``core.replay_shard._unpack_records`` on the raw arrays with no fingerprint
-or invariant re-check. A live shard whose backing file has since vanished
+**Sampling never revalidates a shard.**
+The checked reader validates the fingerprint and arrays at ingestion.
+Every sampling access then uses :func:`_read_shard_records_unchecked`
+on immutable payloads. Eviction is a separate, cold path. Immediately
+before marking a shard for deletion, validate it again and atomically
+write only the identities needed for the whole-run D12 check under
+``evicted/``. A crash before the mark leaves an unused receipt. A crash
+after the mark may leave the original payload, which verification counts
+once. The manifest remains authoritative for membership and sampling.
+
+A live shard whose backing file has since vanished
 (filesystem tampering, not a path this module itself takes) is a loud
 :class:`MissingShardFileError` at that first post-ingest access — never a
 silent skip.
@@ -83,15 +84,26 @@ learner's job (issue #60), not this module's.
 from __future__ import annotations
 
 import bisect
+import hashlib
 import json
 from collections import OrderedDict
+from collections.abc import Iterator
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 
 import numpy as np
 
+from core.artifact_fingerprint import fingerprint_digest
 from core.game import Game
-from core.replay_shard import SampleRecord, _atomic_write_json, _unpack_records, read_shard
+from core.replay_shard import (
+    GameId,
+    SampleRecord,
+    ShardData,
+    _atomic_write_json,
+    _unpack_records,
+    read_shard,
+    shard_filename,
+)
 from core.seeding import LearnerRNGs
 
 # D5 (§7, §10): "replay ~250k positions". A constructor default, not a
@@ -170,6 +182,16 @@ class ShardEntry:
     seq: int
     num_positions: int
     status: str
+
+    def check_shard(self, data: ShardData) -> None:
+        """Require the original identity and number of positions on reread."""
+        if (data.run_id, data.actor_id, data.seq, len(data.records)) != (
+            self.run_id,
+            self.actor_id,
+            self.seq,
+            self.num_positions,
+        ):
+            raise ReplayManifestError(f"shard disagrees with manifest: {self.shard_id}")
 
 
 @dataclass(frozen=True)
@@ -257,7 +279,7 @@ def _empty_manifest() -> ReplayManifest:
     )
 
 
-def _load_manifest(path: Path) -> ReplayManifest:
+def read_manifest(path: Path) -> ReplayManifest:
     """Load a persisted manifest, or the empty one if ``path`` doesn't exist yet.
 
     Args:
@@ -278,14 +300,37 @@ def _load_manifest(path: Path) -> ReplayManifest:
     try:
         schema_version = payload["schema_version"]
         positions_stored_total = payload["positions_stored_total"]
+        if not isinstance(payload["shards"], list):
+            raise ReplayManifestError(f"expected a list of shards at {path}")
         shards = tuple(ShardEntry(**row) for row in payload["shards"])
     except (KeyError, TypeError) as err:
         raise ReplayManifestError(f"malformed replay manifest at {path}: {err}") from err
-    if schema_version != MANIFEST_SCHEMA_VERSION:
+    if type(schema_version) is not int or schema_version != MANIFEST_SCHEMA_VERSION:
         raise ReplayManifestError(
             f"replay manifest schema_version mismatch at {path}: "
             f"stored={schema_version!r} live={MANIFEST_SCHEMA_VERSION!r}"
         )
+    seen = set()
+    for row in shards:
+        if (
+            not isinstance(row.shard_id, str)
+            or row.shard_id in seen
+            or Path(row.shard_id).name != row.shard_id
+            or not isinstance(row.run_id, str)
+            or not isinstance(row.actor_id, str)
+            or type(row.seq) is not int
+            or row.seq < 0
+            or row.shard_id != shard_filename(row.run_id, row.actor_id, row.seq)
+            or type(row.num_positions) is not int
+            or row.num_positions <= 0
+            or row.status not in (STATUS_LIVE, STATUS_EVICTED)
+        ):
+            raise ReplayManifestError(f"invalid or duplicate replay entry at {path}")
+        seen.add(row.shard_id)
+    if type(positions_stored_total) is not int or positions_stored_total != sum(
+        r.num_positions for r in shards
+    ):
+        raise ReplayManifestError(f"inconsistent position total at {path}")
     return ReplayManifest(
         schema_version=schema_version,
         shards=shards,
@@ -313,13 +358,67 @@ def _save_manifest(path: Path, manifest: ReplayManifest) -> None:
     _atomic_write_json(path, payload)
 
 
+def _receipt_path(shard_dir: Path, entry: ShardEntry) -> Path:
+    return shard_dir / "evicted" / (entry.shard_id + ".json")
+
+
+def _receipt(entry: ShardEntry, fingerprint: str, samples: list) -> dict:
+    """Bind the game indices and played versions to this exact shard and adapter."""
+    payload = {
+        "schema_version": 1,
+        "shard": entry.shard_id,
+        "run_id": entry.run_id,
+        "actor_id": entry.actor_id,
+        "seq": entry.seq,
+        "fingerprint": fingerprint,
+        "samples": samples,
+    }
+    encoded = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
+    return {**payload, "sha256": hashlib.sha256(encoded).hexdigest()}
+
+
+def _record_eviction(shard_dir: Path, entry: ShardEntry, game: Game) -> None:
+    """Revalidate the payload before committing an eviction that permits unlink."""
+    data = read_shard(shard_dir / entry.shard_id, game)
+    entry.check_shard(data)
+    samples = [[r.game_id[2], r.model_version] for r in data.records]
+    if any(index < 0 or version < 0 for index, version in samples):
+        raise ReplayManifestError(f"invalid sample identity in {entry.shard_id}")
+    receipt = _receipt(entry, fingerprint_digest(data.fingerprint), samples)
+    _atomic_write_json(_receipt_path(shard_dir, entry), receipt)
+
+
+def evicted_samples(
+    shard_dir: Path, entry: ShardEntry, fingerprint: str
+) -> Iterator[tuple[GameId, int]]:
+    """Read a missing shard's identities. The manifest alone cannot prove game IDs."""
+    if entry.status != STATUS_EVICTED:
+        raise ReplayManifestError(f"missing live shard {entry.shard_id}")
+    path = _receipt_path(shard_dir, entry)
+    receipt = json.loads(path.read_bytes())
+    samples = receipt.get("samples") if isinstance(receipt, dict) else None
+    if (
+        not isinstance(samples, list)
+        or type(receipt.get("schema_version")) is not int
+        or type(receipt.get("seq")) is not int
+        or len(samples) != entry.num_positions
+        or any(
+            not isinstance(row, list)
+            or len(row) != 2
+            or any(type(v) is not int or v < 0 for v in row)
+            for row in samples
+        )
+        or receipt != _receipt(entry, fingerprint, samples)
+    ):
+        raise ReplayManifestError(f"inconsistent eviction evidence at {path}")
+    for index, version in samples:
+        yield (entry.run_id, entry.actor_id, index), version
+
+
 def _read_shard_records_unchecked(path: Path, game: Game) -> tuple[SampleRecord, ...]:
     """Decode a shard's records without re-running the fingerprint/invariant gate.
 
-    See the module docstring's "validate exactly once per shard" rationale:
-    the checked reader (``core.replay_shard.read_shard``) already ran for
-    this exact file at ingest, and the file cannot have changed since (shard
-    files publish once, atomically, and are never rewritten). Reuses
+    The checked reader validated this immutable file at ingest. Reuse
     ``core.replay_shard._unpack_records`` -- the same reconstruction the
     checked reader uses -- so this can never silently diverge from it.
 
@@ -381,7 +480,7 @@ class ReplayWindow:
         self.capacity = capacity
         self.decoded_cache_size = decoded_cache_size
         self._manifest_path = manifest_path(self.shard_dir)
-        self._manifest = _load_manifest(self._manifest_path)
+        self._manifest = read_manifest(self._manifest_path)
         self._decoded_cache: OrderedDict[str, tuple[SampleRecord, ...]] = OrderedDict()
         # In-process-only memo of evicted shards already confirmed deleted (or
         # confirmed already gone) -- lets a long-lived instance's later
@@ -460,12 +559,13 @@ class ReplayWindow:
                     )
                 )
                 added_positions += num_positions
-            self._manifest = ReplayManifest(
+            updated = ReplayManifest(
                 schema_version=self._manifest.schema_version,
                 shards=self._manifest.shards + tuple(new_entries),
                 positions_stored_total=self._manifest.positions_stored_total + added_positions,
             )
-            _save_manifest(self._manifest_path, self._manifest)
+            _save_manifest(self._manifest_path, updated)
+            self._manifest = updated
 
         evicted_ids = self._evict_to_capacity()
         return RescanResult(ingested_shard_ids=new_ids, evicted_shard_ids=evicted_ids)
@@ -491,11 +591,15 @@ class ReplayWindow:
                     break
                 if entry.status != STATUS_LIVE:
                     continue
+                # Persist the evidence before the mark. A failed write leaves
+                # the original live and a retry can repeat this whole batch.
+                _record_eviction(self.shard_dir, entry, self.game)
                 shards[i] = replace(entry, status=STATUS_EVICTED)
                 live_total -= entry.num_positions
                 evicted_now.append(entry.shard_id)
-            self._manifest = replace(self._manifest, shards=tuple(shards))
-            _save_manifest(self._manifest_path, self._manifest)
+            updated = replace(self._manifest, shards=tuple(shards))
+            _save_manifest(self._manifest_path, updated)
+            self._manifest = updated
 
         self._sweep_evicted_files()
         return tuple(evicted_now)
