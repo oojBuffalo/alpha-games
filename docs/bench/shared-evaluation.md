@@ -103,3 +103,108 @@ prove coverage, repeat both arms in a new directory with more pairs.
 Do not replace a valid breach. Check training against the strict 5%
 limit, then reassess the evaluator's rate during contention. Only an
 actual production run can demonstrate the publication lag bound.
+
+## Results on the RTX 4060 Ti
+
+The [measured build](https://github.com/oojBuffalo/alpha-games/commit/00a2d791ad54e2c0e696db21db1e8565573fd581)
+used PyTorch 2.13.0+cu130 on the 16 GB card. All four settings
+fit the observed interval in the isolated sizing grid. The slowest
+missed it on a separate CLI run. All four slowed training by more
+than 5% in the paired test. The smallest observed slowdown was 26.68%. **Keep M5.5 production on hold.**
+
+### Equivalence
+
+For each of the two October networks the [checks](shared-execution.json)
+covered 50 positions and the restricted opening. Both buffer slots at
+each group size from one through eight matched the original FP32
+evaluation exactly. Each network had 854 value comparisons and 221,189
+legal logit comparisons across the repeated inputs. All eight searches
+per member reproduced their actions, visits and action values, including
+the opening restriction and both prior modes. Each used 512 simulations.
+
+On the October games the grouped path reproduced all 731 moves of the
+26-game control. It needed 38.369 seconds at three workers with eight
+pairs each. On the newer third member the 140 pair records agreed
+across the ordinary pool and the first ten pairs of every cell in each
+trial. That covers 280 games and 7,990 plies.
+The compared fields were cell, index, seed,
+opening, length and pair score. Only the October check compared the
+full move trace.
+
+### Interrupted evaluation
+
+A [Mac restart check](shared-restart.json) used the micro board and
+four simulations per move to exercise all 30 members. It used the full
+24 pairs per cell and 1,999 bootstrap resamples. We sent an interrupt
+to the CLI after the second report at W = 3 and P = 8. All 438 cell
+files matched prefixes of their controls, including 600 saved pairs.
+
+After restart at W = 4 and P = 4, the CLI accepted the second report
+and appended the remaining 9,912 pairs. All 438 final cell files matched
+byte for byte. The curve and verdict matched an independent serial fit.
+A further launch with two workers and P = 1 played zero new pairs.
+This was a CPU recovery check on a reduced game. Its verdict was
+non-authoritative.
+
+### Isolated timing
+
+In the initial pilot three workers at eight pairs per worker took
+43.476 seconds for one pair per cell and 99.827 for three. Both used
+the third published member and its first two historical opponents.
+For the four-worker pool without grouping, the 84-game control took
+190.731 seconds before the placement change and 188.521 after it.
+
+The [registered sizing runs](https://github.com/oojBuffalo/alpha-games/blob/b1a5f88e3d9aa4daa8fae986efaf3ac6b912700c/docs/bench/shared-evaluation.md#shared-evaluation-preflight) used 84
+games each and one Torch thread. W counts processes and P counts
+pairs per process. The original pool uses P = 1.
+
+| W | P | Seconds | Games/hour | Minutes for 672 | Minutes for 720 |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 4 | 1 | 188.521 | 1604.06 | 25.14 | 26.93 |
+| 3 | 8 | 101.745 | 2972.13 | 13.57 | 14.54 |
+| 3 | 12 | 103.630 | 2918.07 | 13.82 | 14.80 |
+| 4 | 8 | 100.409 | 3011.68 | 13.39 | 14.34 |
+| 2 | 16 | 136.057 | 2222.60 | 18.14 | 19.44 |
+
+The 720-game column applies the observed average to the larger
+schedule. A third historical opponent plays search on both sides.
+That can make later games slower. The final
+[report fit](parallel-reports.md) also needs time. Do not count the
+entire difference to the 18.24-minute interval as spare capacity.
+
+The separate uninstrumented CLI run at two workers and 16 pairs each
+reported 2203.1 games/hour and `feasible: False`. That is 18.30
+minutes for 672 games at the displayed rate. We kept the paired
+measurement as evidence for this borderline setting. It cannot
+qualify that setting for production. The longer independent control
+at four workers and P = 1 took 620.692 seconds for 280 games.
+
+### Paired training
+
+Each row links to the two measured windows. Restore the
+[same snapshot](amp-eval-restore.json) for each arm. Discard 50
+self-play games, then time 200 more. The ON run used S = 512. The
+actor and learner logs reproduced the boundaries. Each benchmark
+covered the training window even after allowing for all call overhead.
+
+The first three-worker launch with 12 concurrent pairs per worker
+returned exit 2. All 34 learner steps from 5 through 38 were present.
+Step 38 was stamped 181.1 milliseconds after the ON segment ended.
+The command wrote no paired windows or verdict. We kept the rejected
+logs and repeated both arms from the original snapshot in a new
+directory with 12 pairs per matchup (336 games). The other three
+settings used ten pairs per matchup (280 games).
+
+| W × P | OFF games/GPU-hour | ON games/GPU-hour | Slowdown | Learner steps OFF / ON | Evaluator games/hour | Pairs completed inside ON |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| [2 × 16](shared-w2-p16.json) | 5690.17 | 4172.06 | 26.68% | 19 / 17 | 2203.18 | 25 |
+| [3 × 8](shared-w3-p8.json) | 5682.64 | 4031.91 | 29.05% | 18 / 19 | 2703.22 | 47 |
+| [3 × 12](shared-w3-p12.json) | 5675.65 | 3943.43 | 30.52% | 17 / 17 | 2832.80 | 38 |
+| [4 × 8](shared-w4-p8.json) | 5735.49 | 3937.97 | 31.34% | 18 / 18 | 2995.79 | 57 |
+
+Training slowdown uses only the two self-play rates. The evaluator rate
+covers the whole benchmark, which continued after the training
+window. Pair completions inside ON depend on the mix of opponents and
+how much of each pair falls outside the window. Neither column measures
+steady concurrent evaluation speed or publication lag. No scored
+evaluation namespace was opened.

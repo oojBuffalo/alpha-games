@@ -421,6 +421,8 @@ or lag.
 
 **2026-12-17 — Evaluation after the AMP correction.** The [12-setting grid](../docs/bench/frozen-read.md#sizing-against-both-publication-rates) measured up to 1,638.36 games/hour for the 13-cell workload. The [registered comparisons](../docs/bench/frozen-read.md#training-with-evaluation-active) used one immutable training snapshot at step 4, S = 512 and the same October opponents. All six settings that met the October timing target exceeded the 5% training slowdown limit. CUDA 1 × 2 came closest at 6.18%. This concludes the registered comparisons for this build. The fastest isolated rate covered 79.8% of the 624 games required at the current mean publish cadence. Keep production on hold. On [the third trained checkpoint](../docs/bench/amp-acceptance.md#timing-on-the-third-trained-checkpoint) the best of two executions projected 26.85 minutes per 672 games against 18.24 minutes available.
 
+**2026-12-17 — Concurrent evaluation pairs.** The [four executions](../docs/bench/shared-evaluation.md#results-on-the-rtx-4060-ti) sized at up to 3011.68 games/hour on the third checkpoint. The 140 pair records matched the ordinary worker pool. The lowest paired training slowdown was 26.68%. All four valid comparisons exceeded 5%. A separate invalid measurement had a learner timestamp outside the launch segment. Keep the same limits and the production hold. Check any further execution changes against the same FP32 controls before sizing them.
+
 ---
 
 ## 10. Resolved decisions (D1–D12)
