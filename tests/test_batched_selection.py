@@ -570,6 +570,35 @@ def _star(width: int, stem: int = 0) -> PassGame:
     )
 
 
+@pytest.mark.parametrize("batch_size", [1, 32])
+def test_wide_selection_matches_direct_effective_visit_formula(batch_size):
+    """Check every selection, including the first all-zero tie and pending visits."""
+    game = _star(828)
+    tree = MCTS(game, evaluate=_dyadic, virtual_loss=3)
+    select = tree._select_edge
+    saw_mixed = False
+
+    def checked(node):
+        nonlocal saw_mixed
+        visits = [n + v for n, v in zip(node.N, node.vloss, strict=True)]
+        total = sum(visits)
+        c = tree.c_init + math.log((total + tree.c_base + 1.0) / tree.c_base)
+        scores = []
+        for k, n in enumerate(visits):
+            value = (node.W[k] - node.vloss[k]) / n if n else 0.0
+            scores.append(value + c * node.P[k] * math.sqrt(total) / (1.0 + n))
+        if any(node.vloss) and any(n and not v for n, v in zip(node.N, node.vloss, strict=True)):
+            saw_mixed = True
+        chosen = select(node)
+        assert chosen == scores.index(max(scores))
+        return chosen
+
+    tree._select_edge = checked
+    tree.run(512, root_state=game.initial_state(), batch_size=batch_size)
+    assert tree.completed_simulations == 512
+    assert saw_mixed == (batch_size > 1)
+
+
 @pytest.mark.parametrize("width", [2, 3, 5, 8])
 def test_virtual_loss_spreads_one_batch_over_every_equal_prior_leaf(width):
     """One batch takes every equal-prior leaf at the root once, with no collision.

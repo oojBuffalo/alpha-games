@@ -174,3 +174,32 @@ alternating which ran first. Summing the three pair durations gave
 do not use this sampler. These timings measure the six UCT games on local
 synthetic weights. Only the frozen hardware benchmark measures the
 aggregate rate against the reference cadence.
+
+## Reusing legal moves and occupancy rows
+
+A serial MCTS expansion enumerates a leaf’s moves. The network then
+requests the same moves to gather sparse logits. The bitboard engine
+keeps the most recent immutable state, player and sorted list. Callers
+get fresh lists, so the mirrored opening filter cannot alter another
+request. Board encoding reuses up to 1,024 immutable rows keyed by width
+and bits. Neither optimization reuses network outputs or search visits.
+
+On 2026-12-17 UTC, compare with `835fdda` on the M3 Pro using Python
+3.12.10 and a single torch thread. Generate 50 states by drawing uniform
+legal moves with `random.Random(4096)`, restarting at terminal positions.
+Start a fresh noiseless search at indices 0, 10 and 20 with each of the
+two prior settings. Run 512 simulations per search and alternate the order
+of the builds. Each time below covers all six searches.
+
+| Evaluator | Repeats | Before, median s | After, median s |
+| --- | ---: | ---: | ---: |
+| Encode state and return fixed test logits | 7 | 0.826 | 0.518 |
+| Full D5 CPU network, torch seed 4098 | 3 | 13.077 | 12.759 |
+
+The first row isolates host work. It uses value 0.125 and logit
+`(action % 601) * 0.004` for every legal action. The second row uses
+`make_network_evaluator` on the same weights for both builds.
+All 50 network values and legal logit maps agreed. All six selected
+moves, visit maps and action values agreed on every repeat with each
+evaluator. These timings cover individual searches. The production
+decision still requires the full hardware sweep and matched preflight.

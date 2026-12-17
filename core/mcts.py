@@ -619,17 +619,22 @@ class MCTS:
         not re-select the same edge; a virtual visit counts as a loss in the mover's
         perspective, temporarily depressing that edge's value.
         """
-        total = 0
-        for k in range(len(node.actions)):
-            total += node.N[k] + node.vloss[k]
+        visits, losses = node.N, node.vloss
+        priors, values = node.P, node.Q
+        total = sum(visits) + sum(losses)
         sqrt_total = math.sqrt(total)
         c = self.c_init + math.log((total + self.c_base + 1.0) / self.c_base)
         best_i, best_score = -1, -math.inf
-        for k in range(len(node.actions)):
-            n_k = node.N[k] + node.vloss[k]
-            # First-play urgency: unvisited edges use Q = 0 (D11).
-            q = (node.W[k] - node.vloss[k]) / n_k if n_k > 0 else 0.0
-            u = c * node.P[k] * sqrt_total / (1.0 + n_k)
+        for k in range(len(visits)):
+            n_k = visits[k]
+            loss = losses[k]
+            if loss:
+                n_k += loss
+                q = (node.W[k] - loss) / n_k if n_k > 0 else 0.0
+            else:
+                # Backup stores W/N. Unvisited edges retain their initial Q = 0 (D11).
+                q = values[k]
+            u = c * priors[k] * sqrt_total / (1.0 + n_k)
             score = q + u
             if score > best_score:
                 best_i, best_score = k, score

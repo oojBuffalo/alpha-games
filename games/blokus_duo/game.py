@@ -20,6 +20,7 @@ instance is a construction argument rather than a fork.
 from __future__ import annotations
 
 from collections.abc import Sequence
+from functools import lru_cache
 from random import Random
 from typing import Any
 
@@ -33,6 +34,12 @@ from games.blokus_duo.symmetry import symmetry_group
 from games.blokus_duo.targets import value_target_spec, value_targets
 
 _TO_PLAY, _TERMINAL = 6, 7
+
+
+@lru_cache(maxsize=1024)
+def _occupancy_row(width: int, bits: int) -> tuple[int, ...]:
+    """Unpack one immutable row, with the leftmost column in the low bit."""
+    return tuple((bits >> col) & 1 for col in range(width))
 
 
 class BlokusDuo(Game):
@@ -228,7 +235,8 @@ class BlokusDuo(Game):
         """
         size = self._board_size
         if isinstance(occ, int):
-            return tuple(tuple(occ >> (r * size + c) & 1 for c in range(size)) for r in range(size))
+            mask = (1 << size) - 1
+            return tuple(_occupancy_row(size, (occ >> (r * size)) & mask) for r in range(size))
         return tuple(tuple(1 if (r, c) in occ else 0 for c in range(size)) for r in range(size))
 
     def encode_state(self, state: State):

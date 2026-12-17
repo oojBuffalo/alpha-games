@@ -178,6 +178,7 @@ class BitboardEngine:
         self._board_size = config.board_size
         self._pieces = build_pieces(config)[0]
         self._anchors = _anchor_tables(config)
+        self._last_moves: tuple[tuple, int, list[int]] | None = None
         n = self._board_size
         self._board_mask = (1 << (n * n)) - 1
         self._left = sum(1 << (r * n) for r in range(n))
@@ -239,6 +240,13 @@ class BitboardEngine:
 
     def legal_actions(self, state, player: int) -> list[int]:
         """Return sorted legal action ids for either player, independent of the mover."""
+        # Search expands a leaf, then inference requests its legal logits. Keep
+        # just that immutable state and a private list. Opening restrictions
+        # are applied by the caller, so they never enter this cache.
+        last = self._last_moves
+        if last is not None and last[0] is state and last[1] == player:
+            return last[2].copy()
+
         actions = []
         count = self._codec.num_orientations
         for orientation, anchors in self._legal_anchors(state, player):
@@ -247,7 +255,8 @@ class BitboardEngine:
                 actions.append(cell * count + orientation)
                 anchors ^= 1 << cell
         actions.sort()
-        return actions
+        self._last_moves = (state, player, actions)
+        return actions.copy()
 
     def place(self, state, action: int):
         """Apply ``action`` for the mover ``state[6]``; no normalization (adapter's job).
