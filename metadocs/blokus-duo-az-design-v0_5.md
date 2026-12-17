@@ -221,6 +221,13 @@ terminal positions and nonstandard piece sets, before benchmarking.
 The [timings](../docs/bench/blokus-legality.md) for earlier implementations
 remain tied to those builds.
 
+Align each block on a multiple of 256. Reuse the absolute IDs in that
+block and the masks below each bit. Only these fixed offsets determine
+the tables. Retain the current position's mask locally and return a fresh
+ordered list. Check block boundaries, dense and separated bits, both
+players, and full seeded searches against the prior enumeration. Time
+move extraction and complete searches separately.
+
 196-bit board (one Python int for dev; 4×uint64 for a compiled hot path). Per in-bounds action precompute `piece_id, orientation_id, anchor, placement_bb, orthogonal_halo_bb, diagonal_halo_bb`. Post-opening legality:
 ```
 piece available
