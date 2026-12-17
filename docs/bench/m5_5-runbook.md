@@ -106,7 +106,8 @@ remaining checkpoints. The monitor refreshes it on the next successful
 tick after the complete prefix advances, even during the final report.
 Several completions can share a refresh. The lag limit still uses the
 samples recorded at publication. Catch-up can bring the backlog to zero
-without clearing a prior breach.
+without clearing a prior breach. The [catch-up check](live-progress.md)
+compares the saved count with the fully evaluated checkpoints.
 
 Only when a corresponding evaluation launch exists, attach the measured
 windows to its liveness report. This updates the launch's
