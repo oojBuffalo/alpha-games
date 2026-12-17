@@ -39,6 +39,7 @@ from core.checkpoint import (
     load_checkpoint,
     published_checkpoint_path,
 )
+from core.eval_inference import FrozenBatch
 from core.eval_protocol import RUNG8_EARLIEST_VERSION, RUNG8_LAG_DIVISOR
 from core.game import Action, Game, State
 from core.mcts import MCTS, Evaluator
@@ -110,16 +111,33 @@ def load_eval_network(path: Path | str, game: Game, device: str = "cpu") -> tupl
     return _eval_network_from_bundle(bundle, game, device)
 
 
-def _eval_network_from_bundle(
-    bundle: CheckpointBundle, game: Game, device: str
-) -> tuple[Evaluator, int]:
-    """Restore an evaluator from a fingerprint-validated bundle."""
+def _restore_network(bundle: CheckpointBundle) -> Network:
+    """Strictly restore published weights after validating the checkpoint fingerprint."""
     if bundle.artifact_kind != "published":
         raise CheckpointFormatError(
             "evaluation requires a published checkpoint, not a resume snapshot"
         )
     net = Network(bundle.network_config)  # architecture is independent of the weights
     net.load_state_dict(bundle.model_state_dict, strict=True)  # step 3: strict restore
+    return net
+
+
+def load_frozen_batch(
+    version: int, historical: bool, *, ckpt_dir: Path, game: Game, device: str
+) -> FrozenBatch:
+    """Open a scheduled published version for grouped inference in the parent."""
+    path = published_checkpoint_path(ckpt_dir, version)
+    bundle = _load_historical_checkpoint(path, game) if historical else load_checkpoint(path, game)
+    if bundle.version != version:
+        raise CheckpointFormatError(f"expected version {version} at {path}, found {bundle.version}")
+    return FrozenBatch(_restore_network(bundle), game, device, version)
+
+
+def _eval_network_from_bundle(
+    bundle: CheckpointBundle, game: Game, device: str
+) -> tuple[Evaluator, int]:
+    """Restore an evaluator from a fingerprint-validated bundle."""
+    net = _restore_network(bundle)
     evaluator = make_network_evaluator(
         net, game, device, deduplicate_planes=True, capture_cuda=True
     )

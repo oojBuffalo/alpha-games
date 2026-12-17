@@ -54,7 +54,15 @@ even for a breach. The command exits 0 for a pass, 1 for a valid breach
 and 2 for invalid arguments or rejected measurements. A slowdown
 strictly above 5% breaches the throughput bound. The benchmark cannot
 establish publish-time lag. Production also needs a feasible evaluator
-and matching device, workers and thread count.
+and matching device, worker count, thread count and pairs per worker.
+
+For [grouped inference](shared-evaluation.md) set the same
+`--pairs-per-worker P` on the preflight, the sizing benchmark and the
+evaluation launch. P controls concurrent independent pairs per process.
+The benchmark still samples `--bench-pairs` per matchup. Production
+still plays all 24 pairs. Check `eval_pairs_per_worker` in the ON
+window against `pairs_per_worker` in the launch's `eval/execution.json`.
+An omitted value means one. Mismatched settings give insufficient data.
 
 The October reference averaged 1.128393 hours per publication. The
 [corrected learner](amp-acceptance.md#observed-publish-interval) averaged

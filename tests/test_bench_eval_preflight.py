@@ -168,7 +168,13 @@ def pair(tmp_path, monkeypatch):
     monkeypatch.setattr(bench, "require_gpu", lambda: "test")
     monkeypatch.setattr(bench, "ProcessPoolExecutor", lambda n, **kwargs: ThreadPoolExecutor(n))
     settings = SimpleNamespace(
-        bench_end=460, elapsed=240, on_duration=100, amp=1, device="cuda", change=None
+        bench_end=460,
+        elapsed=240,
+        on_duration=100,
+        amp=1,
+        device="cuda",
+        change=None,
+        concurrency=None,
     )
     execution = bench.EvalExecution(workers=4, torch_threads=2)
     calls = []
@@ -233,6 +239,9 @@ def pair(tmp_path, monkeypatch):
                 device=settings.device,
                 workers=execution.workers,
                 torch_threads=execution.torch_threads,
+                pairs_per_worker=execution.pairs_per_worker
+                if settings.concurrency is None
+                else settings.concurrency,
                 pairs_per_cell=24,
                 bench_pairs_per_cell=n_pairs,
                 cells_benched=13,
@@ -276,6 +285,7 @@ def test_both_arms_restore_the_seed_and_preserve_valid_breaches(pair, seconds, b
     assert on["config_identity"] == compute_config_hash(bench.load_launch_config(bench.CONFIG))
     assert on["eval_checkpoint"]["member"] == 2 and on["eval_games"] == 104
     assert not off["eval_active"] and on["eval_active"]
+    assert on["eval_pairs_per_worker"] == 1
     with pytest.raises(ValueError, match="new trial"):
         pair.run()
 
@@ -286,6 +296,8 @@ def test_both_arms_restore_the_seed_and_preserve_valid_breaches(pair, seconds, b
         ("amp", 0, "missing active AMP"),
         ("elapsed", 100, "cover ON"),
         ("device", "cpu", "requested execution"),
+        ("concurrency", True, "requested execution"),
+        ("concurrency", 2, "requested execution"),
     ],
 )
 def test_invalid_trial_cannot_publish_evidence(pair, key, value, message):
@@ -383,6 +395,8 @@ def test_cli_reports_a_valid_pass_or_breach(pair, monkeypatch, seconds, code):
             "cuda",
             "--workers",
             "4",
+            "--pairs-per-worker",
+            "6",
             "--torch-threads",
             "2",
             "--bench-pairs",
@@ -390,4 +404,9 @@ def test_cli_reports_a_valid_pass_or_breach(pair, monkeypatch, seconds, code):
         ],
     )
     assert bench.main() == code
-    assert (pair.output / "windows.json").is_file()
+    assert (
+        json.loads((pair.output / "windows.json").read_text())["harness_on"][
+            "eval_pairs_per_worker"
+        ]
+        == 6
+    )

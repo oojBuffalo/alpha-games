@@ -88,7 +88,7 @@ import traceback
 from collections.abc import Callable, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
-from functools import wraps
+from functools import partial, wraps
 from pathlib import Path
 from typing import Any
 
@@ -104,6 +104,7 @@ from core.eval_agents import (
     historical_opponent_factory,
     historical_opponents,
     load_eval_network,
+    load_frozen_batch,
 )
 from core.eval_artifacts import (
     eval_schedule_path,
@@ -111,6 +112,8 @@ from core.eval_artifacts import (
     published_eval_prefix,
     require_recorded_eval_config,
 )
+from core.eval_dispatch import EvalWorkerError, Exchange, GroupedPairPool, Play
+from core.eval_inference import LeafCodec, unpack_reply
 from core.eval_profile import EvalProfile
 from core.eval_protocol import (
     EVAL_SIMS,
@@ -929,6 +932,36 @@ def cell_seed(eval_seed: int, cell_id: str) -> int:
 # task-11 single-writer discipline, applied to the eval namespace.
 
 
+def _network_agent_factory(
+    evaluator: Evaluator, version: int, form: int, sims: int
+) -> AgentFactory:
+    """Give both local and remote evaluation the same agent construction."""
+    if form == 5:
+        return lambda seed: NetworkPolicyAgent(evaluator, version)
+    if form not in (6, 7):
+        raise ValueError(f"form must be 5, 6, or 7, got {form}")
+    return lambda seed: SearchAgent(evaluator, version, form=form, sims=sims)
+
+
+@dataclass
+class _RemoteAgents:
+    """Build agents whose fresh leaf evaluations run in the parent."""
+
+    codec: LeafCodec
+    exchange: Exchange
+    eval_sims: int
+
+    def candidate_factory(self, version: int, form: int) -> AgentFactory:
+        def score(game, state):
+            legal, packet = self.codec.pack(version, game, state)
+            return unpack_reply(legal, self.exchange(packet))
+
+        return _network_agent_factory(score, version, form, self.eval_sims)
+
+    def historical_factory(self, version: int) -> AgentFactory:
+        return self.candidate_factory(version, 7)
+
+
 @dataclass
 class _CandidateCache:
     """Keep the current candidate and its required opponents on the evaluation device.
@@ -980,21 +1013,7 @@ class _CandidateCache:
             self._historical.clear()
             path = published_checkpoint_path(self.ckpt_dir, version)
             self._candidate = load_eval_network(path, self.game, self.device)
-        evaluator, model_version = self._candidate
-
-        if form == 5:
-
-            def factory(seed: int) -> NetworkPolicyAgent:
-                del seed  # Rung 5 has no per-agent RNG state.
-                return NetworkPolicyAgent(evaluator, model_version)
-
-        else:
-
-            def factory(seed: int) -> SearchAgent:
-                del seed  # Rungs 6/7 have no per-agent RNG state.
-                return SearchAgent(evaluator, model_version, form=form, sims=self.eval_sims)
-
-        return factory
+        return _network_agent_factory(*self._candidate, form, self.eval_sims)
 
     def historical_factory(self, version: int) -> AgentFactory:
         """Return the rung-8 ``AgentFactory`` for historical opponent ``version``.
@@ -1210,7 +1229,9 @@ def validate_recorded_evaluation(
 
 
 def _resolve_opponent_factory(
-    opponent_id: str, rung_identities: Mapping[str, AgentFactory], cache: _CandidateCache
+    opponent_id: str,
+    rung_identities: Mapping[str, AgentFactory],
+    cache: _CandidateCache | _RemoteAgents,
 ) -> AgentFactory:
     """Resolve one cell's opponent identity string to the factory that builds it.
 
@@ -1376,33 +1397,37 @@ _WORKER_POLL_SECONDS = 1.0
 class EvalExecution:
     """How one harness launch executes its games -- never what it plays (§9).
 
-    Neither field is material for the relaunch guard, fingerprinted, or
+    None of the fields is material for the relaunch guard, fingerprinted, or
     stamped onto a cell header: they change no game. They are recorded on
     every ``--bench`` result, on the harness's per-launch execution record
     (:func:`read_eval_execution`), and on the pin-11 A/B's ON arm, which the
     launch execution must match.
 
     Attributes:
-        workers: Worker processes playing pairs concurrently. ``1`` plays every
-            pair in the calling process, exactly the serial loop.
+        workers: Worker processes playing pairs concurrently. The default
+            single worker with one pair at a time uses the calling process.
+        pairs_per_worker: Concurrent independent pairs per worker. Above
+            one, the parent groups requests for the same frozen checkpoint.
         torch_threads: Torch intra-op threads per playing process, or ``None``
             to leave torch's own default in place.
     """
 
     workers: int = 1
     torch_threads: int | None = None
+    pairs_per_worker: int = 1
 
     def __post_init__(self) -> None:
-        """Validate both settings.
+        """Validate execution settings.
 
         Raises:
-            ValueError: If ``workers`` is not a positive ``int``, or
-                ``torch_threads`` is neither ``None`` nor a positive ``int``
-                (``bool`` rejected for both).
+            ValueError: If a count is not a positive integer. Only the
+                thread count can be omitted. Booleans are rejected.
         """
         if isinstance(self.workers, bool) or not isinstance(self.workers, int):
             raise ValueError(f"workers must be a positive int, got {self.workers!r}")
         _positive(self.workers, "workers")
+        if type(self.pairs_per_worker) is not int or self.pairs_per_worker < 1:
+            raise ValueError("pairs_per_worker must be a positive int")
         if self.torch_threads is not None:
             if isinstance(self.torch_threads, bool) or not isinstance(self.torch_threads, int):
                 raise ValueError(
@@ -1431,7 +1456,7 @@ def eval_execution_path(run_dir: Path | str) -> Path:
 
 
 def write_eval_execution(
-    run_dir: Path | str, *, device: str, workers: int, torch_threads: int
+    run_dir: Path | str, *, device: str, workers: int, torch_threads: int, pairs_per_worker: int = 1
 ) -> dict[str, Any]:
     """Record the execution the current launch actually plays under.
 
@@ -1443,6 +1468,7 @@ def write_eval_execution(
         run_dir: The watched run's root directory.
         device: The eval device (``EvalConfig.device``).
         workers: Worker processes playing pairs.
+        pairs_per_worker: Active pairs per worker. Absent in legacy and ordinary records.
         torch_threads: Torch intra-op threads per playing process, as torch
             reported them inside that process.
 
@@ -1455,6 +1481,10 @@ def write_eval_execution(
         "torch_threads": torch_threads,
         "launched_at": time.time(),
     }
+    if type(pairs_per_worker) is not int or pairs_per_worker < 1:
+        raise ValueError("pairs_per_worker must be a positive int")
+    if pairs_per_worker > 1:
+        record["pairs_per_worker"] = pairs_per_worker
     _atomic_write_json(eval_execution_path(run_dir), record)
     return record
 
@@ -1465,8 +1495,40 @@ def read_eval_execution(run_dir: Path | str) -> dict[str, Any] | None:
     return json.loads(path.read_text()) if path.exists() else None
 
 
-class EvalWorkerError(RuntimeError):
-    """A pair worker failed or died; the harness stops rather than leave a gap."""
+def _pair_player(
+    game: Game, profile: EvalProfile, cache: _CandidateCache | _RemoteAgents, eval_seed: int
+) -> Play:
+    """One worker lane, sharing no mutable game or agent state with other lanes."""
+    rung_identities = _rung_identity_map(profile)
+    active_cell = candidate = opponent = None
+
+    def play(cell_id: str, version: int, pair_index: int) -> PairRecord:
+        nonlocal active_cell, candidate, opponent
+        if cell_id != active_cell:
+            parsed = parse_cell_id(cell_id)
+            candidate = cache.candidate_factory(version, parsed.rung)
+            opponent = _resolve_opponent_factory(parsed.opponent_id, rung_identities, cache)
+            _check_cell_factories(parsed, candidate, opponent)
+            active_cell = cell_id
+        (result,) = play_pairs(
+            game,
+            candidate,
+            opponent,
+            n_pairs=1,
+            seed=cell_seed(eval_seed, cell_id),
+            opening_balancer=profile.opening_balancer,
+            start_pair_index=pair_index,
+        )
+        return pair_result_to_record(result)
+
+    return play
+
+
+def _grouped_player(setup: WorkerSetup, eval_seed: int, eval_sims: int, exchange: Exchange) -> Play:
+    game, profile = setup()
+    return _pair_player(
+        game, profile, _RemoteAgents(LeafCodec(game), exchange, eval_sims), eval_seed
+    )
 
 
 def _pair_worker_main(
@@ -1504,13 +1566,12 @@ def _pair_worker_main(
         if torch_threads is not None:
             torch.set_num_threads(torch_threads)
         game, profile = setup()
-        rung_identities = _rung_identity_map(profile)
         cache = _CandidateCache(
             ckpt_dir=Path(ckpt_dir), game=game, device=device, eval_sims=eval_sims
         )
         # A factory closes over its evaluator. Retaining every cell here
         # would keep every old model alive after the member cache advances.
-        active_cell = None
+        play = _pair_player(game, profile, cache, eval_seed)
         results.put(("ready", torch.get_num_threads()))
         while os.getppid() == parent_pid:
             try:
@@ -1520,22 +1581,7 @@ def _pair_worker_main(
             if task is None:
                 return
             cell_id, version, pair_index = task
-            if cell_id != active_cell:
-                parsed = parse_cell_id(cell_id)
-                candidate = cache.candidate_factory(version, parsed.rung)
-                opponent = _resolve_opponent_factory(parsed.opponent_id, rung_identities, cache)
-                _check_cell_factories(parsed, candidate, opponent)
-                active_cell = cell_id
-            (result,) = play_pairs(
-                game,
-                candidate,
-                opponent,
-                n_pairs=1,
-                seed=cell_seed(eval_seed, cell_id),
-                opening_balancer=profile.opening_balancer,
-                start_pair_index=pair_index,
-            )
-            results.put(("pair", cell_id, pair_result_to_record(result)))
+            results.put(("pair", cell_id, play(cell_id, version, pair_index)))
     except BaseException:
         results.put(("error", cell_id, traceback.format_exc()))
 
@@ -1730,7 +1776,7 @@ class _CellAppender:
 
 
 def _play_pending_parallel(
-    pool: _PairWorkerPool,
+    pool: _PairWorkerPool | GroupedPairPool,
     run_dir: Path,
     run_id: str,
     config: EvalConfig,
@@ -1811,14 +1857,14 @@ def _execution_pool(
 ):
     """Yield ``(pool_or_None, effective_torch_threads)`` for one harness call.
 
-    ``workers == 1`` yields no pool: the caller plays in-process under
-    ``execution.torch_threads``. Otherwise a :class:`_PairWorkerPool` is
-    started, closed normally on success and aborted on any exception.
+    A single serial worker plays in the caller under the requested
+    thread count. Concurrent pairs use the grouped pool, including
+    with one worker. Ordinary parallel play uses the original pool.
 
     Args:
         execution: The worker and torch-thread settings for this call.
         worker_setup: Picklable rebuild of ``(game, profile)`` for workers;
-            required when ``execution.workers > 1``.
+            required when workers or pairs per worker exceed one.
         ckpt_dir: The watched run's checkpoint directory.
         config: The harness config (device, search budget, seed).
 
@@ -1827,9 +1873,32 @@ def _execution_pool(
         intra-op thread count in effect.
 
     Raises:
-        ValueError: If ``workers > 1`` and no picklable ``worker_setup`` was
-            supplied.
+        ValueError: If parallel execution lacks a picklable ``worker_setup``.
     """
+    if execution.pairs_per_worker > 1:
+        if worker_setup is None:
+            raise ValueError("pairs_per_worker > 1 needs a picklable worker_setup")
+        game, _ = worker_setup()
+        with _torch_threads(execution.torch_threads) as threads:
+            pool = GroupedPairPool(
+                execution.workers,
+                execution.pairs_per_worker,
+                threads,
+                prepare=partial(_grouped_player, worker_setup, config.eval_seed, config.eval_sims),
+                load=partial(load_frozen_batch, ckpt_dir=ckpt_dir, game=game, device=config.device),
+                historical_version=_historical_opponent_version,
+                pair_seed=lambda cell, index: derive_seed(
+                    cell_seed(config.eval_seed, cell), "pair", index
+                ),
+            )
+            try:
+                yield pool, threads
+            except BaseException:
+                pool.close(abort=True)
+                raise
+            else:
+                pool.close()
+        return
     if execution.workers == 1:
         with _torch_threads(execution.torch_threads) as threads:
             yield None, threads
@@ -2166,6 +2235,10 @@ def compare_liveness_throughput(
             for value in on_execution.values()
         ):
             raise ValueError("ON window must record positive eval_workers and eval_torch_threads")
+        concurrency = on.get("eval_pairs_per_worker", 1)
+        if type(concurrency) is not int or concurrency < 1:
+            raise ValueError("ON window must record a positive integer eval_pairs_per_worker")
+        on_execution["pairs_per_worker"] = concurrency
         rates = {}
         steps_per_second = {}
         for name, window in (("harness_off", off), ("harness_on", on)):
@@ -2213,8 +2286,10 @@ def compare_liveness_throughput(
             raise ValueError("invalid eval launch record")
         on_execution["device"] = on["eval_device"]
         launched = {key: eval_execution.get(key) for key in on_execution}
+        launched["pairs_per_worker"] = eval_execution.get("pairs_per_worker", 1)
         if launched != on_execution or any(
-            type(launched[key]) is not int for key in ("workers", "torch_threads")
+            type(launched[key]) is not int
+            for key in ("workers", "torch_threads", "pairs_per_worker")
         ):
             return {
                 "throughput_degradation": None,
@@ -2730,7 +2805,7 @@ def run_watch_loop(
             threads. Recorded to ``eval/execution.json`` at launch
             (:func:`write_eval_execution`); never material.
         worker_setup: A picklable callable rebuilding ``(game, profile)`` in a
-            spawned worker -- required when ``execution.workers > 1``.
+            spawned worker. Required for parallel and grouped play.
 
     Returns:
         A :class:`WatchLoopResult` summarizing the call.
@@ -2741,7 +2816,7 @@ def run_watch_loop(
         FileNotFoundError: If the watched run has no recorded ``config.json``
             or ``run_record.json`` yet (:func:`watched_k_total`,
             ``core.run_identity.read_run_record``).
-        ValueError: If ``execution.workers > 1`` without a ``worker_setup``.
+        ValueError: If parallel or grouped play lacks a ``worker_setup``.
         EvalWorkerError: If a pair worker fails or dies.
     """
     execution = execution or EvalExecution()
@@ -2818,7 +2893,11 @@ def run_watch_loop(
         ),
     ):
         write_eval_execution(
-            run_dir, device=config.device, workers=execution.workers, torch_threads=torch_threads
+            run_dir,
+            device=config.device,
+            workers=execution.workers,
+            torch_threads=torch_threads,
+            pairs_per_worker=execution.pairs_per_worker,
         )
         while True:
             polls += 1
@@ -2952,7 +3031,7 @@ def _serial_poll(
 
 
 def _parallel_poll(
-    pool: _PairWorkerPool,
+    pool: _PairWorkerPool | GroupedPairPool,
     run_dir: Path,
     run_id: str,
     config: EvalConfig,
@@ -3121,8 +3200,8 @@ class BenchResult:
             (``EvalConfig.eval_sims`` -- the configured production value,
             never a reduced bench-only budget).
         device: The torch device actually used (``EvalConfig.device``).
-        workers: Pair worker processes the sample was played across
-            (:class:`EvalExecution`; ``1`` is in-process).
+        workers: Pair worker processes configured for this sample.
+        pairs_per_worker: Maximum concurrent mirrored pairs per process.
         torch_threads: Torch intra-op threads per playing process, as torch
             reported them there.
         pairs_per_cell: The *production* pairs-per-cell value
@@ -3136,8 +3215,8 @@ class BenchResult:
             at ``bench_pairs_per_cell`` pairs.
         games_played: Total games actually played (``2 * bench_pairs_per_cell
             * cells_benched`` -- each pair plays two seat-swapped games).
-        elapsed_seconds: Total wall-clock time spent playing them (with
-            ``workers > 1``, from every worker ready to the last pair back).
+        elapsed_seconds: Total play time, from worker readiness until the
+            last pair returns. Includes model loading and graph capture.
         seconds_per_game: ``elapsed_seconds / games_played`` -- wall-clock
             seconds per game across all workers, so the projection below
             measures ``workers`` rather than assuming linear scaling.
@@ -3173,6 +3252,7 @@ class BenchResult:
     projected_hours_per_checkpoint: float
     publish_cadence_hours: float | None
     feasible: bool | None
+    pairs_per_worker: int = 1
 
     def to_dict(self) -> dict[str, Any]:
         """Return this result as a flat, JSON-serializable dict."""
@@ -3182,6 +3262,7 @@ class BenchResult:
             "device": self.device,
             "workers": self.workers,
             "torch_threads": self.torch_threads,
+            "pairs_per_worker": self.pairs_per_worker,
             "pairs_per_cell": self.pairs_per_cell,
             "bench_pairs_per_cell": self.bench_pairs_per_cell,
             "cells_benched": self.cells_benched,
@@ -3263,10 +3344,10 @@ def bench_candidate(
             the projection, never actually played here).
         execution: How to play the sample (:class:`EvalExecution`); ``None``
             is one in-process worker at torch's default threads. With
-            ``workers > 1`` every sampled pair is queued at once, exactly as
+            parallel play every sampled pair is queued at once, exactly as
             a live poll queues a member's pairs.
         worker_setup: A picklable ``(game, profile)`` rebuild for spawned
-            workers -- required when ``execution.workers > 1``.
+            workers. Required for parallel and grouped play.
 
     Returns:
         The measured :class:`BenchResult`.
@@ -3274,8 +3355,8 @@ def bench_candidate(
     Raises:
         ValueError: If ``n_pairs < 1``, if no member checkpoint is
             schedulable yet (:func:`schedulable_versions`) -- there is
-            nothing real to bench against -- or if ``execution.workers > 1``
-            without a ``worker_setup``.
+            nothing real to bench against -- or if parallel or grouped play
+            lacks a ``worker_setup``.
         EvalWorkerError: If a pair worker fails or dies.
     """
     execution = execution or EvalExecution()
@@ -3356,6 +3437,7 @@ def bench_candidate(
         device=config.device,
         workers=execution.workers,
         torch_threads=torch_threads,
+        pairs_per_worker=execution.pairs_per_worker,
         pairs_per_cell=config.pairs_per_cell,
         bench_pairs_per_cell=n_pairs,
         cells_benched=cells_benched,
