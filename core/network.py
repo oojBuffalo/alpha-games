@@ -441,10 +441,16 @@ def make_network_evaluator(
             graph, inputs, policy, value = captured
             if x.shape != inputs.shape:
                 raise ValueError(f"expected encoded batch {inputs.shape}, got {x.shape}")
+            indices = torch.as_tensor(legal, dtype=torch.long, device="cpu")
             with lock, torch.cuda.device(inputs.device):
+                idx = indices.to(inputs.device, non_blocking=True)
                 inputs.copy_(x, non_blocking=True)
                 graph.replay()
-                return _legal_logits(policy, value, legal)
+                # Queue the sparse gather before waiting for either head. The
+                # single read also completes both uploads before buffers change.
+                logits = policy[0].index_select(0, idx)
+                result = torch.cat((value, logits)).tolist()
+            return result[0], dict(zip(legal, result[1:], strict=True))
 
     return evaluate
 

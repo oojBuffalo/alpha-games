@@ -1,0 +1,25 @@
+{
+  "batch_norm_layers": 19,
+  "config": "adc196d6ceb2795bebfffd3f95983c77ca867ea42ae24a4aa3f463deebc31f6d",
+  "driver_sha256": "d73757da04607822d66a0e805672a2333ca3057b9498d6411e78015f37d17239",
+  "gpu": "NVIDIA GeForce RTX 4060 Ti",
+  "head": "4f12e195397af154e5b441d769a9e55c460b927c",
+  "leaf_batch_size": 64,
+  "network_batches": 4,
+  "restore": {
+    "replay_sha256": "da8452bad16f50890ea9e56e145e759b48f2c7172e6b6f2f91bb409ced8bbffc",
+    "restored_games": 16,
+    "restored_steps": 4,
+    "resume_sha256": "558987d863d6d4d8efe9f343fd59a61f113d0f40e9b7d403690e3dd3e66ac030",
+    "run": "blokus_duo-20261217T134603109805-adc196d6ceb2",
+    "sha256": "da878d940dc07341a3d14a01564f5dd1e29c1c9c4260737b1004d806badfb1d4"
+  },
+  "root": "runs/blokus_duo/blokus_duo-20261217T134603109805-adc196d6ceb2",
+  "scaler": {
+    "_growth_tracker": 4,
+    "backoff_factor": 0.5,
+    "growth_factor": 2.0,
+    "growth_interval": 2000,
+    "scale": 32768.0
+  }
+}
