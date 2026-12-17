@@ -76,3 +76,53 @@ The ordinary pool remains the control. Do not reuse a trained
 network output, choice, visit or search tree. Keep D1–D12, the
 scoring schedule and pin 11 unchanged. In particular, keep all 24
 mirrored pairs per cell for scoring and the 5% training limit.
+
+## Matched CPU allocations
+
+Use observation rule v7 in [§9](../../metadocs/blokus-duo-az-design-v0_5.md)
+and the [Linux preflight](m5_5-runbook.md#compare-a-separate-cpu-allocation-on-linux).
+Keep this build, S = 512, one Torch thread, the [16-game restore](amp-eval-restore.json),
+and the third member from [M5](m5-throughput.md) fixed. Use all four self-play
+actors, the same model, optimizer, replay, seed and configuration as before.
+Reserve whole physical cores. Report absolute training rates as well as the
+change when evaluation comes online.
+
+On this build the grouped workers raise the first GC threshold to
+80,000 if it was lower and positive. A worker builds the fixed placement
+index on its first pair. Each lane retains a private transition cache.
+For CUDA, allow up to two milliseconds to collect leaves before requesting
+a forward. Prefer a full batch and serve the oldest waiting checkpoint
+when its deadline expires. Do not wait to fill a group if a reply is
+outstanding, all lanes are waiting or a pair has finished. Keep the
+original CUDA completion event.
+
+First repeat the [single-row, search and complete-game checks](shared-evaluation.md#numerical-checks)
+on the October checkpoints. Then measure three pairs per cell on the
+corrected third member and compare the 42 records to the ungrouped
+four-worker control. Start each grid in a new process under the assigned
+evaluation CPU mask. Include first use, loading and graph capture. All
+settings use one inference owner.
+
+| Training CPUs, OFF and ON | Evaluation CPUs | Workers × concurrent pairs per worker |
+| --- | --- | --- |
+| 0–7 | 8–11 | 2 × 12, 2 × 16, 3 × 8 |
+| 0–5 | 6–11 | 2 × 12, 2 × 16, 3 × 8, 3 × 12 |
+
+Start with the four-core training allocation. Within each allocation
+prefer fewer evaluation workers, then the faster measured execution,
+then lower concurrency. Require the 672-game projection to fit the
+observed interval. Check the first qualifying execution with the
+unmodified benchmark CLI and a larger ten-pair sample before running
+the paired command. Keep every timing and valid breach. For each
+comparison verify the ten pairs per cell against all 140 records from
+the ordinary control, including the first 42. Replace both arms if
+the observer rejects a trial, using two more pairs per cell for coverage.
+Keep the rejected data as well.
+
+Stop the comparisons at the first training pass that can sustain the
+schedule. Account for 720 games on later checkpoints, the additional
+historical search opponent, and report time. If a comparison looks
+viable, confirm the available capacity over a larger sample with
+training active before starting production. Only production can
+establish the lag history. Keep the measured CPU allocations on any
+production launch.
