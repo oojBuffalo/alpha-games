@@ -113,3 +113,32 @@ The clock checks and replay reconstruction ran after shutdown.
 The authoritative artifacts stay in the separate training directory
 `blokus_duo-20261217T123934377986-adc196d6ceb2`. The generated acceptance report has SHA-256
 `3300b950aa121f8709b50c5fc9304574e032b1e82549539b6c7fe29baf62aafd`.
+
+## Timing on the third trained checkpoint
+
+The registered comparisons used the October reference. A separate
+check used the published weights from this 5,204-game trial. The
+latest candidate was version 3 at step 600, facing versions 1 and 2
+as historical opponents. That makes 14 matchups and 672 scoring
+games at 24 pairs per matchup.
+
+The benchmark played one mirrored pair per matchup with four CUDA
+workers, then with one. Both used S = 512, evaluation seed 271828
+and one torch thread per worker. The [pair comparison](amp-current-pairs.json)
+covered openings, pair seeds, game lengths and scores. The hashes of
+the four checkpoints, the config and metrics matched before and after
+each sample. Neither execution created a scored evaluation directory.
+
+| Workers | Seconds for 28 games | Games/hour | Projected minutes for 672 games |
+| ---: | ---: | ---: | ---: |
+| 4 | 67.13 | 1501.61 | 26.85 |
+| 1 | 171.48 | 587.83 | 68.59 |
+
+The two sets of 14 pairs matched exactly. The table uses the
+benchmark clock. Including setup and shutdown, the two calls took
+70.36 and 171.63 seconds respectively. Their [timings and source
+hashes](amp-current-member.json) refer to the same weights used to
+measure publication. Both returned `feasible: false` against the
+18.24-minute interval. The required rate here is 2210.48 games/hour
+before fitting the reports. One pair per matchup is a sizing sample.
+It gives no concurrent training or production lag measurement.
