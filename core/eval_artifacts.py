@@ -19,6 +19,7 @@ from core.eval_protocol import (
 )
 from core.eval_stats import (
     _validate_admissible_B,
+    _validate_bootstrap_workers,
     bootstrap_replicates,
     bootstrap_seed,
     checkpoint_elo,
@@ -328,6 +329,7 @@ def build_verdict(
     B: int = BOOTSTRAP_B_PRODUCTION,
     eval_seed: int | None = None,
     production_schedule: bool | None = None,
+    bootstrap_workers: int = 1,
 ) -> dict[str, Any]:
     """Assemble and durably write the §12 M5.5 verdict artifact.
 
@@ -387,6 +389,8 @@ def build_verdict(
             ``authoritative`` flag. ``None`` derives it from the recorded
             ``eval/config.json`` (``True`` only with no eval provenance); an
             explicit value must match that record.
+        bootstrap_workers: Number of processes for independent replicate fits.
+            Only the parent reads cells or publishes artifacts.
 
     The curve is serialized once; ``elo_curve_fingerprint`` is the sha256 of
     exactly those bytes, which are written both to an immutable
@@ -414,6 +418,7 @@ def build_verdict(
             (``core.run_identity.read_stored_config``).
     """
     _validate_admissible_B(B)
+    _validate_bootstrap_workers(bootstrap_workers)
     run_dir = Path(run_dir)
 
     snapshot = load_analysis_snapshot(run_dir)
@@ -447,7 +452,9 @@ def build_verdict(
     is_complete_k_set = checkpoints_evaluated == k_target and curve_versions == expected_versions
 
     replicate_ratings = (
-        list(bootstrap_replicates(snapshot, seed, B)) if snapshot.member_prefix else []
+        list(bootstrap_replicates(snapshot, seed, B, workers=bootstrap_workers))
+        if snapshot.member_prefix
+        else []
     )
     elo_by_version = dict(point_curve)
     per_checkpoint_payload = [

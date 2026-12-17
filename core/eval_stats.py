@@ -90,11 +90,14 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import multiprocessing as mp
 import random
 import re
 from collections import Counter
 from collections.abc import Iterable, Iterator, Sequence
+from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass, replace
+from functools import partial
 from pathlib import Path
 from typing import Any, Literal
 
@@ -368,8 +371,23 @@ def bootstrap_replicate(
     return fit_elo(matches, anchor=ANCHOR_AGENT, initial_ratings=point_estimate)
 
 
+def _validate_bootstrap_workers(workers: int) -> None:
+    if type(workers) is not int or workers < 1:
+        raise ValueError("bootstrap workers must be a positive integer")
+
+
+def _fit_resample(
+    cells: Sequence[tuple[str, str, Sequence[PairRecord]]],
+    point_estimate: dict[str, float],
+    seed: int,
+) -> dict[str, float]:
+    """Fit one seed from parent-supplied records. No file access in the worker."""
+    matches = _resample_matches(cells, seed)
+    return fit_elo(matches, anchor=ANCHOR_AGENT, initial_ratings=point_estimate)
+
+
 def bootstrap_replicates(
-    snapshot: EvalSnapshot, bootstrap_seed: int, B: int
+    snapshot: EvalSnapshot, bootstrap_seed: int, B: int, *, workers: int = 1
 ) -> Iterator[dict[str, float]]:
     """Yield ``B`` bootstrap replicates' anchored Elo ratings, deterministically, by index.
 
@@ -389,17 +407,28 @@ def bootstrap_replicates(
             count; validating ``B`` against the pinned admissible-``B`` rule
             (task 1 pin 7: ``B ≡ 39 mod 40``) is task 7.2's concern, not this
             resampling engine's.
+        workers: Positive process count. One fits in the caller. Larger counts
+            run independent fits on copies of the same ordered cell records.
 
     Yields:
         Each replicate's fitted ratings dict (:func:`bootstrap_replicate`'s own
         return shape), for ``b`` in ``range(B)``, in increasing order.
     """
+    _validate_bootstrap_workers(workers)
     point_estimate = fit_snapshot_elo(snapshot)
     cells = _snapshot_cell_records(snapshot)
-    for b in range(B):
-        seed = derive_seed(bootstrap_seed, SEED_LABEL_REPLICATE, b)
-        matches = _resample_matches(cells, seed)
-        yield fit_elo(matches, anchor=ANCHOR_AGENT, initial_ratings=point_estimate)
+    fit = partial(_fit_resample, cells, point_estimate)
+    seeds = (derive_seed(bootstrap_seed, SEED_LABEL_REPLICATE, b) for b in range(B))
+    if workers == 1 or B <= 1:
+        yield from map(fit, seeds)
+        return
+
+    # Send the records once per chunk, keeping several chunks per process
+    # for uneven fits. map delivers them in index order or raises on failure.
+    # Spawn even on Linux: the parent can own CUDA and a live monitor thread.
+    workers = min(workers, B)
+    with ProcessPoolExecutor(max_workers=workers, mp_context=mp.get_context("spawn")) as pool:
+        yield from pool.map(fit, seeds, chunksize=math.ceil(B / (4 * workers)))
 
 
 def checkpoint_elo(ratings: dict[str, float]) -> list[tuple[int, float]]:
@@ -759,11 +788,16 @@ def build_verdict(
     B: int = BOOTSTRAP_B_PRODUCTION,
     eval_seed: int | None = None,
     production_schedule: bool | None = None,
+    bootstrap_workers: int = 1,
 ) -> dict[str, Any]:
     from core.eval_artifacts import build_verdict as implementation
 
     return implementation(
-        run_dir, B=B, eval_seed=eval_seed, production_schedule=production_schedule
+        run_dir,
+        B=B,
+        eval_seed=eval_seed,
+        production_schedule=production_schedule,
+        bootstrap_workers=bootstrap_workers,
     )
 
 

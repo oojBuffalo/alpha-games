@@ -1619,6 +1619,33 @@ def _assert_report_lock_held(run_dir) -> None:
             fcntl.flock(probe, fcntl.LOCK_EX | fcntl.LOCK_NB)
 
 
+@pytest.mark.parametrize(
+    ("workers", "budget", "expected"), [(1, 1999, 1), (2, 1999, 2), (8, 1999, 4), (3, 39, 1)]
+)
+def test_live_report_caps_fit_processes_and_keeps_small_reports_serial(
+    tmp_path, monkeypatch, workers, budget, expected
+):
+    _build_watched_run(tmp_path, k_total=1)
+    cfg = _eval_config(tmp_path, forms=(7,), bootstrap_b=budget)
+    config_path = _write_eval_config_file(tmp_path / "eval.json", cfg)
+    calls = []
+
+    def launch(*args, **kwargs):
+        kwargs["on_member_complete"](1)
+
+    def capture(*args, **kwargs):
+        _assert_report_lock_held(tmp_path)
+        calls.append(kwargs["bootstrap_workers"])
+        return {"authoritative": False}
+
+    monkeypatch.setattr(run_eval, "run_watch_loop", launch)
+    monkeypatch.setattr(run_eval, "report_is_current", lambda *args, **kwargs: False)
+    monkeypatch.setattr(run_eval, "build_verdict", capture)
+    run_eval.cmd_launch(config_path, execution=eval_run.EvalExecution(workers=workers))
+    run_eval.cmd_report(config_path)
+    assert calls == [expected, 1]
+
+
 def test_live_hook_and_manual_report_both_publish_under_the_report_lock(tmp_path, monkeypatch):
     # Codex round 2: a manual --report interleaved with the live hook could
     # pair one snapshot's statistics with another's curve fingerprint. Every
