@@ -597,11 +597,26 @@ def test_uncapped_run_stops_actors_at_the_last_publish(tmp_path, resume):
     root = _only_run_dir(tmp_path)
     assert list_published_versions(root / "checkpoints") == (0, 1, 2)
     assert reduce_run(root).totals[SERIES_LEARNER_STEP] == 4
+    for shard in (root / "shards").glob("shard-*.npz"):
+        assert all(sample.model_version < 2 for sample in read_shard(shard, MICRO).records)
     epochs = 2 if resume else 1
     assert [r["kind"] for r in _orchestrator_records(root)] == [
         KIND_SEGMENT_START,
         KIND_SEGMENT_END,
     ] * epochs
+
+
+def test_resuming_a_finished_schedule_starts_no_more_games(tmp_path):
+    cfg = _write_config(tmp_path / "cfg.json", _base_raw(tmp_path))
+    rs.cmd_launch(cfg, max_games_per_actor=1, max_learner_steps=6, network_config=MICRO_NET_CONFIG)
+    root = _only_run_dir(tmp_path)
+    assert _shard_count(root) == 1
+
+    resumed = rs.cmd_resume(cfg, root, block=False, network_config=MICRO_NET_CONFIG)
+    assert _wait_bounded(resumed, 90)
+    assert resumed.training_completed
+    assert _shard_count(root) == 1
+    assert reduce_run(root).totals[SERIES_LEARNER_STEP] == 6
 
 
 def test_a_run_without_a_spike_target_records_only_its_gpu_segment(tmp_path):

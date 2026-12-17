@@ -646,6 +646,66 @@ def test_immutability_a_redundant_publish_call_is_a_silent_no_op(tmp_path):
     assert len(markers) == 1  # not duplicated by the redundant call
 
 
+@pytest.mark.parametrize("interrupted_version", [0, 1, 2])
+def test_resume_completes_the_pointer_between_checkpoint_and_marker(
+    tmp_path, monkeypatch, interrupted_version
+):
+    """An interruption can land after atomic weights but before the pointer or marker."""
+    import core.learner as learner
+
+    shard_dir, ckpt_dir, run_dir = tmp_path / "shards", tmp_path / "ckpt", tmp_path / "run"
+    write_real_micro_shards(shard_dir)
+    cfg = tiny_micro_run_config(publish_interval=2, checkpoint_count=2, replay_warmup_positions=1)
+
+    def driver():
+        return make_micro_driver(shard_dir, ckpt_dir, run_dir, run_config=cfg)
+
+    write_pointer = learner.write_latest_pointer
+
+    def interrupt(directory, version):
+        if version == interrupted_version:
+            raise OSError("pointer interrupted")
+        return write_pointer(directory, version)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(learner, "write_latest_pointer", interrupt)
+        with pytest.raises(OSError, match="pointer interrupted"):
+            driver().run()
+
+    path = ckpt_dir / f"ckpt-{interrupted_version}.pt"
+    original = path.read_bytes()
+    assert read_latest_pointer(ckpt_dir) == (
+        interrupted_version - 1 if interrupted_version else None
+    )
+    resumed = driver()
+    assert resumed.step == 2 * interrupted_version
+    assert read_latest_pointer(ckpt_dir) == interrupted_version
+    assert path.read_bytes() == original
+    resumed.run()
+    assert read_latest_pointer(ckpt_dir) == 2
+    assert [
+        row["model_version"]
+        for row in iter_epoch_records(run_dir, "learner")
+        if row["kind"] == CHECKPOINT_PUBLISHED_KIND
+    ] == [0, 1, 2]
+
+
+def test_a_mid_interval_restart_restores_the_latest_published_pointer(tmp_path):
+    from core.checkpoint import write_latest_pointer
+
+    shard_dir, ckpt_dir, run_dir = tmp_path / "shards", tmp_path / "ckpt", tmp_path / "run"
+    write_real_micro_shards(shard_dir)
+    cfg = tiny_micro_run_config(publish_interval=2, checkpoint_count=2, replay_warmup_positions=1)
+    make_micro_driver(shard_dir, ckpt_dir, run_dir, run_config=cfg, max_steps=3).run()
+    write_latest_pointer(ckpt_dir, 0)
+
+    driver = make_micro_driver(shard_dir, ckpt_dir, run_dir, run_config=cfg)
+
+    assert driver.step == 3
+    assert list_published_versions(ckpt_dir) == (0, 1)
+    assert read_latest_pointer(ckpt_dir) == 1
+
+
 def test_resume_never_republishes_an_existing_version(tmp_path):
     shard_dir = tmp_path / "shards"
     write_real_micro_shards(shard_dir)
