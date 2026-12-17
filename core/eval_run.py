@@ -2162,8 +2162,8 @@ def compare_liveness_throughput(
             validating evidence for a specific run.
         eval_execution: The harness's latest launch execution record
             (:func:`read_eval_execution`), or ``None`` before any launch. The
-            ON arm must record its own ``eval_workers``/``eval_torch_threads``;
-            when they differ from this record the result is insufficient data
+            ON records workers, threads and pairs per worker (default one).
+            When they differ from this record the result is insufficient data
             (design doc §9 "Harness execution": an A/B holds only for the
             execution it was measured under), never a pass or a breach.
 
@@ -2328,12 +2328,13 @@ LIVENESS_OBSERVATION_RULE = {
         "paired A/B from one restored learner checkpoint and the watched config digest, "
         "matching game counters on a common monotonic clock: OFF (harness idle) then ON "
         "(harness playing at production S on its configured device, recording its "
-        "worker count and intra-op threads); each arm discards warmup_games "
+        "worker count, intra-op threads and pairs per worker (default one)); "
+        "each arm discards warmup_games "
         "completed games, then times exactly measure_games; recorded actor marks require "
         "ordered timestamps and detection delays below 100 ms on both arms; recorded "
         "evaluation game counts must cover whole mirrored pairs; degradation = 1 - "
         "ON_rate/OFF_rate, breach strictly above max_throughput_degradation; an ON "
-        "arm whose device/workers/threads differ from the harness's latest launch "
+        "arm whose device, workers, threads or pairs per worker differ from the latest launch "
         "execution is insufficient data"
     ),
     "in_run_series": (

@@ -2184,8 +2184,9 @@ def test_liveness_constants_golden():
         eval_protocol.LIVENESS_BREACH_CONSECUTIVE,
         eval_protocol.LIVENESS_MAX_THROUGHPUT_DEGRADATION,
         eval_protocol.LIVENESS_OBSERVATION_RULE_VERSION,
-    ) == (4, 2, 0.05, 5)
-    assert eval_run.LIVENESS_OBSERVATION_RULE["version"] == 5
+    ) == (4, 2, 0.05, 6)
+    assert eval_run.LIVENESS_OBSERVATION_RULE["version"] == 6
+    assert "pairs per worker" in eval_run.LIVENESS_OBSERVATION_RULE["throughput"]
     assert set(eval_run.LIVENESS_OBSERVATION_RULE) == {
         "version",
         "lag",
