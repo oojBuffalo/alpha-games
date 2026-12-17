@@ -34,6 +34,36 @@ python3 scripts/bench_eval_preflight.py "$SEED" "$REFERENCE" runs/paired-cuda \
   --device cuda --workers 4 --torch-threads 1 --bench-pairs 24
 ```
 
+## Compare a separate CPU allocation on Linux
+
+Launch the paired command under `taskset` with the training CPUs.
+Use `--eval-cpus` for the dedicated benchmark process. The IDs must
+be nonnegative, in increasing order and distinct. This example reserves
+two physical cores for evaluation on the six-core test host where each
+pair of consecutive logical CPUs shares a core.
+
+```sh
+taskset -c 0-7 python3 scripts/bench_eval_preflight.py "$SEED" "$REFERENCE" runs/paired-split \
+  --device cuda --workers 2 --torch-threads 1 --pairs-per-worker 12 \
+  --bench-pairs 10 --eval-cpus 8 9 10 11
+```
+
+Without the option, the evaluator inherits training's CPU allocation.
+On systems with affinity support the preflight checks training's
+allocation before and after both restores and the evaluator's before
+and after play. The two training windows carry `training_cpu_ids`.
+The ON window also carries `eval_cpu_ids`. Verify both sets against
+the intended launch. Preserve the training allocation with `taskset`
+on self-play and use the measured evaluation set on `scripts/run_eval.py`.
+For this example those prefixes are `taskset -c 0-7` and `taskset -c 8-11`.
+
+The launch records the actual evaluator CPU IDs in `eval/execution.json`.
+A difference, including a missing set on only one side, disqualifies
+the comparison under observation rule v7. The evaluator cannot observe
+a separately launched trainer's CPU assignment. Keep the production
+training command with the trial evidence. A passing comparison and a
+sustainable evaluation rate are still required before starting M5.5.
+
 ## Read the result
 
 The two training launches use independent byte-for-byte copies of the

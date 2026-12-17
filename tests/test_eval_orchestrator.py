@@ -2184,8 +2184,9 @@ def test_liveness_constants_golden():
         eval_protocol.LIVENESS_BREACH_CONSECUTIVE,
         eval_protocol.LIVENESS_MAX_THROUGHPUT_DEGRADATION,
         eval_protocol.LIVENESS_OBSERVATION_RULE_VERSION,
-    ) == (4, 2, 0.05, 6)
-    assert eval_run.LIVENESS_OBSERVATION_RULE["version"] == 6
+    ) == (4, 2, 0.05, 7)
+    assert eval_run.LIVENESS_OBSERVATION_RULE["version"] == 7
+    assert "CPU" in eval_run.LIVENESS_OBSERVATION_RULE["throughput"]
     assert "pairs per worker" in eval_run.LIVENESS_OBSERVATION_RULE["throughput"]
     assert set(eval_run.LIVENESS_OBSERVATION_RULE) == {
         "version",
@@ -2485,7 +2486,11 @@ def test_liveness_uses_the_original_training_digest_after_migration(tmp_path):
 def test_liveness_rejects_upload_for_a_different_execution_without_overwriting(tmp_path):
     _build_watched_run(tmp_path, k_total=1)
     windows = _watched_windows(tmp_path)
-    eval_run.write_eval_execution(tmp_path, device="cpu", workers=1, torch_threads=6)
+    launch = eval_run.write_eval_execution(tmp_path, device="cpu", workers=1, torch_threads=6)
+    if "cpu_ids" in launch:
+        for arm in ("harness_off", "harness_on"):
+            windows[arm]["training_cpu_ids"] = launch["cpu_ids"]
+        windows["harness_on"]["eval_cpu_ids"] = launch["cpu_ids"]
     eval_run.build_liveness_report(tmp_path, throughput_windows=windows, eval_device="cpu")
     path = tmp_path / "eval" / "liveness-throughput.json"
     saved = path.read_bytes()
@@ -2941,7 +2946,10 @@ def test_parallel_watch_loop_stores_byte_identical_cells_to_the_serial_loop(tmp_
     assert parallel.completed_members == serial.completed_members == (1, 2)
     assert parallel.pairs_played == serial.pairs_played
     assert _cell_bytes(parallel_dir) == _cell_bytes(serial_dir)
-    assert eval_run.read_eval_execution(parallel_dir) | {"launched_at": None} == {
+    execution = eval_run.read_eval_execution(parallel_dir)
+    if hasattr(os, "sched_getaffinity"):
+        assert execution.pop("cpu_ids") == sorted(os.sched_getaffinity(0))
+    assert execution | {"launched_at": None} == {
         "device": "cpu",
         "workers": 2,
         "torch_threads": 1,
@@ -3233,3 +3241,60 @@ def test_registry_eval_worker_setup_is_picklable_and_rebuilds_game_and_profile(t
     game, profile = setup()
     assert game.policy_shape == GAME.policy_shape
     assert profile == build_eval_profile("blokus_duo")
+
+
+def _allocated_windows():
+    windows = _throughput_windows(120)
+    for arm in ("harness_off", "harness_on"):
+        windows[arm]["training_cpu_ids"] = [0, 1]
+    windows["harness_on"]["eval_cpu_ids"] = [2, 3]
+    return windows
+
+
+def test_observed_cpu_allocation_must_match_launch(monkeypatch, tmp_path):
+    monkeypatch.setattr(os, "sched_getaffinity", lambda _: {3, 2}, raising=False)
+    execution = eval_run.write_eval_execution(tmp_path, device="cpu", workers=1, torch_threads=6)
+    assert eval_run.read_eval_execution(tmp_path)["cpu_ids"] == [2, 3]
+
+    def compare(windows):
+        return eval_run.compare_liveness_throughput(
+            windows, eval_device="cpu", throughput_counts=_UNIT_COUNTS, eval_execution=execution
+        )
+
+    assert compare(_allocated_windows())["throughput_breached"] is True
+    assert compare(_throughput_windows())["throughput_breached"] is None
+    execution["cpu_ids"] = [1, 2]
+    assert compare(_allocated_windows())["throughput_reason"].startswith("insufficient_data")
+    execution["cpu_ids"] = [2, 3.0]
+    with pytest.raises(ValueError, match="cpu_ids"):
+        compare(_allocated_windows())
+    del execution["cpu_ids"]
+    assert compare(_allocated_windows())["throughput_breached"] is None
+    assert compare(_throughput_windows())["throughput_reason"] is None
+
+
+@pytest.mark.parametrize("invalid", [[], None, [True], [-1], [2, 1], [1, 1], [1.0], "0,1"])
+def test_recorded_cpu_sets_require_sorted_distinct_integer_ids(invalid):
+    windows = _allocated_windows()
+    windows["harness_on"]["eval_cpu_ids"] = invalid
+    with pytest.raises(ValueError, match="cpu_ids"):
+        eval_run.compare_liveness_throughput(
+            windows, eval_device="cpu", throughput_counts=_UNIT_COUNTS
+        )
+
+
+@pytest.mark.parametrize("problem", ["changed", "missing", "float", "no_eval"])
+def test_cpu_allocation_must_be_complete_and_stable(problem):
+    windows = _allocated_windows()
+    if problem == "changed":
+        windows["harness_off"]["training_cpu_ids"] = [0, 1, 2]
+    elif problem == "missing":
+        del windows["harness_on"]["training_cpu_ids"]
+    elif problem == "float":
+        windows["harness_on"]["training_cpu_ids"] = [0, 1.0]
+    else:
+        del windows["harness_on"]["eval_cpu_ids"]
+    with pytest.raises(ValueError, match="cpu_ids"):
+        eval_run.compare_liveness_throughput(
+            windows, eval_device="cpu", throughput_counts=_UNIT_COUNTS
+        )

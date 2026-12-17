@@ -6,6 +6,7 @@ import argparse
 import hashlib
 import json
 import multiprocessing
+import os
 import shutil
 import sys
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
@@ -28,8 +29,10 @@ from core.eval_run import (  # noqa: E402
     EvalExecution,
     checkpoint_dir,
     compare_liveness_throughput,
+    current_cpu_ids,
     load_eval_config,
     schedulable_versions,
+    validate_cpu_ids,
 )
 from core.metrics import (  # noqa: E402
     epoch_metrics_path,
@@ -284,12 +287,35 @@ def identify_reference(reference, cfg):
     }
 
 
-def benchmark(config, execution, pairs):
+def pin_evaluator(cpu_ids):
+    """Set the dedicated Linux child and its existing threads before worker spawn."""
+    if not sys.platform.startswith("linux") or not hasattr(os, "sched_setaffinity"):
+        raise ValueError("separate evaluation CPU allocation requires Linux")
+    for task in Path("/proc/self/task").iterdir():
+        try:
+            tid = int(task.name)
+            os.sched_setaffinity(tid, cpu_ids)
+            if sorted(os.sched_getaffinity(tid)) != cpu_ids:
+                raise ValueError("kernel restricted evaluation CPU allocation")
+        except ProcessLookupError:  # A helper thread exited between enumeration and the call.
+            continue
+
+
+def benchmark(config, execution, pairs, eval_cpus=None):
     """Play real mirrored pairs without entering a scored evaluation namespace."""
+    if eval_cpus is not None:
+        pin_evaluator(eval_cpus)
+    cpus = current_cpu_ids()
+    if eval_cpus is not None and cpus != eval_cpus:
+        raise ValueError("evaluation CPU allocation differs from request")
     start = monotonic()
     result = cmd_bench(config, execution=execution, n_pairs=pairs)
     end = monotonic()
     measurement = dict(result.to_dict(), call_start=start, call_end=end)
+    if current_cpu_ids() != cpus:
+        raise ValueError("evaluation CPU allocation changed during play")
+    if cpus is not None:
+        measurement["cpu_ids"] = cpus
     _atomic_write_json(config.parent / "active.json", measurement)
     return measurement
 
@@ -335,7 +361,14 @@ def active_evidence(result, config, execution, pairs, candidate):
 
 
 def run(
-    seed: Path, reference: Path, output: Path, device: str, execution: EvalExecution, pairs: int
+    seed: Path,
+    reference: Path,
+    output: Path,
+    device: str,
+    execution: EvalExecution,
+    pairs: int,
+    *,
+    eval_cpus: list[int] | None = None,
 ):
     if output.exists() or output.is_symlink():
         raise ValueError("use a new trial directory")
@@ -347,6 +380,12 @@ def run(
     )
     if not config.production_schedule or not 1 <= pairs <= config.pairs_per_cell:
         raise ValueError("use the production evaluation schedule and 1–24 bench pairs per cell")
+    training_cpus = current_cpu_ids()
+    if eval_cpus is not None:
+        validate_cpu_ids(eval_cpus)
+        if training_cpus is None:
+            raise ValueError("separate evaluation CPU allocation requires Linux")
+    expected_cpus = training_cpus if eval_cpus is None else eval_cpus
     cfg, config_hash, snapshot = identify_seed(seed)
     candidate = identify_reference(reference, cfg)
     require_gpu()
@@ -366,16 +405,26 @@ def run(
         ):
             raise ValueError("trial inputs changed before restore")
         print(f"{side} from {root}", flush=True)
+        if current_cpu_ids() != training_cpus:
+            raise ValueError("training CPU allocation changed before restore")
         active = side == "harness_on"
         if active:
             with ProcessPoolExecutor(1, mp_context=multiprocessing.get_context("spawn")) as pool:
-                trial = pool.submit(benchmark, bench_config, execution, pairs)
+                trial = pool.submit(benchmark, bench_config, execution, pairs, eval_cpus)
                 marks = train(root, cfg, snapshot)
                 result = trial.result()
             check_coverage(marks, result)
             marks.update(active_evidence(result, config, execution, pairs, candidate))
+            if result.get("cpu_ids") != expected_cpus:
+                raise ValueError("evaluation CPU allocation differs from request")
+            if expected_cpus is not None:
+                marks["eval_cpu_ids"] = result["cpu_ids"]
         else:
             marks = train(root, cfg, snapshot)
+        if current_cpu_ids() != training_cpus:
+            raise ValueError("training CPU allocation changed during restore")
+        if training_cpus is not None:
+            marks["training_cpu_ids"] = training_cpus
         marks.update(
             restored_checkpoint=snapshot,
             config_identity=config_hash,
@@ -401,6 +450,7 @@ def run(
             "torch_threads": execution.torch_threads,
             "pairs_per_worker": execution.pairs_per_worker,
             "device": device,
+            **({"cpu_ids": expected_cpus} if expected_cpus is not None else {}),
         },
     )
     if verdict["throughput_reason"] is not None:
@@ -422,6 +472,9 @@ def main():
     parser.add_argument("--pairs-per-worker", type=int, default=1, help="active pairs per process")
     parser.add_argument("--torch-threads", type=int, required=True)
     parser.add_argument("--bench-pairs", type=int, required=True, help="mirrored pairs per cell")
+    parser.add_argument(
+        "--eval-cpus", type=int, nargs="+", help="sorted logical CPUs for evaluation only (Linux)"
+    )
     args = parser.parse_args()
     try:
         verdict = run(
@@ -435,6 +488,7 @@ def main():
                 pairs_per_worker=args.pairs_per_worker,
             ),
             args.bench_pairs,
+            eval_cpus=args.eval_cpus,
         )
     except (ValueError, OSError, RuntimeError) as exc:
         parser.error(str(exc))

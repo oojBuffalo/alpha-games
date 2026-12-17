@@ -12,10 +12,25 @@ through ``games/registry.build_eval_profile``.
 
 from __future__ import annotations
 
+from threading import Lock
+
 from core.agents import MobilityAgent, RandomAgent
 from core.eval_profile import EvalProfile
+from core.game import Game
 from core.uct import UCTAgent
 from games.blokus_duo.baselines import LargestPieceAgent, start_square_balancer
+from games.blokus_duo.game import BlokusDuo
+
+# A cold cache can run the same table builder in every starting thread.
+# Only preparation is serialized. Each pair keeps its own position masks.
+_prepare_lock = Lock()
+
+
+def _prepare_grouped(game: Game) -> None:
+    if isinstance(game, BlokusDuo):
+        with _prepare_lock:
+            game.prepare_rollouts()
+
 
 #: Rungs 1-4 (§12 M1.6's convention pins + M3's rung 4): uniform-random,
 #: largest-piece, 1-ply mobility greedy, UCT + uniform rollouts. Every
@@ -30,4 +45,5 @@ BLOKUS_EVAL_PROFILE = EvalProfile(
         4: UCTAgent,
     },
     opening_balancer=start_square_balancer,
+    prepare_grouped=_prepare_grouped,
 )

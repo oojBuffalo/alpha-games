@@ -2,7 +2,7 @@
 
 import json
 from concurrent.futures import ThreadPoolExecutor
-from threading import Event
+from threading import Event, local
 from types import SimpleNamespace
 
 import pytest
@@ -267,7 +267,7 @@ def pair(tmp_path, monkeypatch):
         settings=settings,
         calls=calls,
         bundle=bundle,
-        run=lambda: bench.run(seed, reference, output, "cuda", execution, 4),
+        run=lambda **kwargs: bench.run(seed, reference, output, "cuda", execution, 4, **kwargs),
     )
 
 
@@ -424,3 +424,87 @@ def test_cli_reports_a_valid_pass_or_breach(pair, monkeypatch, seconds, code):
         ]
         == 6
     )
+
+
+def test_cpu_split_is_verified_and_attached_to_both_windows(pair, monkeypatch):
+    # The fixture uses a thread for the benchmark. Model per-thread masks so
+    # an accidental reallocation in the training caller is visible.
+    state = local()
+    monkeypatch.setattr(bench, "current_cpu_ids", lambda: getattr(state, "ids", [0, 1]))
+    monkeypatch.setattr(bench, "pin_evaluator", lambda ids: setattr(state, "ids", ids))
+    result = pair.run(eval_cpus=[2, 3])
+    windows = result["throughput_windows"]
+    for side in ("harness_off", "harness_on"):
+        assert windows[side]["training_cpu_ids"] == [0, 1]
+    assert "eval_cpu_ids" not in windows["harness_off"]
+    assert windows["harness_on"]["eval_cpu_ids"] == [2, 3]
+    assert json.loads((pair.output / "active.json").read_text())["cpu_ids"] == [2, 3]
+    assert not hasattr(state, "ids")
+
+
+def test_cannot_record_a_different_cpu_set_than_requested(pair, monkeypatch):
+    monkeypatch.setattr(bench, "current_cpu_ids", lambda: [0, 1])
+    monkeypatch.setattr(bench, "pin_evaluator", lambda ids: None)
+    with pytest.raises(ValueError, match="CPU"):
+        pair.run(eval_cpus=[2, 3])
+    assert not (pair.output / "windows.json").exists()
+
+
+def test_change_in_training_affinity_invalidates_trial(pair, monkeypatch):
+    calls = iter(([0, 1], [0, 1], [0]))
+    monkeypatch.setattr(bench, "current_cpu_ids", lambda: next(calls))
+    with pytest.raises(ValueError, match="CPU"):
+        pair.run()
+    assert not (pair.output / "windows.json").exists()
+
+
+def test_missing_affinity_support_allows_only_default_execution(pair, monkeypatch):
+    monkeypatch.setattr(bench, "current_cpu_ids", lambda: None)
+    with pytest.raises(ValueError, match="CPU"):
+        pair.run(eval_cpus=[2, 3])
+    assert not pair.output.exists()
+    windows = pair.run()["throughput_windows"]
+    assert "eval_cpu_ids" not in windows["harness_on"]
+    assert "training_cpu_ids" not in windows["harness_off"]
+
+
+def test_bad_eval_cpu_ids_fail_before_restore(pair):
+    with pytest.raises(ValueError, match="cpu_ids"):
+        pair.run(eval_cpus=[1, 1])
+    assert not pair.output.exists()
+
+
+def test_pin_evaluator_checks_each_live_thread_and_kernel_restrictions(monkeypatch):
+    seen = []
+
+    def set_affinity(tid, ids):
+        if tid == 42:
+            raise ProcessLookupError
+        seen.append((tid, ids))
+
+    monkeypatch.setattr(bench, "sys", SimpleNamespace(platform="linux"))
+    monkeypatch.setattr(
+        bench,
+        "os",
+        SimpleNamespace(sched_setaffinity=set_affinity, sched_getaffinity=lambda tid: {2, 3}),
+    )
+    tasks = [SimpleNamespace(name=str(tid)) for tid in (41, 42, 43)]
+    monkeypatch.setattr(bench, "Path", lambda _: SimpleNamespace(iterdir=lambda: tasks))
+    bench.pin_evaluator([2, 3])
+    assert seen == [(41, [2, 3]), (43, [2, 3])]
+    with pytest.raises(ValueError, match="kernel restricted"):
+        bench.pin_evaluator([2, 3, 4])
+
+
+def test_cli_forwards_sorted_evaluation_cpus(monkeypatch):
+    observed = {}
+
+    def run(*args, **kwargs):
+        observed.update(kwargs)
+        return {"throughput_breached": False}
+
+    monkeypatch.setattr(bench, "run", run)
+    line = "preflight seed ref out --device cuda --workers 2 --torch-threads 1 --bench-pairs 10"
+    monkeypatch.setattr(bench.sys, "argv", line.split() + ["--eval-cpus", "2", "3"])
+    assert bench.main() == 0
+    assert observed["eval_cpus"] == [2, 3]
