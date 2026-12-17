@@ -241,6 +241,29 @@ def test_refresh_blocks_until_the_first_checkpoint_lands(tmp_path):
     assert evaluator is not None
 
 
+def test_shutdown_stops_refresh_even_when_the_first_publish_never_arrives(tmp_path):
+    waits = []
+
+    def wait():
+        assert not waits, "refresh ignored shutdown"
+        waits.append(1)
+
+    refresh = build_actor_refresh(
+        game=TTT, ckpt_dir=tmp_path, wait=wait, should_stop=lambda: bool(waits)
+    )
+    assert refresh() is None
+    assert waits == [1]
+
+
+def test_refresh_never_loads_the_final_checkpoint_for_another_game(tmp_path):
+    from core.checkpoint import write_latest_pointer
+
+    # The last file is intentionally unreadable as a network.
+    published_checkpoint_path(tmp_path, 3).touch()
+    write_latest_pointer(tmp_path, 3)
+    assert build_actor_refresh(game=TTT, ckpt_dir=tmp_path, final_version=3)() is None
+
+
 def test_refresh_returns_growing_versions_and_caches_the_unchanged_case(tmp_path):
     shard_dir, ckpt_dir, run_dir = tmp_path / "shards", tmp_path / "ckpt", tmp_path / "run"
     _write_ttt_shard(shard_dir, "run", "a", 0, 10)
@@ -1019,6 +1042,59 @@ def test_wait_ends_a_run_whose_actors_have_all_exited_below_the_target(tmp_path,
     assert kinds[-1] == KIND_SEGMENT_END
 
 
+@pytest.mark.parametrize("missing", [None, 0, 1, 2])
+def test_training_stop_requires_the_entire_checkpoint_sequence(tmp_path, monkeypatch, missing):
+    _bound_polls(monkeypatch)
+    launched = _exited_run(tmp_path)
+    launched.training_target = (tmp_path, 2)
+    for version in range(3):
+        if version != missing:
+            published_checkpoint_path(tmp_path, version).touch()
+    assert not launched.training_completed
+    launched.wait(poll_interval=0)
+    launched.wait(poll_interval=0)
+    assert launched.training_completed is (missing is None)
+    assert _orchestrator_kinds(tmp_path) == [KIND_SEGMENT_END]
+
+
+@pytest.mark.parametrize("failed", ["exit", "forced"])
+def test_training_with_all_publications_still_requires_clean_actors(tmp_path, monkeypatch, failed):
+    _bound_polls(monkeypatch)
+    run = _exited_run(tmp_path)
+    run.training_target = (tmp_path, 1)
+    for version in (0, 1):
+        published_checkpoint_path(tmp_path, version).touch()
+    if failed == "exit":
+        run.actors[0].exitcode = 7
+    else:
+        run.actors[0] = _HeldProcess()
+    run.wait(poll_interval=0, shutdown_grace=0)
+    assert not run.training_completed
+    expected = "child_failed" if failed == "exit" else "shutdown_forced"
+    assert _orchestrator_kinds(tmp_path) == [expected, KIND_SEGMENT_END]
+
+
+@pytest.mark.parametrize("role", ["learner", "actor"])
+def test_failed_training_child_stops_siblings_and_preserves_failure(tmp_path, monkeypatch, role):
+    _bound_polls(monkeypatch)
+    run = _exited_run(tmp_path)
+    run.training_target = (tmp_path, 1)
+    for version in (0, 1):
+        published_checkpoint_path(tmp_path, version).touch()
+    failed = _ExitedProcess()
+    failed.name, failed.exitcode = role, 7
+    held = _HeldProcess()
+    run.learner = failed if role == "learner" else _HeldProcess()
+    run.actors = {0: held, 1: failed if role == "actor" else _HeldProcess()}
+    run.wait(poll_interval=0, shutdown_grace=0)
+    assert held.calls[0] == "terminate"
+    assert not run.training_completed
+    kinds = _orchestrator_kinds(tmp_path)
+    assert "child_failed" in kinds and "shutdown_forced" in kinds
+    assert KIND_SPIKE_STOP not in kinds
+    assert kinds[-1] == KIND_SEGMENT_END
+
+
 def test_wait_ends_a_spike_run_whose_learner_has_exited_below_the_target(tmp_path, monkeypatch):
     """Without its learner the run is not the loop the target bounds: stop, record no stop.
 
@@ -1052,6 +1128,20 @@ class _ExpiringProcess(_ExitedProcess):
     def is_alive(self):
         self.alive_for -= 1
         return self.alive_for >= 0
+
+
+def test_actors_seeing_k_leave_the_learner_time_to_finish_its_marker(tmp_path, monkeypatch):
+    polls = _bound_polls(monkeypatch)
+    run = _exited_run(tmp_path)
+    run.training_target = (tmp_path, 1)
+    run.learner = _ExpiringProcess(3)
+    for version in (0, 1):
+        published_checkpoint_path(tmp_path, version).touch()
+
+    run.wait(poll_interval=0)
+
+    assert len(polls) == 3
+    assert run.training_completed
 
 
 @pytest.mark.parametrize("survivor", ["learner", "actor"])

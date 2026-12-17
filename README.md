@@ -133,6 +133,17 @@ genuine skipped turns, agreement between metrics and replay shards, and a
 clean bounded stop. A failure returns to §12 before production.
 The 100 games/hour projection floor belongs to M2.5.
 
+Without test caps or `--spike-games`, the launcher waits for the learner
+to finish its scheduled updates. Actors finish in-flight games and stop
+before playing at K. After the learner exits, the launcher signals any
+remaining actors and closes the GPU-hour segment. On resume, the learner
+repairs a missing or stale `latest` pointer from the published checkpoints.
+An early worker exit also stops the other processes. The command exits
+1 on incomplete training, a child failure or a forced shutdown. A clean
+stop requires the complete sequence of published checkpoints from 0
+through K. Evaluation can finish its remaining pairs independently.
+Run the separate acceptance checks before using these results.
+
 `--verify-acceptance RUN_DIR` preserves the ten checks for an M3 run.
 On a PCR production run it also checks M5 evidence and rejects spike runs.
 Launch JSON uses schema 4. Stored config versions 1–3 migrate in memory

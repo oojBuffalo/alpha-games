@@ -43,7 +43,7 @@ import pytest
 import torch
 
 from core.actor import ActorDriver
-from core.checkpoint import load_checkpoint, resume_path
+from core.checkpoint import list_published_versions, load_checkpoint, resume_path
 from core.ipc import DEFAULT_SHUTDOWN_GRACE_SECONDS, LaunchedRun, build_actor_refresh
 from core.learner import LearnerDriver
 from core.metrics import EpochMetricsWriter, iter_epoch_records
@@ -573,6 +573,52 @@ def test_spike_games_ends_a_run_whose_actors_all_exit_below_the_target(tmp_path)
     assert kinds == [KIND_SEGMENT_START, KIND_SEGMENT_END]
 
 
+@pytest.mark.parametrize("resume", [False, True])
+def test_uncapped_run_stops_actors_at_the_last_publish(tmp_path, resume):
+    cfg = _write_config(
+        tmp_path / "cfg.json",
+        _base_raw(tmp_path, publish_interval=2, checkpoint_count=2, replay_warmup_positions=4),
+    )
+    if resume:
+        partial = rs.cmd_launch(
+            cfg, max_games_per_actor=1, max_learner_steps=2, network_config=MICRO_NET_CONFIG
+        )
+        assert not partial.training_completed
+        launched = rs.cmd_resume(
+            cfg, _only_run_dir(tmp_path), block=False, network_config=MICRO_NET_CONFIG
+        )
+    else:
+        launched = rs.cmd_launch(cfg, block=False, network_config=MICRO_NET_CONFIG)
+    assert not launched.training_completed
+    assert _wait_bounded(launched, 90), "learner finished but the actors were left running"
+    _assert_every_process_stopped_cleanly(launched)
+    assert launched.training_completed
+    assert not launched.spike_completed
+    root = _only_run_dir(tmp_path)
+    assert list_published_versions(root / "checkpoints") == (0, 1, 2)
+    assert reduce_run(root).totals[SERIES_LEARNER_STEP] == 4
+    for shard in (root / "shards").glob("shard-*.npz"):
+        assert all(sample.model_version < 2 for sample in read_shard(shard, MICRO).records)
+    epochs = 2 if resume else 1
+    assert [r["kind"] for r in _orchestrator_records(root)] == [
+        KIND_SEGMENT_START,
+        KIND_SEGMENT_END,
+    ] * epochs
+
+
+def test_resuming_a_finished_schedule_starts_no_more_games(tmp_path):
+    cfg = _write_config(tmp_path / "cfg.json", _base_raw(tmp_path))
+    rs.cmd_launch(cfg, max_games_per_actor=1, max_learner_steps=6, network_config=MICRO_NET_CONFIG)
+    root = _only_run_dir(tmp_path)
+    assert _shard_count(root) == 1
+
+    resumed = rs.cmd_resume(cfg, root, block=False, network_config=MICRO_NET_CONFIG)
+    assert _wait_bounded(resumed, 90)
+    assert resumed.training_completed
+    assert _shard_count(root) == 1
+    assert reduce_run(root).totals[SERIES_LEARNER_STEP] == 6
+
+
 def test_a_run_without_a_spike_target_records_only_its_gpu_segment(tmp_path):
     cfg = _write_config(tmp_path / "cfg.json", _base_raw(tmp_path))
     rs.cmd_launch(
@@ -600,7 +646,11 @@ def test_the_cli_threads_the_stop_arguments_into_every_launch_mode(monkeypatch, 
 
     def record(*args, **kwargs):
         seen.update(kwargs)
-        return SimpleNamespace(spike_completed=True, metrics_writer=SimpleNamespace(run_dir="run"))
+        return SimpleNamespace(
+            spike_completed=True,
+            training_completed=True,
+            metrics_writer=SimpleNamespace(run_dir="run"),
+        )
 
     monkeypatch.setattr(rs, command, record)
 
@@ -612,6 +662,24 @@ def test_the_cli_threads_the_stop_arguments_into_every_launch_mode(monkeypatch, 
     assert rs.main(["cfg.json", *mode_args]) == 0
     assert seen["spike_games"] is None  # unset by default: the M3 paths are unchanged
     assert seen["shutdown_grace_seconds"] == DEFAULT_SHUTDOWN_GRACE_SECONDS
+
+
+@pytest.mark.parametrize(
+    "command,args",
+    [("cmd_launch", []), ("cmd_resume", ["--resume", "run"]), ("cmd_fork", ["--fork-from", "run"])],
+)
+def test_cli_returns_nonzero_for_incomplete_training(monkeypatch, command, args):
+    from types import SimpleNamespace
+
+    incomplete = SimpleNamespace(
+        training_completed=False, metrics_writer=SimpleNamespace(run_dir="run")
+    )
+    monkeypatch.setattr(rs, command, lambda *a, **kw: incomplete)
+    assert rs.main(["cfg.json", *args]) == 1
+    assert rs.main(["cfg.json", *args, "--no-block"]) == 0
+    assert (
+        rs.main(["cfg.json", *args, "--max-learner-steps", "1", "--max-games-per-actor", "2"]) == 0
+    )
 
 
 class _RecordingRun:
