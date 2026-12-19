@@ -22,11 +22,11 @@ def _segment(target=4):
     ]
 
 
-def _metrics(root):
+def _metrics(root, stamps=(4.0, 5.0, 6.0, 7.0)):
     actors = [EpochMetricsWriter(root, f"actor-{i}") for i in range(2)]
     learner = EpochMetricsWriter(root, "learner")
-    for i in range(4):
-        actors[i % 2].append_many([{"series": "games_completed", "value": 1, "timestamp": 4.0 + i}])
+    for i, stamp in enumerate(stamps):
+        actors[i % 2].append_many([{"series": "games_completed", "value": 1, "timestamp": stamp}])
         learner.append({"series": "learner_step", "value": 20 + i, "timestamp": 3.5 + i})
     return [epoch_metrics_path(root, name, 0) for name in ("actor-0", "actor-1", "learner")]
 
@@ -69,17 +69,18 @@ def test_short_arm_never_yields_a_window(tmp_path):
 
 
 @pytest.mark.parametrize(
-    "change",
+    "change, expected",
     [
-        {"start_actor_timestamp": 4.0},
-        {"end_learner_steps": 22},
-        {"start_detection_seconds": -0.01},
-        {"end_detection_seconds": 0.125},
-        {"start_completed_games": 1},
-        {"end_monotonic": 1.0},
+        ({"start_actor_timestamp": 4.0}, "resumed game 1, expected game 2"),
+        ({"end_actor_timestamp": 7.5}, "timestamp 7.5 is absent"),
+        ({"end_learner_steps": 22}, "learner step 22, expected 23"),
+        ({"start_detection_seconds": -0.01}, "detection delay -0.01"),
+        ({"end_detection_seconds": 0.1}, "detection delay 0.1"),
+        ({"start_completed_games": 1}, "completed games 1, expected 2"),
+        ({"end_monotonic": 1.0}, "positive elapsed time"),
     ],
 )
-def test_reconciliation_checks_both_actor_streams_and_the_learner(tmp_path, change):
+def test_reconciliation_checks_both_actor_streams_and_the_learner(tmp_path, change, expected):
     a, b, steps = _metrics(tmp_path)
     marks = {
         "start_monotonic": 1.0,
@@ -95,8 +96,30 @@ def test_reconciliation_checks_both_actor_streams_and_the_learner(tmp_path, chan
     }
     snapshot = {"restored_games": 0, "restored_steps": 19}
     bench.reconcile([a, b], steps, 2, 2, marks, snapshot, _segment())
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError) as exc:
         bench.reconcile([a, b], steps, 2, 2, marks | change, snapshot, _segment())
+    assert expected in str(exc.value)
+    if "end_monotonic" not in change:
+        assert "repeat the full pair" in str(exc.value)
+
+
+def test_wrong_timestamp_reports_tied_games_and_the_step_with_a_restore(tmp_path):
+    # Game 1 and game 2 have the same stamp. The start belongs to game 3.
+    a, b, steps = _metrics(tmp_path, stamps=(4.0, 4.0, 6.0, 7.0))
+    marks = {
+        "start_completed_games": 22,
+        "start_actor_timestamp": 4.0,
+        "start_learner_steps": 22,
+        "start_detection_seconds": 0.005,
+    }
+    snapshot = {"restored_games": 19, "restored_steps": 19}
+    with pytest.raises(ValueError) as exc:
+        bench.reconcile([a, b], steps, 3, 1, marks, snapshot, _segment(23))
+    detail = str(exc.value)
+    assert "unverified start boundary" in detail
+    assert "resumed games 1–2, expected game 3" in detail
+    assert "learner step 22, expected 20" in detail
+    assert "completed games" not in detail
 
 
 def test_digest_covers_replay_bytes_and_refuses_links(tmp_path):
@@ -176,6 +199,8 @@ def pair(tmp_path, monkeypatch):
         change=None,
         concurrency=None,
         last_update=None,
+        late_game=None,
+        observed_start=50,
     )
     execution = bench.EvalExecution(workers=4, torch_threads=2)
     calls = []
@@ -204,6 +229,10 @@ def pair(tmp_path, monkeypatch):
             actors[i % 4].append_many(
                 [{"series": "games_completed", "value": 1, "timestamp": i + 1}]
             )
+        if root.parent.name == "harness_on" and settings.late_game is not None:
+            actors[2].append_many(
+                [{"series": "games_completed", "value": 1, "timestamp": settings.late_game}]
+            )
         driver.append(
             {
                 "kind": "spike_stop",
@@ -222,7 +251,7 @@ def pair(tmp_path, monkeypatch):
         assert (base, warmup, count) == (12, 50, 200) and learner.name == "learner-1.jsonl"
         active = learner.parents[2].name == "harness_on"
         return dict(
-            start_actor_timestamp=50,
+            start_actor_timestamp=settings.observed_start if active else 50,
             end_actor_timestamp=250,
             start_detection_seconds=0.005,
             end_detection_seconds=0.005,
@@ -300,6 +329,12 @@ def test_both_arms_restore_the_seed_and_preserve_valid_breaches(pair, seconds, b
     [
         ("amp", 0, "missing active AMP"),
         ("elapsed", 100, "cover ON"),
+        ("late_game", 252.081, r"harness_on.*resumed game 251.*252\.081.*outside.*segment.*252"),
+        (
+            "observed_start",
+            48,
+            r"harness_on.*game 48, expected game 50.*learner step 10, expected 9",
+        ),
         ("last_update", 252.181, r"learner step 31.*252\.181.*outside.*segment.*252"),
         ("device", "cpu", "requested execution"),
         ("concurrency", True, "requested execution"),

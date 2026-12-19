@@ -125,11 +125,20 @@ logs and a successful observation in `observed.json`. A completed
 benchmark saves `active.json`. Only `windows.json` indicates both arms
 passed validation.
 
-Check the failed arm's learner and orchestrator logs. A gap in the
+Check the failed arm's actor, learner and orchestrator logs. A gap in
 step numbers and a timestamp outside the launch segment are different
-failures. Even with consecutive steps, a timestamp before segment
+failures. Even with consecutive steps, a game or update before segment
 start or after segment end invalidates the comparison. Keep the logs.
 Do not clip the final step or change its timestamp to obtain a verdict.
+
+For a rejected boundary, check which arm and endpoint failed. The
+message compares the observed timestamp with the final actor logs.
+Game numbers count from the restore. A range means multiple games
+shared a timestamp. The completed-game counter includes restored
+games. The learner comparison uses the observed actor timestamp.
+The detection delay must be at least zero and below 100 ms. An
+incorrect timestamp alone invalidates a boundary even when its
+learner step and detection delay pass.
 
 Retry both arms in a new directory, increasing `--bench-pairs` if
 coverage was short. Never repeat a valid breach to replace it with a
