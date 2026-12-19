@@ -1,0 +1,673 @@
+{
+  "revision": "3c31a0ca780c40b56cfea0e858f56d1ee590f94c",
+  "configuration": "5d593a11f4206935be77d5d4269e29c0186864592566138a0d3124c31710c0c0",
+  "training_seed": 4096,
+  "restore": {
+    "replay_sha256": "04271633926689e05a810baf293a5ce001b07b50339f5a8c6de3fbaee4560356",
+    "restored_games": 16,
+    "restored_steps": 3,
+    "resume_sha256": "0521ee2fa77d2555df8e93aa4b2bba04db38c3c16db6bacbef3c768950c90bb8",
+    "run": "blokus_duo-20261219T221741350644-5d593a11f420",
+    "sha256": "ed22b62dc932b2c63c3f72c96d54e343592a19a289aff004dadc77f1590eb25d"
+  },
+  "eval_seed": 271828,
+  "training_cpus": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+  ],
+  "evaluation_cpus": [
+    8,
+    9,
+    10,
+    11
+  ],
+  "evaluation": {
+    "device": "cuda",
+    "precision": "fp32",
+    "torch_threads": 1,
+    "simulations": 512,
+    "pairs_per_cell": 24,
+    "member": 3,
+    "matchups": 14,
+    "fingerprint": "365cb8117cd390ed22b67c2af0a178efd0b42fc851e5354a961a16626271da25",
+    "checked_observation_rules": [
+      7,
+      8
+    ]
+  },
+  "training_publish_hours": {
+    "actor": 0.18804616474443012,
+    "observer": 0.19448085632597226
+  },
+  "historical": {
+    "config_identity": "adc196d6ceb2795bebfffd3f95983c77ca867ea42ae24a4aa3f463deebc31f6d",
+    "learner_metrics": {
+      "learner-0.jsonl": "e670961310e7efa71bbebfd4c5bac22ececa80394c902c3cee4fba8e2eaff92e"
+    },
+    "member": 3,
+    "members": {
+      "1": "959c18023c6588fe67e135c3ae6ff556770b0354833d70049231582a71d9818d",
+      "2": "ddb16322cc626401d07af3ac1b041b1eba3ab5cc27113f8ff92ed89c3ebe1556",
+      "3": "011056c6f0335de018a101445d7c7d036208b6a6db7d36056b0f69055efff935"
+    },
+    "record_sha256": "ec06651b10185e3fbbbcf0a2c49204323b4c837213b5c849c13c795ef38b92ca",
+    "run": "blokus_duo-20261217T123934377986-adc196d6ceb2",
+    "sha256": "011056c6f0335de018a101445d7c7d036208b6a6db7d36056b0f69055efff935"
+  },
+  "isolated": [
+    {
+      "call_seconds": 113.14970594700026,
+      "digest": "8db44b6b043cacdb2a046653abe8a4b535198c6d40bc0fbe6c7bfaee8c71e6dd",
+      "driver": "e99ef7ce15a773de914594cd3fa40c41e86af722c7f2632e0e4ca922310afa75",
+      "fit_later": false,
+      "fit_new": false,
+      "fit_original": true,
+      "games_per_hour": 2740.097919153924,
+      "head": "3c31a0ca780c40b56cfea0e858f56d1ee590f94c",
+      "includes_startup": 2672.565496030942,
+      "inputs": "86d761782085563ef3ca944726c9b09261812b4ad1306a980a212ab9f2d38f3a",
+      "lanes": 12,
+      "pairs": 42,
+      "plies": 2393,
+      "prefixes": {
+        "1": "60bf05b4be3e67c9e886a53809e82f4f40b55f318198f38a103c7d0c67e75c0f",
+        "3": "8db44b6b043cacdb2a046653abe8a4b535198c6d40bc0fbe6c7bfaee8c71e6dd"
+      },
+      "projection_hours": 0.2452467100911114,
+      "receipt": "05de937391132a7a63655335f7425f2bdef295a6cc8728ba6c193fcba828708a",
+      "reference_hours": 0.30400633914603126,
+      "sample": 3,
+      "seconds": 110.36101954100013,
+      "total_score": 34.5,
+      "workers": 2,
+      "parent_cpu": 87.751907,
+      "worker_cpu": 164.82603,
+      "largest_worker_kib": 779256
+    },
+    {
+      "call_seconds": 101.30630997000117,
+      "digest": "8db44b6b043cacdb2a046653abe8a4b535198c6d40bc0fbe6c7bfaee8c71e6dd",
+      "driver": "3894c6c69a13932b0da6a721230763c11e96f026da2f2745d1b465a809443dbd",
+      "fit_later": false,
+      "fit_new": false,
+      "fit_original": true,
+      "games_per_hour": 3072.1091519951888,
+      "head": "3c31a0ca780c40b56cfea0e858f56d1ee590f94c",
+      "includes_startup": 2985.0065616795905,
+      "inputs": "4d99e3b64285854cd31b5b3be29c52cce27f222487b2b20ee2976910e3c7b5bb",
+      "lanes": 8,
+      "pairs": 42,
+      "plies": 2393,
+      "prefixes": {
+        "1": "60bf05b4be3e67c9e886a53809e82f4f40b55f318198f38a103c7d0c67e75c0f",
+        "3": "8db44b6b043cacdb2a046653abe8a4b535198c6d40bc0fbe6c7bfaee8c71e6dd"
+      },
+      "projection_hours": 0.21874222781556052,
+      "receipt": "36c98d16d70f2fdeeb56217fc193563ec226744d9d34164f1ab9b9a7d0ef2da7",
+      "reference_hours": 0.30400633914603126,
+      "sample": 3,
+      "seconds": 98.43400251700223,
+      "total_score": 34.5,
+      "workers": 3,
+      "parent_cpu": 85.213633,
+      "worker_cpu": 159.72798699999998,
+      "largest_worker_kib": 730076
+    },
+    {
+      "call_seconds": 316.5140350210022,
+      "digest": "1d9ef322cd7239c441778475dc966033b3fa1d6f3577cbc290bb958e9a71b426",
+      "driver": "d04a0407c7b2aa4aa15531c25072e0bf17bd444a4f7bfa79b85c93920c30f25b",
+      "fit_later": false,
+      "fit_new": false,
+      "fit_original": true,
+      "games_per_hour": 3213.507510996982,
+      "head": "3c31a0ca780c40b56cfea0e858f56d1ee590f94c",
+      "includes_startup": 3184.6928997417585,
+      "inputs": "2ad3899c9d2b14349363d107081c69caeea1d29075151c49b0318b77e9acd5da",
+      "lanes": 12,
+      "pairs": 140,
+      "plies": 7990,
+      "prefixes": {
+        "1": "60bf05b4be3e67c9e886a53809e82f4f40b55f318198f38a103c7d0c67e75c0f",
+        "3": "8db44b6b043cacdb2a046653abe8a4b535198c6d40bc0fbe6c7bfaee8c71e6dd",
+        "10": "1d9ef322cd7239c441778475dc966033b3fa1d6f3577cbc290bb958e9a71b426"
+      },
+      "projection_hours": 0.20911729557200065,
+      "receipt": "d1f73efbddeb2ef863d5ce188469cc2e8152c4a040824849001a37b7afeca2f7",
+      "reference_hours": 0.30400633914603126,
+      "sample": 10,
+      "seconds": 313.67594335800095,
+      "total_score": 104,
+      "workers": 2,
+      "parent_cpu": 245.776997,
+      "worker_cpu": 538.075176,
+      "largest_worker_kib": 812160
+    },
+    {
+      "call_seconds": 271.66910865200043,
+      "digest": "1d9ef322cd7239c441778475dc966033b3fa1d6f3577cbc290bb958e9a71b426",
+      "driver": "6e9f01d7108f5c5de727bda9c324b751cbcbf1ad7ea5c7699947328f5d6f8941",
+      "fit_later": false,
+      "fit_new": true,
+      "fit_original": true,
+      "games_per_hour": 3749.881567956385,
+      "head": "3c31a0ca780c40b56cfea0e858f56d1ee590f94c",
+      "includes_startup": 3710.3960954619106,
+      "inputs": "23759327018738ea567e11d76465dd04b61d279636b4e8532ed20ac941813fb6",
+      "lanes": 8,
+      "pairs": 140,
+      "plies": 7990,
+      "prefixes": {
+        "1": "60bf05b4be3e67c9e886a53809e82f4f40b55f318198f38a103c7d0c67e75c0f",
+        "3": "8db44b6b043cacdb2a046653abe8a4b535198c6d40bc0fbe6c7bfaee8c71e6dd",
+        "10": "1d9ef322cd7239c441778475dc966033b3fa1d6f3577cbc290bb958e9a71b426"
+      },
+      "projection_hours": 0.1792056596513333,
+      "receipt": "6f0076a7082c574b8dc62e094c47ea2b90cf191d6a5015ca81b8aaf6cbabec14",
+      "reference_hours": 0.30400633914603126,
+      "sample": 10,
+      "seconds": 268.80848947699997,
+      "total_score": 104,
+      "workers": 3,
+      "parent_cpu": 230.42663399999998,
+      "worker_cpu": 515.202289,
+      "largest_worker_kib": 743752
+    }
+  ],
+  "paired": [
+    {
+      "actor_loss": 0.2361771681046001,
+      "all_pairs_sha256": "1d9ef322cd7239c441778475dc966033b3fa1d6f3577cbc290bb958e9a71b426",
+      "arms": {
+        "harness_off": {
+          "actor_games_hour": 8721.051906588735,
+          "games_hour": 8354.200470255279,
+          "new_games": 255,
+          "seconds": 86.18418992499937,
+          "steps": 31,
+          "window_steps": 21
+        },
+        "harness_on": {
+          "actor_games_hour": 6661.338564397384,
+          "games_hour": 6445.30868419689,
+          "new_games": 254,
+          "seconds": 111.70915704399886,
+          "steps": 31,
+          "window_steps": 20
+        }
+      },
+      "breach": true,
+      "common_pairs": 140,
+      "common_plies": 7990,
+      "coverage_seconds": [
+        27.731032502000744,
+        233.67899741200017
+      ],
+      "cpu": {
+        "harness_off": {
+          "evaluation": 0,
+          "matched": 7,
+          "max_read_seconds": 0.00405233300261898,
+          "training": 4.386273807730335
+        },
+        "harness_on": {
+          "evaluation": 2.21063877352075,
+          "matched": 10,
+          "max_read_seconds": 0.007899719003034988,
+          "training": 4.359152286510082
+        }
+      },
+      "driver": "5d0bd207ccb542ceff14524cff11d29eac6757474c06ea1b20ed90a3614713a7",
+      "epochs": "77310b6dd8865b67b87ce902b0783c8b4a56fc9ded159fcd55735a292e7ff202",
+      "exit": 1,
+      "head": "3c31a0ca780c40b56cfea0e858f56d1ee590f94c",
+      "overlap_pairs": 4,
+      "pairs": 10,
+      "pairs_per_worker": 12,
+      "record_sha256": "ec374493406eff22d6b28ea41ffb38100da9d91e4c82158717b4a23db5db941b",
+      "records": 140,
+      "training_loss": 0.22849485032767702,
+      "verdict": "5f1d93f9c7b55fe9cbabf990027c56ac2bb78b6ec49cf9683965c941d81730fb",
+      "windows": "381316fec5f4bde8d1783caea5cdb9bc569939a17138eb464e2566c3dc5a3baa",
+      "workers": 2,
+      "activity": {
+        "cpu_ticks_per_second": 100,
+        "snapshots": [
+          17448.371898027,
+          17560.081691123
+        ],
+        "jobs": [
+          {
+            "role": "parent",
+            "start": [
+              2564,
+              323
+            ],
+            "end": [
+              12098,
+              1437
+            ],
+            "seconds": 106.48
+          },
+          {
+            "role": "worker",
+            "start": [
+              2031,
+              362
+            ],
+            "end": [
+              7709,
+              1457
+            ],
+            "seconds": 67.73
+          },
+          {
+            "role": "worker",
+            "start": [
+              2117,
+              359
+            ],
+            "end": [
+              8353,
+              1397
+            ],
+            "seconds": 72.74
+          }
+        ],
+        "first_return_monotonic": 17498.159389022,
+        "last_return_monotonic": 17796.94517024,
+        "first_return_minus_window_end": -61.921014780000405,
+        "completed_in_window": 4
+      },
+      "mutations_rejected": 34
+    },
+    {
+      "actor_loss": 0.23225673377656586,
+      "all_pairs_sha256": "71abf4063b7a5beaffa768563f29f4de3a707196df6c82b39f2b9b1ba3854bd2",
+      "arms": {
+        "harness_off": {
+          "actor_games_hour": 8650.567835267942,
+          "games_hour": 8288.70557936651,
+          "new_games": 255,
+          "seconds": 86.86519180899995,
+          "steps": 31,
+          "window_steps": 21
+        },
+        "harness_on": {
+          "actor_games_hour": 6641.415204535992,
+          "games_hour": 6360.506956355909,
+          "new_games": 257,
+          "seconds": 113.1985241020011,
+          "steps": 31,
+          "window_steps": 20
+        }
+      },
+      "breach": true,
+      "common_pairs": 140,
+      "common_plies": 7990,
+      "coverage_seconds": [
+        27.635504460999073,
+        235.48152964399924
+      ],
+      "cpu": {
+        "harness_off": {
+          "evaluation": 0,
+          "matched": 7,
+          "max_read_seconds": 0.0030783180009166244,
+          "training": 4.379970878935469
+        },
+        "harness_on": {
+          "evaluation": 2.2458321924308007,
+          "matched": 11,
+          "max_read_seconds": 0.010234251996735111,
+          "training": 4.374350725909152
+        }
+      },
+      "driver": "23c4353ef86430bf3013e018e6ad1675bfd599584f616f477976155efbfb25f9",
+      "epochs": "c6d42fb1539a9debf9489f6f7dfb71a66ce125c66ac41f1a739d4568b481dd79",
+      "exit": 1,
+      "head": "3c31a0ca780c40b56cfea0e858f56d1ee590f94c",
+      "overlap_pairs": 15,
+      "pairs": 12,
+      "pairs_per_worker": 8,
+      "record_sha256": "826c97180bcd7cead7f807da27937f52cdcc58e6d5e89447523116fe7a12897e",
+      "records": 168,
+      "training_loss": 0.23262964338009084,
+      "verdict": "182405a88e95a70d0344fb7b27e5e4001c0d672ffff21b0dbfc8480027b9b243",
+      "windows": "5a7add66c0ad0a7f3a2d4eb64d579bf03c0079f2e749bc2f20ca047d82f64abb",
+      "workers": 3,
+      "activity": {
+        "cpu_ticks_per_second": 100,
+        "snapshots": [
+          18886.976611954,
+          19000.177411576
+        ],
+        "jobs": [
+          {
+            "role": "parent",
+            "start": [
+              2561,
+              341
+            ],
+            "end": [
+              12236,
+              1536
+            ],
+            "seconds": 108.7
+          },
+          {
+            "role": "worker",
+            "start": [
+              1572,
+              212
+            ],
+            "end": [
+              5787,
+              780
+            ],
+            "seconds": 47.83
+          },
+          {
+            "role": "worker",
+            "start": [
+              1593,
+              203
+            ],
+            "end": [
+              5912,
+              727
+            ],
+            "seconds": 48.43
+          },
+          {
+            "role": "worker",
+            "start": [
+              1577,
+              216
+            ],
+            "end": [
+              5974,
+              746
+            ],
+            "seconds": 49.27
+          }
+        ],
+        "first_return_monotonic": 18991.212076138,
+        "last_return_monotonic": 19238.964265804,
+        "first_return_minus_window_end": -8.962537047002115,
+        "completed_in_window": 15
+      },
+      "mutations_rejected": 34
+    }
+  ],
+  "rejected_attempts": 1,
+  "instrumented": {
+    "call_seconds": 108.62014621999879,
+    "digest": "8db44b6b043cacdb2a046653abe8a4b535198c6d40bc0fbe6c7bfaee8c71e6dd",
+    "driver": "fc7a89cc3d43c21efd059edb744c38ffd4cce8ed8edc57cea1aa25d697189cfb",
+    "fit_later": false,
+    "fit_new": false,
+    "fit_original": true,
+    "games_per_hour": 2860.578797581173,
+    "head": "3c31a0ca780c40b56cfea0e858f56d1ee590f94c",
+    "includes_startup": 2784.0139285719642,
+    "inputs": "70a4d8c26ad8373c8ef3dbee70d220983eabba784dff4bc2a18c9fb65ecf9180",
+    "lanes": 8,
+    "pairs": 42,
+    "plies": 2393,
+    "prefixes": {
+      "1": "60bf05b4be3e67c9e886a53809e82f4f40b55f318198f38a103c7d0c67e75c0f",
+      "3": "8db44b6b043cacdb2a046653abe8a4b535198c6d40bc0fbe6c7bfaee8c71e6dd"
+    },
+    "projection_hours": 0.2349174931200024,
+    "receipt": "00ecafc76d65e5dc8eb86878f255dd7f0a54ec6163fa0ecceb128f375d415906",
+    "reference_hours": 0.30400633914603126,
+    "sample": 3,
+    "seconds": 105.71287190400108,
+    "total_score": 34.5,
+    "workers": 3,
+    "direct_groups": 1,
+    "direct_rows": 8,
+    "groups": 91352,
+    "padded": 19253,
+    "rate": 2860.578797581173,
+    "received": 341863592,
+    "rows": 412177,
+    "searches": 979,
+    "sent": 4058463601,
+    "trace": "3ab77b153d3597d7e59d565666872734fbe8d2fe5b7931242608912c6146dc83",
+    "uct": 289,
+    "visits": 500269,
+    "by_member": {
+      "groups": 91352,
+      "requests": 412177,
+      "reference": "3ab77b153d3597d7e59d565666872734fbe8d2fe5b7931242608912c6146dc83",
+      "graph_estimate": {
+        "1": {
+          "count": 18012,
+          "n": 29586,
+          "waste": 2098,
+          "full": 0,
+          "direct": 0,
+          "direct_rows": 0,
+          "served": {
+            "1": 8536,
+            "2": 7378,
+            "3": 2098
+          },
+          "native": 6.79065034682435,
+          "indices": 6.7967029706335325,
+          "packed": 6.76888406158497,
+          "original": 6.798707078374813
+        },
+        "2": {
+          "count": 23520,
+          "n": 38886,
+          "waste": 2893,
+          "full": 0,
+          "direct": 0,
+          "direct_rows": 0,
+          "served": {
+            "1": 11047,
+            "2": 9580,
+            "3": 2893
+          },
+          "native": 8.902078540225205,
+          "indices": 8.909770182189675,
+          "packed": 8.873059880797143,
+          "original": 8.913092468800622
+        },
+        "3": {
+          "count": 49820,
+          "n": 343705,
+          "waste": 14262,
+          "full": 280960,
+          "direct": 1,
+          "direct_rows": 8,
+          "served": {
+            "1": 2339,
+            "2": 2562,
+            "3": 1383,
+            "4": 829,
+            "5": 1319,
+            "6": 2654,
+            "7": 3614,
+            "8": 35120
+          },
+          "native": 42.94909642574444,
+          "indices": 40.74752213290421,
+          "packed": 40.36601842458646,
+          "original": 43.16968631733864
+        }
+      }
+    }
+  },
+  "current": {
+    "member": {
+      "config_identity": "5d593a11f4206935be77d5d4269e29c0186864592566138a0d3124c31710c0c0",
+      "learner_metrics": {
+        "learner-0.jsonl": "2a10860f94e6b50c25fefafa743e38ea0bcf7b68df42b7b17c576d51bc2fbbb7"
+      },
+      "member": 3,
+      "members": {
+        "1": "db7e27b445bbd3c1a15000fd8607af6f9c886d0d4cd8dc8bccd0d302b96ac519",
+        "2": "7367d1e29e8e2564ae0a8ca7a2eb268f4790b0562a50c50f3a6616762820e96e",
+        "3": "459fe7622ed52f36fa871a091bdc26391f9ff48dfa91f4e5a1ace359c8b11b4b"
+      },
+      "record_sha256": "9594362f856f30c68a3f61dd52de529230a65ff40d184159e6da09a144378489",
+      "run": "blokus_duo-20261219T191935169094-5d593a11f420",
+      "sha256": "459fe7622ed52f36fa871a091bdc26391f9ff48dfa91f4e5a1ace359c8b11b4b"
+    },
+    "audit": "41e08d48b7d4df06c0e031d0d7d92cf0b12bc605f79d6f95a2aab91ee07a4b42",
+    "isolated": [
+      {
+        "call_seconds": 66.99668884700077,
+        "digest": "d8a991a493fb843d6eca7e88c9f9efbff3be1f647f3d845faf1797c27786c15b",
+        "driver": "8cea399f17a6bfee3858d8317570430afc51fff83550ebad97100b6568aba810",
+        "fit_later": false,
+        "fit_new": false,
+        "fit_original": false,
+        "games_per_hour": 1575.912936114926,
+        "head": "3c31a0ca780c40b56cfea0e858f56d1ee590f94c",
+        "includes_startup": 1504.5519671904278,
+        "inputs": "5acbff8c3aa156649ba38d523ea2815d707a2a312261bb2c440e94a5c1c43e73",
+        "lanes": 1,
+        "pairs": 14,
+        "plies": 799,
+        "prefixes": {
+          "1": "d8a991a493fb843d6eca7e88c9f9efbff3be1f647f3d845faf1797c27786c15b"
+        },
+        "projection_hours": 0.4264194960266468,
+        "receipt": "058f072cbff46d0e46bc7285657030dcd234e630bdb2aa8464a5b95803ceb4e4",
+        "reference_hours": 0.18804616474443012,
+        "sample": 1,
+        "seconds": 63.96292440399702,
+        "total_score": 10.5,
+        "workers": 3
+      },
+      {
+        "call_seconds": 60.11564542300039,
+        "digest": "d8a991a493fb843d6eca7e88c9f9efbff3be1f647f3d845faf1797c27786c15b",
+        "driver": "4e1774692101c7dcd09c27871ab6504b1c522c55c6352ed5c862ddd1ebc4e086",
+        "fit_later": false,
+        "fit_new": false,
+        "fit_original": false,
+        "games_per_hour": 1762.0073724115705,
+        "head": "3c31a0ca780c40b56cfea0e858f56d1ee590f94c",
+        "includes_startup": 1676.7681572862841,
+        "inputs": "ce7542b57529a9856497bb7843d24cd0074d5a1c5688b1f4e47529358597d897",
+        "lanes": 8,
+        "pairs": 14,
+        "plies": 799,
+        "prefixes": {
+          "1": "d8a991a493fb843d6eca7e88c9f9efbff3be1f647f3d845faf1797c27786c15b"
+        },
+        "projection_hours": 0.38138319426000333,
+        "receipt": "bf627a3f20cc141a309d3d1d34eaf07fb7146b216f0751d96fd16373a0f7dc37",
+        "reference_hours": 0.18804616474443012,
+        "sample": 1,
+        "seconds": 57.2074791390005,
+        "total_score": 10.5,
+        "workers": 3
+      }
+    ]
+  },
+  "continuous": {
+    "bench_games_hour": 1960.940711156914,
+    "call_games_hour": 1912.6929067422661,
+    "call_seconds": 158.10169992999727,
+    "cpu": [
+      138.624682,
+      233.717018
+    ],
+    "digest": "8db44b6b043cacdb2a046653abe8a4b535198c6d40bc0fbe6c7bfaee8c71e6dd",
+    "first_pair": 4.887173190996691,
+    "gaps_before_reporting": [
+      [
+        0.15464650116668457,
+        0.14821180958514243
+      ],
+      [
+        0.17912454873176423,
+        0.1726898571502221
+      ]
+    ],
+    "inputs": {
+      "concurrent.json": "6d4c1e72e2682973a15f9a46a1c014850618452bba3041460067437d17bb3f1b",
+      "driver.py": "b8e140260b782f6de9833ec8986edc4b6fd635cf69e1ba69b72cc430ab2f9ed7",
+      "inputs.json": "1b8fbfda7e7e8c593fe6fb0926ed49bfa76b5333b41d364929101cbb515f88e0",
+      "observed.json": "e3f8e057c515b92fad1358c0d08149b5518a39ebce91ec6851bdd9cce59b281f",
+      "pairs.json": "2dfa10fcd6d2731ccb79f64c505f873092598de35676100ee74a282bb9d71803",
+      "restore.log": "940daa09be8aa9899525b17f06dbe61ea211e8f4f1cff168d6c053cfe80db785",
+      "training.json": "e7174c9d805b186506d32ca5a038b2fe9f8b160de93ef884ab72846ee0a8d093"
+    },
+    "lanes": 8,
+    "last_pair": 157.39672275699922,
+    "observed_after": [
+      109,
+      111,
+      107,
+      109
+    ],
+    "observed_before": [
+      37,
+      39,
+      37,
+      38
+    ],
+    "pairs": 42,
+    "play_seconds": 154.2116996600016,
+    "plies": 2393,
+    "prefixes": {
+      "1": "60bf05b4be3e67c9e886a53809e82f4f40b55f318198f38a103c7d0c67e75c0f",
+      "3": "8db44b6b043cacdb2a046653abe8a4b535198c6d40bc0fbe6c7bfaee8c71e6dd"
+    },
+    "projected_minutes": [
+      20.561559954666883,
+      22.03024280857166
+    ],
+    "reference": "011056c6f0335de018a101445d7c7d036208b6a6db7d36056b0f69055efff935",
+    "restore": "ed22b62dc932b2c63c3f72c96d54e343592a19a289aff004dadc77f1590eb25d",
+    "sample": 3,
+    "source": "3c31a0ca780c40b56cfea0e858f56d1ee590f94c",
+    "target": 816,
+    "total_score": 34.5,
+    "total_steps": 104,
+    "training_actor_games": [
+      [
+        38,
+        70,
+        93
+      ],
+      [
+        40,
+        71,
+        93
+      ],
+      [
+        38,
+        69,
+        92
+      ],
+      [
+        39,
+        70,
+        92
+      ]
+    ],
+    "training_games": 805,
+    "training_steps": [
+      23,
+      32,
+      49
+    ],
+    "workers": 3,
+    "mutations_rejected": 28
+  }
+}

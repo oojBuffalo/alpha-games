@@ -1,0 +1,78 @@
+[
+  {
+    "status": 1,
+    "invalid_chronology": true,
+    "source": "3c31a0ca780c40b56cfea0e858f56d1ee590f94c",
+    "restore": "ed22b62dc932b2c63c3f72c96d54e343592a19a289aff004dadc77f1590eb25d",
+    "workers": 3,
+    "pairs_per_cell": 10,
+    "original_verdict": {
+      "actor_loss": 0.24323036632389028,
+      "all_pairs_sha256": "1d9ef322cd7239c441778475dc966033b3fa1d6f3577cbc290bb958e9a71b426",
+      "arms": {
+        "harness_off": {
+          "actor_games_hour": 8752.590226699185,
+          "games_hour": 8337.304124957198,
+          "new_games": 256,
+          "seconds": 86.35885044000315,
+          "steps": 31,
+          "window_steps": 21
+        },
+        "harness_on": {
+          "actor_games_hour": 6623.694499576241,
+          "games_hour": 6416.517857581286,
+          "new_games": 254,
+          "seconds": 112.21039448200099,
+          "steps": 31,
+          "window_steps": 21
+        }
+      },
+      "breach": true,
+      "common_pairs": 140,
+      "common_plies": 7990,
+      "coverage_seconds": [
+        27.357561951001117,
+        182.55664659599643
+      ],
+      "cpu": {
+        "harness_off": {
+          "evaluation": 0,
+          "matched": 7,
+          "max_read_seconds": 0.0032399579977209214,
+          "training": 4.383175897187746
+        },
+        "harness_on": {
+          "evaluation": 2.300300361539655,
+          "matched": 11,
+          "max_read_seconds": 0.0075555600014922675,
+          "training": 4.37085586285735
+        }
+      },
+      "driver": "b80e32906a9f4f425c445b28aaea85a56eda73326d4a1f98210bc3d4f3bfe2a9",
+      "epochs": "cec0c2d3ae3a18940a1a1796b48ea0b92952ca52658f65956d3b023657cf2071",
+      "exit": 1,
+      "head": "3c31a0ca780c40b56cfea0e858f56d1ee590f94c",
+      "overlap_pairs": 11,
+      "pairs": 10,
+      "pairs_per_worker": 8,
+      "record_sha256": "83a7727ca034195bd6312fc4f5bff16abd087e708b7b3587630773745e26ee59",
+      "records": 140,
+      "training_loss": 0.23038457498823373,
+      "verdict": "c4719af00058bcfc93a1accb38924dd04291ed504f164611347c3114250e411c",
+      "windows": "06a358a4e0d8aeb25ffa23b29db98f5c181d42a5767d468c43bcaf40b7b30296",
+      "workers": 3
+    },
+    "events": [
+      {
+        "arm": "harness_off",
+        "role": "actor-0",
+        "series": "games_completed",
+        "earlier": 1797720612.296212,
+        "later": 1797720612.1756546,
+        "seconds": 0.12055730819702148,
+        "record": 18
+      }
+    ],
+    "reason": "An actor recorded an earlier completion time for a later game inside OFF. The observer reported a breach. The independent chronology check rejected the pair."
+  }
+]

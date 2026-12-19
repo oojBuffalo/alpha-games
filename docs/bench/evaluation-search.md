@@ -220,3 +220,109 @@ in the grouped CUDA worker on Linux. Even the longer sample's
 11.36 minutes for 720 games before fitting a report.
 The measured training interval was 11.28 minutes. Test the installed
 path while training runs.
+
+## Installed worker and transport
+
+We ran the [installed code](https://github.com/oojBuffalo/alpha-games/commit/3c31a0ca780c40b56cfea0e858f56d1ee590f94c)
+on the same RTX 4060 Ti. The [measurements](packet-measurements.json)
+include the inputs, the reference hashes and the training and
+evaluation CPU assignments. One fresh restore supplied both arms at
+both settings. It contained 16 games and 3 learner updates.
+
+The separate 42-pair trace reproduced all 412,177 requests and replies,
+979 network searches, 289 UCT searches and 500,269 root edge
+visits from the network searches. We checked the decisions as well
+as the scores. All 24 worker channels used Linux packet sockets.
+Of 91,352 submissions, one group covering 8 rows took the direct path.
+Graph submissions used 19,253 padding rows.
+
+The two historical opponents accounted for 16.61%
+of the requests and 45.46% of the submissions.
+Each historical model can receive requests from only three
+concurrent pairs in this sample. A group of eight for that model
+is impossible here. The larger sample changes that constraint.
+
+### Timings on the installed code
+
+Each row is one complete call without tracing. The first column
+gives worker processes and simultaneous pairs per worker.
+Play time excludes setup and cleanup. Rates count games per hour.
+The last two columns give process CPU seconds, summed across
+children in the worker column. Every row matched the ordinary
+records, including the 42-pair prefix of each 140-pair call.
+
+| Execution | Pairs | Play, s | Call, s | Play rate | Call rate | Parent CPU | Worker CPU |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 2 × 12 | 42 | 110.36 | 113.15 | 2,740.10 | 2,672.57 | 87.75 | 164.83 |
+| 3 × 8 | 42 | 98.43 | 101.31 | 3,072.11 | 2,985.01 | 85.21 | 159.73 |
+| 2 × 12 | 140 | 313.68 | 316.51 | 3,213.51 | 3,184.69 | 245.78 | 538.08 |
+| 3 × 8 | 140 | 268.81 | 271.67 | 3,749.88 | 3,710.40 | 230.43 | 515.20 |
+
+At 3,749.88 games per hour, 672 games project to
+10.75 minutes and 720 to
+11.52 minutes. These estimates exclude startup,
+reporting and concurrent training. The measured interval between
+checkpoints was 11.28 minutes with evaluation off.
+
+We also changed the weights to the third checkpoint of the
+[batch 32 run](transfer-acceptance.md). The ordinary pool and
+the faster grouped setting both reproduced the [14 previous pairs](packet-current-pairs.json),
+including the opening, length and score of each game across
+799 plies. The ordinary rate was 1,575.91 games/hour.
+The grouped rate was 1,762.01. With only one pair per
+matchup this checks the new weights without filling every group.
+
+### Training loss
+
+The [paired comparison](transfer-preflight.md#matched-execution)
+excludes 50 fresh training games and times the next 200. OFF and
+ON are training games per GPU-hour on the monotonic clock. Actor
+loss uses the timestamps at the same two completions. The updates
+column gives OFF then ON. Returns gives the number of complete pairs
+received inside ON. A pair in progress at either boundary can take
+substantial time outside this interval.
+
+| Execution | Total pairs | OFF | ON | Loss | Actor loss | Updates | Returns |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| [2 × 12](packet-w2-p12.json) | 140 | 8,354.20 | 6,445.31 | 22.85% | 23.62% | 21 / 20 | 4 |
+| [3 × 8](packet-w3-p8.json) | 168 | 8,288.71 | 6,360.51 | 23.26% | 23.23% | 21 / 20 | 15 |
+
+Every process serving evaluation accrued CPU time during ON.
+All 140 common records matched, covering 7,990 plies per trial.
+Both saved-window readers agreed on each rate and breach. The
+independent checks rejected 68 changes to the two accepted
+comparisons, including altered records, incorrect step counts, different
+restores and shortened coverage.
+
+The first three-worker comparison used ten pairs per matchup.
+Its [saved window](packet-rejected-w3-n10.json) reported a
+23.04% breach. The [event check](packet-rejected.json)
+found that actor 0's seventeenth completed game in OFF had an
+earlier timestamp than its sixteenth by
+120.56 milliseconds. Sorting the four logs together hid the
+reversal. The check now runs [before merging](https://github.com/oojBuffalo/alpha-games/commit/91fe4de6a60e76d8ae0b503e2cdc1cf6b74a43e6)
+in the preflight reader. We retained the reported failure, excluded
+that comparison and started both arms again with twelve pairs per
+matchup. That gave the 168-pair result above.
+
+### Scoring during continuous training
+
+With three workers, the call played all 84 games in
+154.21 seconds at 1,960.94 games per hour. The whole
+call took 158.10 seconds at 1,912.69 games per hour.
+The same 42 pair records and 2,393 plies matched. Each actor
+completed games before, during and after the call. Across all four
+actors we counted 155, 280, and 370 games in those periods, with
+23, 32, and 49 learner updates respectively.
+The capacity audit rejected 28 altered inputs.
+
+The [previous continuous sample](transfer-preflight.md#continuous-scoring-capacity)
+reached 1,747.39 games per hour. The new play rate was
+12.22% higher. Each rate comes from one complete call
+with its build's own restore.
+
+At the play rate, 672 games project to 20.56 minutes
+and 720 to 22.03 minutes before reporting.
+Both exceed the measured 11.28-minute interval. Both paired
+training losses exceeded 5%. Keep M5.5 on hold. The projection
+does not measure publication lag.

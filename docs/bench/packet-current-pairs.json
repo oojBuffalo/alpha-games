@@ -1,0 +1,268 @@
+[
+  [
+    "rung5-v1-3|largest-piece",
+    0,
+    {
+      "games": [
+        {
+          "opening": 5483,
+          "plies": 27
+        },
+        {
+          "opening": 5317,
+          "plies": 30
+        }
+      ],
+      "pair_index": 0,
+      "pair_seed": 7124088746554587880,
+      "score_a": 1.0
+    }
+  ],
+  [
+    "rung5-v1-3|mobility",
+    0,
+    {
+      "games": [
+        {
+          "opening": 5483,
+          "plies": 27
+        },
+        {
+          "opening": 5397,
+          "plies": 25
+        }
+      ],
+      "pair_index": 0,
+      "pair_seed": 3620280098814471541,
+      "score_a": 0.0
+    }
+  ],
+  [
+    "rung5-v1-3|random",
+    0,
+    {
+      "games": [
+        {
+          "opening": 5483,
+          "plies": 28
+        },
+        {
+          "opening": 4112,
+          "plies": 28
+        }
+      ],
+      "pair_index": 0,
+      "pair_seed": 15790731741561219293,
+      "score_a": 1.0
+    }
+  ],
+  [
+    "rung5-v1-3|uct-rollout-v1",
+    0,
+    {
+      "games": [
+        {
+          "opening": 5483,
+          "plies": 32
+        },
+        {
+          "opening": 2865,
+          "plies": 31
+        }
+      ],
+      "pair_index": 0,
+      "pair_seed": 16592263908786880640,
+      "score_a": 0.0
+    }
+  ],
+  [
+    "rung6-v1-3|largest-piece",
+    0,
+    {
+      "games": [
+        {
+          "opening": 393,
+          "plies": 30
+        },
+        {
+          "opening": 2881,
+          "plies": 32
+        }
+      ],
+      "pair_index": 0,
+      "pair_seed": 18217268184470872852,
+      "score_a": 1.0
+    }
+  ],
+  [
+    "rung6-v1-3|mobility",
+    0,
+    {
+      "games": [
+        {
+          "opening": 393,
+          "plies": 24
+        },
+        {
+          "opening": 2882,
+          "plies": 23
+        }
+      ],
+      "pair_index": 0,
+      "pair_seed": 4495982788414401221,
+      "score_a": 0.0
+    }
+  ],
+  [
+    "rung6-v1-3|random",
+    0,
+    {
+      "games": [
+        {
+          "opening": 393,
+          "plies": 32
+        },
+        {
+          "opening": 5501,
+          "plies": 25
+        }
+      ],
+      "pair_index": 0,
+      "pair_seed": 5203391811092398450,
+      "score_a": 2.0
+    }
+  ],
+  [
+    "rung6-v1-3|uct-rollout-v1",
+    0,
+    {
+      "games": [
+        {
+          "opening": 393,
+          "plies": 27
+        },
+        {
+          "opening": 2808,
+          "plies": 30
+        }
+      ],
+      "pair_index": 0,
+      "pair_seed": 15659126761437971876,
+      "score_a": 0.0
+    }
+  ],
+  [
+    "rung7-v1-3|largest-piece",
+    0,
+    {
+      "games": [
+        {
+          "opening": 393,
+          "plies": 29
+        },
+        {
+          "opening": 5510,
+          "plies": 31
+        }
+      ],
+      "pair_index": 0,
+      "pair_seed": 9782265949216287031,
+      "score_a": 2.0
+    }
+  ],
+  [
+    "rung7-v1-3|mobility",
+    0,
+    {
+      "games": [
+        {
+          "opening": 393,
+          "plies": 22
+        },
+        {
+          "opening": 4139,
+          "plies": 24
+        }
+      ],
+      "pair_index": 0,
+      "pair_seed": 16414192853658163651,
+      "score_a": 0.0
+    }
+  ],
+  [
+    "rung7-v1-3|random",
+    0,
+    {
+      "games": [
+        {
+          "opening": 393,
+          "plies": 26
+        },
+        {
+          "opening": 5218,
+          "plies": 28
+        }
+      ],
+      "pair_index": 0,
+      "pair_seed": 10314083952314137604,
+      "score_a": 2.0
+    }
+  ],
+  [
+    "rung7-v1-3|rung7-v1-1",
+    0,
+    {
+      "games": [
+        {
+          "opening": 393,
+          "plies": 27
+        },
+        {
+          "opening": 4269,
+          "plies": 32
+        }
+      ],
+      "pair_index": 0,
+      "pair_seed": 5909202094477662687,
+      "score_a": 1.5
+    }
+  ],
+  [
+    "rung7-v1-3|rung7-v1-2",
+    0,
+    {
+      "games": [
+        {
+          "opening": 393,
+          "plies": 33
+        },
+        {
+          "opening": 5483,
+          "plies": 35
+        }
+      ],
+      "pair_index": 0,
+      "pair_seed": 16140543144794003364,
+      "score_a": 0.0
+    }
+  ],
+  [
+    "rung7-v1-3|uct-rollout-v1",
+    0,
+    {
+      "games": [
+        {
+          "opening": 393,
+          "plies": 28
+        },
+        {
+          "opening": 2789,
+          "plies": 33
+        }
+      ],
+      "pair_index": 0,
+      "pair_seed": 8584396135988462762,
+      "score_a": 0.0
+    }
+  ]
+]
