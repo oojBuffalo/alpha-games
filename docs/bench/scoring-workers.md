@@ -61,3 +61,140 @@ A faster isolated result does not authorize production. Use the
 and measure full calls during self-play on the selected build.
 Check training cost, scoring time and the room for reporting at
 the same setting.
+
+## Checks on the Mac
+
+The [host data](scoring-workers-host.json) cover a single process
+on arm64 with Python 3.12.10. For fixed replies we used the 14 cells
+from the [third-checkpoint comparison](amp-current-pairs.json)
+in sorted cell order, seed 271828 and pair index 0 in each.
+For legal list `a` and member `v`, the value is
+`((a[0] * 7919 + len(a) + v * 373) % 47 - 23) / 32`.
+The logit for action `i` is
+`((i * 937 + v) % 23 - 11) / 8`. Both are exactly representable
+in FP32. These replies isolate CPU costs. They cannot test playing
+strength or predict a GPU rate.
+
+After each of the three commits we compared complete trees
+with the original search. All 134,198 requests and replies and
+all 14 records agreed. We filled 108,385 deferred policies
+for inspection. Across 304 PUCT searches, all
+135,339 nodes and 26,949,221 edges agreed. Across
+98 UCT searches, all 82,953 nodes and
+4,938,190 edges agreed, including the final RNG states.
+
+For the packet check we used a random walk seeded with 123456789.
+All 1,024 messages matched, including 241,706 action IDs. The
+test started with encoded board bytes and raw legal IDs. Over
+11 shuffled rounds of 12 passes, the median CPU time per message
+fell from 4.99 to 2.53 microseconds using a signed 32-bit struct.
+Fractional and string IDs now fail during packing.
+
+The rollout comparison used 240 full games, 600 micro games
+and 600 micro games without the monomino. At each position,
+including terminal states, we compared the old and new loops
+from the same fresh random seed. We checked the returned state,
+the length of the legal list at every draw, the chosen rank,
+the final RNG state and the starting state. All 14,410 positions
+and 113,583 draws matched. For 628 positions a third check played
+the recorded ranks using the ordinary legal list and move function.
+
+## CPU time for fixed games
+
+Each call ran in a fresh process without the tree observer.
+The two CPU columns give seconds. The reduction compares
+the original with the changed worker within each round.
+
+| Round | First | Original | Changed | Reduction |
+| ---: | --- | ---: | ---: | ---: |
+| 1 | Original | 12.523 | 11.450 | 8.57% |
+| 2 | Changed | 12.633 | 11.362 | 10.06% |
+| 3 | Original | 12.678 | 11.482 | 9.43% |
+| 4 | Changed | 12.712 | 11.370 | 10.55% |
+
+Mean CPU time fell from 12.636 to
+11.416 seconds, a 9.66% reduction.
+Each run made the same number of requests per matchup.
+
+## Further experiments outside the worker
+
+After every UCT root edge has a visit, actions with exactly equal
+visit counts and Q have the same UCB1 score. We tried computing
+it once per distinct pair of values. The lowest action ID in each
+group represents its ties. We still compare equal scores across
+groups by action ID. Updating these groups on each root backup
+reduced mean CPU time by 4.10% over four more rounds with the same games and alternating order.
+
+We also tried two operations in a local C module on the full
+board. One walks the 64-bit words of a legal mask to get sorted
+action IDs. The other selects the requested rank and updates the
+two players' masks during a rollout. Python still makes every
+random draw. The two orders give CPU seconds and process peak
+memory in MiB. All four experimental variants prepared
+the additional table of placement effects, including the variant
+that only used the action lists.
+
+| Operation | Forward | Reverse | Mean | Peak forward | Peak reverse |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Original | 11.953 | 11.458 | 11.705 | 367.4 | 371.5 |
+| Select and update rollout masks | 10.552 | 10.069 | 10.310 | 459.6 | 467.5 |
+| List set bits in action order | 10.407 | 10.068 | 10.238 | 465.3 | 462.4 |
+| Both mask operations | 8.838 | 8.863 | 8.851 | 462.6 | 465.5 |
+| Both and group equal root scores | 8.483 | 8.463 | 8.473 | 458.2 | 463.3 |
+
+The combined experiment used 27.62%
+less CPU time. Its complete tree, reply and RNG checks matched
+the original. An independent comparison of the mask operations
+covered 1,827 rollout results, 24,835 draws and 3,788 masks.
+Both experiments were confined to the measurement process.
+The installed worker keeps the Python implementation and needs
+no compiler.
+
+## Tests during training
+
+The current [training comparison](transfer-preflight.md#paired-results)
+measures a complete execution. We need a way to distinguish costs
+inside the search from costs that persist even with work prepared
+in advance.
+
+First compare the installed Python worker on the RTX 4060 Ti with
+the preceding version as above. In addition to the 42-pair check,
+trace all 140 pairs once on each build. Check the shorter trace as
+a prefix within each matchup. Count groups separately for each
+model. The two historical models see only three active pairs each
+in the shorter sample. Check whether the longer sample changes
+the attainable group sizes and the extrapolated transfer cost.
+Test narrower legal IDs separately from worker changes.
+
+Next run the mask and UCT experiments in disposable processes on
+the same x86-64 host. Check the tree and RNG digests before timing
+complete games. Time both orders at the same worker count and
+measure peak worker memory. An improvement on an ARM Mac alone
+cannot justify a new compiler requirement or a production switch.
+
+### Cost of sharing the GPU
+
+Keep all four training actors, the learner, batch size 32, their
+CPUs 0–7 and the measured snapshot. Run an isolated diagnostic on
+CPUs 8–11 with no pair workers. Use prefilled inputs, CUDA with
+FP32 scoring, the historical third checkpoint and groups of eight.
+Verify every legal score and value against ordinary FP32 before
+timing. Verify the readbacks again afterwards. Keep the model and
+both graph slots alive through the test.
+
+Use the request rate implied by the 42-pair trace and the observed
+11.28-minute interval for 672 games. Drive one case at that rate
+and one at half that rate. Include an idle case with the model
+resident. For each load compare the current completion event with
+a blocking event. Do not build up an unbounded queue. Report
+requests actually completed, turnaround and host CPU time.
+
+Use a fresh bounded restore for each series. After at least 150
+new games, use equal 48-second periods with four seconds excluded
+at either end. Start and finish with the idle case. Run the four
+active cases in a fixed shuffled order seeded with 271828 and
+reverse it on a second restore. Compare whole actor games and
+learner progress inside each period, with the same measurement
+code in idle and active periods. Invalidate missing periods or
+incomplete training coverage. Keep the timed results separate
+from real scoring rates and from the paired launch decision.
