@@ -9,8 +9,8 @@ production on hold during these checks.
 
 ## Training reference
 
-The sweep in progress on the 16 GB RTX 4060 Ti runs the seven
-registered self-play widths in ascending order. Each stops at 350
+Run the seven registered self-play widths in ascending order on the
+16 GB RTX 4060 Ti. Stop each run at 350
 completed games plus work in flight. Use the registered 200 games
 after warmup to select the smallest width reaching 95% of the fastest
 rate. Repeat the calculation on the same game boundaries using the
@@ -91,3 +91,43 @@ Allow for 672 games at the third checkpoint, 720 games with the later
 historical opponent and the cost of writing the reports. Confirm a
 promising rate on a larger sample. Only a production run can establish
 the publication-time lag history.
+
+## Sweep on the installed actor
+
+All seven runs used [the same build](https://github.com/oojBuffalo/alpha-games/commit/a6cff62d29f2c1301d6bf45ae3f2fcc6b33f7dae).
+Each started with seed 4096 and its own four actors and learner.
+The [registered report](m5-leaf-batch.md) uses the actor timestamps.
+The [second clock](transfer-leaf-clocks.json) measures the same
+completion boundaries as observed by a separate reader. Both rates
+are games per GPU-hour. The first game number in a range is excluded.
+The step counts include updates through the end of the window and
+exclude updates through its start.
+
+| Leaves | Full run games | Window | Actor rate | Monotonic rate | Steps |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 355 | 129–329 | 2,621.75 | 2,543.14 | 1 |
+| 2 | 355 | 128–328 | 4,660.25 | 4,517.39 | 1 |
+| 4 | 355 | 130–330 | 6,336.28 | 6,106.40 | 6 |
+| 8 | 354 | 129–329 | 6,910.43 | 6,721.83 | 9 |
+| 16 | 356 | 128–328 | 8,178.03 | 7,900.84 | 14 |
+| 32 | 354 | 127–327 | 8,525.77 | 8,234.38 | 16 |
+| 64 | 354 | 124–324 | 8,646.54 | 8,340.31 | 16 |
+
+Batch 64 measured 8,646.54 games/GPU-hour on the
+registered clock. The 95% cutoff was 8,214.22. The smallest batch
+to reach it was **32** at 8,525.77. The monotonic cutoff was
+7,923.29. It also selected **32** at 8,234.38.
+Use the unrounded rates to repeat the decision.
+
+An independent reader matched the recorded wall and monotonic times
+to the original events. It checked the warmup position count, all four
+actor histories, learner steps, losses and replay ratio at the end of
+each window. The [second verifier](https://github.com/oojBuffalo/alpha-games/commit/6acf27d9bbd19b61ed9812801df90981ce326fd4)
+read the stored runs and replay shards in place. The [receipts](transfer-leaf-checks.json)
+cover 2,483 completed games, 20,407 stored positions
+and 2,432,141 inference batches. File digests matched before and
+after verification.
+
+The [preceding sweep](amp-leaf-batch.md) used the previous actor.
+The sweep selects the batch size. Acceptance, publication intervals
+and the paired evaluation comparison require separate evidence.
