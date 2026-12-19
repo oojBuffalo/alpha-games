@@ -113,7 +113,7 @@ from core.eval_artifacts import (
     require_recorded_eval_config,
 )
 from core.eval_dispatch import EvalWorkerError, Exchange, GroupedPairPool, Play
-from core.eval_inference import LeafCodec, unpack_reply
+from core.eval_inference import LeafCodec
 from core.eval_profile import EvalProfile
 from core.eval_protocol import (
     EVAL_SIMS,
@@ -127,6 +127,7 @@ from core.eval_protocol import (
     RUNG8_LAG_DIVISOR,
     protocol_fingerprint,
 )
+from core.eval_search import GroupedEvaluator
 from core.eval_stats import _validate_admissible_B, bootstrap_seed, elo_curve_path, verdict_path
 from core.eval_store import (
     CellHeader,
@@ -952,10 +953,7 @@ class _RemoteAgents:
     eval_sims: int
 
     def candidate_factory(self, version: int, form: int) -> AgentFactory:
-        def score(game, state):
-            legal, packet = self.codec.pack(version, game, state)
-            return unpack_reply(legal, self.exchange(packet))
-
+        score = GroupedEvaluator(self.codec, self.exchange, version)
         return _network_agent_factory(score, version, form, self.eval_sims)
 
     def historical_factory(self, version: int) -> AgentFactory:

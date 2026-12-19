@@ -414,6 +414,17 @@ same training allocation for both arms and reproduce it at launch.
 These choices affect execution only. Require a fresh sizing and paired
 comparison on the chosen build before production.
 
+**Storage during one grouped search.** The evaluating worker may use
+the exact ordered legal list it has just obtained for a new leaf. Make
+one fresh network call for that leaf. Check the reply and back up the
+value immediately. Within this move only, a non-root leaf may retain
+the validated policy in legal order until its first selection. At that
+point use the existing prior calculation and initialize the same zero
+statistics before selecting any edge. Expand the root immediately.
+Keep the ordinary pool and reusable self-play trees unchanged. The
+[comparison](../docs/bench/evaluation-search.md) checks both prior
+modes, all decisions and the resulting trees.
+
 `W` and `T` are **execution settings**, not protocol: they change no game, so they are neither material for the relaunch guard nor fingerprinted, and they appear in no cell header. They are recorded wherever they shape an operational number: on every `--bench` result, whose projection becomes games per checkpoint ÷ aggregate wall-clock games/hour so that `W` workers are measured rather than assumed; on the harness's per-launch execution record; and on the A/B's ON arm (pin 11). Sizing order: a `--bench` sweep over `W × T` on each device picks the production execution, the M5.5 A/B then runs under it, and production launches under the same execution.
 
 **2026-12-13 — evaluation sizing and CUDA preflight.** The [12-point sweep](../docs/bench/m4-execution-sizing.md) selected four CUDA workers with two threads each. That execution projects to 7.19 hours per 624-game member. The [matched A/B](../docs/bench/m5_5-preflight.md) fell from 615.85 to 429.59 games/GPU-hour, a **30.24% slowdown** that exceeds pin 11's 5% limit. Do not start production with this execution. The lag projection is a planning warning. No production publish samples exist yet.
