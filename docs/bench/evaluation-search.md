@@ -66,3 +66,39 @@ and [capacity check](transfer-preflight.md#capacity) with a new restore
 for that build. The scoring run still requires 24 mirrored pairs per
 matchup. Neither a faster isolated run nor a faster training baseline
 can relax the 5% limit or establish the live lag history.
+
+## Where the training time goes
+
+The first 42-pair traces reproduced all requests. Compare the installed
+control, the [search worker](https://github.com/oojBuffalo/alpha-games/commit/03f50e7221ab71f58b9b77458164dcbf435f7dd7)
+and a Linux packet transport on that worker, then repeat in reverse
+order. Use elapsed time over complete calls with all three configurations.
+Retain the individual rates and pool equal workloads by adding the
+elapsed times. Check both the short sample and ten pairs per matchup.
+A transport experiment must improve full evaluations to justify a new
+platform-specific path.
+
+Next run a separate instrumented call inside ongoing training. Use the
+same frozen opponents, CPU sets, four actors and three scoring workers.
+Use an independent copy of the matching build's restore. Start scoring
+after at least 150 additional training games. Keep training active until
+at least 48 seconds after the call. Check the complete 42 pairs against
+the same records and trace. Count training games in each actor's log
+and compare the counts to observed calls that published a shard.
+
+For each complete actor game record the monotonic time from entering
+play through publishing the shard. For calls served by the actor graph
+measure host preparation, submission, completion and decoding. Count
+the rest of the game separately, including search, any ordinary
+forwards, metrics and storage. These spans describe elapsed time in
+the caller. The completion wait cannot isolate kernel time from driver
+or scheduling costs.
+
+Compare complete games in three intervals on that clock. Use seconds
+48 to 4 before the call, the call excluding its first and last four
+seconds, then seconds 4 to 48 afterwards. Compare costs per graph at
+the same width. Report the number of games, sum of elapsed time and
+process CPU time for each part. Discard no slow games inside those
+intervals. Record any failure of coverage. Use these results to choose
+what to investigate next. Only the separate matched OFF and ON arms
+determine the training slowdown.
