@@ -114,3 +114,109 @@ process CPU time for each part. Discard no slow games inside those
 intervals. Record any failure of coverage. Use these results to choose
 what to investigate next. Only the separate matched OFF and ON arms
 determine the training slowdown.
+
+
+## Search equivalence
+
+The Mac check used a deterministic reply function with one mirrored
+pair per matchup. The ordinary and grouped workers sent the same
+134,198 requests. We materialized 108,385 policies still pending when
+their searches finished. Across 304 network searches, all 135,339
+nodes and 26,949,221 edges matched. Across 98 UCT searches, all
+82,953 nodes and 4,938,190 edges matched. We checked the random
+generator state as well. This exercises both prior modes without
+timing a GPU.
+
+On the RTX 4060 Ti the control and both worker variants returned the
+same 42 records. For each pair we hashed the request then its reply,
+each prefixed by its four-byte big-endian length. A second stream
+records root actions, visit counts, Q and W in legal order, P for
+network search, the number of edges and the selected move. We hashed
+these digests and counts in cell and index order. The three runs
+matched across 2,393 plies, 979 network searches and 289 UCT searches.
+Each network search used 512 simulations with exactly 511 root edge
+visits. The [trace results](evaluation-search-traces.json) include the
+hashes and group counts. The check used 4,058,463,601 request bytes and
+341,863,592 reply bytes per run.
+
+The first control observer assumed all groups would use a graph.
+A leaf with 1,065 legal moves exceeded the limit of 1,024. The engine
+ran that group one position at a time. The observer failed its final
+accounting check. All 42 worker traces survived and matched the repeat.
+We counted the direct path separately and reran the control before
+comparing timings.
+
+## Time under observation
+
+| Execution | Elapsed seconds | Parent CPU seconds | Worker CPU seconds | Groups | Padded rows |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Existing workers | 111.70 | 93.60 | 210.08 | 92,641 | 19,504 |
+| Ordered replies | 110.32 | 92.48 | 192.11 | 90,600 | 20,761 |
+| Ordered replies and packets | 105.16 | 88.02 | 182.26 | 91,332 | 18,624 |
+
+The observer timed every 31st call to selected worker methods and
+every 17th replay at each width. Worker totals include setup and
+cleanup. Each row includes one direct group. Graph timing accounts
+for about 65 seconds in each run. The largest worker used 820,800 KiB
+on the control, 730,572 KiB with ordered replies and 729,800 KiB with
+packets. The training actors used neither change.
+
+## Arithmetic and transport
+
+The [arithmetic checks](evaluation-search-probes.json) covered 122,030
+legal logits per model. The existing graph calculation matched single
+rows at widths 1, 2 and 4 through 8. Using exactly three rows changed
+976,116 legal logits and 3,669 values across eight models. Keep
+padding to four. At widths 5 through 7 the independent graph medians
+would save about 0.66 second on the control group counts before extra
+captures. Keep the existing widths. Changing the memory layout also
+lost exact agreement. Converting the immutable actor weights ahead
+of time preserved results in the test but reduced the width-32 median
+only from 1,184 to 1,157 microseconds. Keep actor arithmetic unchanged.
+
+At three workers and eight lanes each, the local messaging test
+measured 15,043 round trips per second with pipes, 16,962 with stream
+sockets and 27,189 with local packet sockets. The two- and three-worker
+tests checked 368,640 round trips across all transports. These rates
+exclude game play and inference. The next comparison measures how much
+of that gain reaches complete games.
+
+## Full evaluations without tracing
+
+Both sets used three workers with eight concurrent pairs apiece. Each
+row combines two complete calls in new processes. At each sample size
+we ran the rows from top to bottom, then from bottom to top. Forward,
+reverse and pooled rates give games per hour from worker readiness
+through the last return. The whole-call rate includes startup and
+cleanup. Both pooled rates use total games divided by summed time.
+CPU columns are mean seconds per call. The worker column adds the
+child process times.
+
+| Pairs per cell | Execution | Forward | Reverse | Pooled | Whole call | Parent CPU | Worker CPU |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 3 | Existing workers | 2,858.94 | 2,869.76 | 2,864.34 | 2,787.13 | 90.25 | 186.69 |
+| 3 | Ordered replies | 2,958.39 | 2,965.14 | 2,961.76 | 2,880.60 | 88.75 | 167.04 |
+| 3 | Ordered replies and packets | 3,072.84 | 3,081.62 | 3,077.23 | 2,986.63 | 85.02 | 160.01 |
+| 10 | Existing workers | 3,465.18 | 3,481.86 | 3,473.50 | 3,438.11 | 248.19 | 604.49 |
+| 10 | Ordered replies | 3,547.17 | 3,616.29 | 3,581.39 | 3,544.09 | 242.52 | 543.70 |
+| 10 | Ordered replies and packets | 3,802.40 | 3,800.42 | 3,801.41 | 3,759.29 | 230.19 | 513.07 |
+
+The [individual calls](evaluation-search-timing.json) matched all
+42 or 140 ordinary records, including both games in each pair. The
+larger sample covered 7,990 plies each time. Only the smaller, traced
+comparison above checked the intermediate decisions.
+
+On 140 pairs, using ordered replies cut worker CPU by 10.06%
+and raised the pooled benchmark rate by 3.11%. Changing
+the transport then added 6.14% over ordered replies with
+pipes. It shortened the entire call in both orders at both sample sizes.
+Together the two changes increased the rate by 9.44%
+on the larger sample and 7.43% on the smaller one.
+
+The packet timings used a replacement channel in the measurement
+process on the search commit. They justify testing the same method
+in the grouped CUDA worker on Linux. Even the longer sample's
+3,801.41 games per hour projects to
+11.36 minutes for 720 games before fitting a report.
+The measured training interval was 11.28 minutes. Test the installed
+path while training runs.

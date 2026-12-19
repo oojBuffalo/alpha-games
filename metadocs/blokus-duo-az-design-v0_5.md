@@ -414,6 +414,14 @@ same training allocation for both arms and reproduce it at launch.
 These choices affect execution only. Require a fresh sizing and paired
 comparison on the chosen build before production.
 
+**Worker messages.** For grouped CUDA on Linux, the parent can use
+a private Unix sequenced-packet socket pair per worker lane. Keep the
+existing pipes on other platforms, on CPU and where packet sockets are
+unavailable. Frame large observations, replies and control messages
+without changing their contents. Losing a worker or part of a message
+must fail the call. The parent still checks each result against the
+scheduled cell, pair index and seed. Transport has no scoring semantics.
+
 **Storage during one grouped search.** The evaluating worker may use
 the exact ordered legal list it has just obtained for a new leaf. Make
 one fresh network call for that leaf. Check the reply and back up the

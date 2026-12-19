@@ -1,0 +1,343 @@
+{
+  "search": {
+    "revision": "03f50e7221ab71f58b9b77458164dcbf435f7dd7",
+    "synthetic_replies": true,
+    "mirrored_pairs": 14,
+    "sims": 512,
+    "counts": {
+      "pu_ct_edges": 26949221,
+      "pu_ct_nodes": 135339,
+      "pu_ct_searches": 304,
+      "uct_edges": 4938190,
+      "uct_nodes": 82953,
+      "uct_searches": 98
+    },
+    "streams": {
+      "packets": "d0ef1d8d8eb361e81780b8b94525bb1ac1a8e19fe0f562b10934f51e70411ac4",
+      "pu_ct": "edaa04542d35a8014556588d3a4841d95cca5008909c98ddf85ebf43a45169a0",
+      "rng": "d4a80e0fbf971418b70ea1eb5d8f1688f71dce684a38d65aa0399a21100de0b6",
+      "uct": "dd7cf1022fd82e14de783ba362ed11144a728e1d07965c9a0282a242f6cca7ff",
+      "values": "9ad6955af05c333c844d735837668aea0d9e0c7c0f6e8ebe74f3a276fa1444b0"
+    },
+    "pairs": "c8efa9287474afc138d2aae5f2307e1a92d2d292a7f90db989357306ead18872",
+    "delayed": 108385,
+    "rows": 134198
+  },
+  "gpu": {
+    "gpu": "NVIDIA GeForce RTX 4060 Ti",
+    "revision": "4b4ed6e9d4c41f5afcc2b6705571f4878d04b824",
+    "walk_seed": 123456789,
+    "positions": 512,
+    "legal": 122030,
+    "walk": "520651c1649ef02723ae3ffc531eeb3d7230c33634efc5d0ce2ce24e35da5b73",
+    "oracles": {
+      "m50": "a3e4ad3fe491b5720af226d0f3e9f7e343edad6ca7b641f5c84380dc9a0ad027",
+      "m51": "bf4a4dec4f5bf507fcbde5eb7664e2f53efd540ebc0936052294919b57a1a63e",
+      "m52": "da73c97cae4db9d6c26c76ec482a9799441ddee160e9a7cfbbfcb50690a52553",
+      "m53": "4994e2aa5122a9b9fa687c122e2dca31d7335dde336661db6f89b6eb0fe1655d",
+      "oct1": "13102ee80750bb3222d7d430cc0f37659d5d198baec117a5a7dd37baab29c7f3",
+      "oct2": "436375bee95427683e717cd805e1ce5bddfa9a1a81410138e3e672749076ca68",
+      "seed17": "2af9d7e2dee744ebae75218bdb9a6fe4c62c68816a028d5fe1d59413df3eee89",
+      "seed4098": "d7baabcb3b7ea7aa8cc5292630da839f4e07c407fe64f2a2919b19aa3bfed357"
+    },
+    "gate": {
+      "existing": [
+        1,
+        2,
+        4,
+        5,
+        6,
+        7,
+        8
+      ],
+      "head": [
+        1,
+        2,
+        4,
+        5,
+        6,
+        7,
+        8
+      ],
+      "dot": []
+    },
+    "layout": {
+      "actor": {
+        "current": [
+          1,
+          2,
+          4,
+          8,
+          16,
+          32,
+          64
+        ],
+        "cast": [
+          1,
+          2,
+          4,
+          8,
+          16,
+          32,
+          64
+        ],
+        "last": [],
+        "cast_last": []
+      },
+      "evaluation": {
+        "current": [
+          1,
+          2,
+          4,
+          8
+        ],
+        "last": []
+      }
+    },
+    "graph_median": {
+      "1": {
+        "existing1": 315.0053322315216,
+        "head1": 308.86333187421167
+      },
+      "2": {
+        "existing2": 326.9760012626648,
+        "head2": 325.1839975516001
+      },
+      "3": {
+        "existing4": 531.6279828548431
+      },
+      "4": {
+        "existing4": 531.546672185262,
+        "head4": 526.8906553586323
+      },
+      "5": {
+        "existing5": 583.5595224417892,
+        "existing8": 816.7035969254239,
+        "head5": 574.433869006587
+      },
+      "6": {
+        "existing6": 735.4359924793243,
+        "existing8": 820.3440010547638,
+        "head6": 725.9880006313324
+      },
+      "7": {
+        "existing7": 789.6965796794366,
+        "existing8": 819.7495696741507,
+        "head7": 772.8475868155103
+      },
+      "8": {
+        "existing8": 819.6853399276733,
+        "head8": 804.2666912078857
+      }
+    },
+    "actor_median": {
+      "1": {
+        "cast": 250.38999319076538,
+        "current": 276.78100764751434
+      },
+      "2": {
+        "cast": 252.8499960899353,
+        "current": 278.02400290966034
+      },
+      "4": {
+        "cast": 319.12800669670105,
+        "current": 344.63199973106384
+      },
+      "8": {
+        "cast": 491.0479933023453,
+        "current": 517.1279907226562
+      },
+      "16": {
+        "cast": 707.3813279469807,
+        "current": 733.0986658732097
+      },
+      "32": {
+        "cast": 1157.3439836502075,
+        "current": 1183.5520267486572
+      },
+      "64": {
+        "cast": 2082.0372899373374,
+        "current": 2149.2159366607666
+      }
+    },
+    "differences": {
+      "existing": {
+        "1": [
+          0,
+          0,
+          0
+        ],
+        "2": [
+          0,
+          0,
+          0
+        ],
+        "3": [
+          73048713,
+          976116,
+          3669
+        ],
+        "4": [
+          0,
+          0,
+          0
+        ],
+        "5": [
+          0,
+          0,
+          0
+        ],
+        "6": [
+          0,
+          0,
+          0
+        ],
+        "7": [
+          0,
+          0,
+          0
+        ],
+        "8": [
+          0,
+          0,
+          0
+        ]
+      },
+      "head": {
+        "1": [
+          0,
+          0,
+          0
+        ],
+        "2": [
+          0,
+          0,
+          0
+        ],
+        "3": [
+          73048713,
+          976116,
+          3669
+        ],
+        "4": [
+          0,
+          0,
+          0
+        ],
+        "5": [
+          0,
+          0,
+          0
+        ],
+        "6": [
+          0,
+          0,
+          0
+        ],
+        "7": [
+          0,
+          0,
+          0
+        ],
+        "8": [
+          0,
+          0,
+          0
+        ]
+      },
+      "dot": {
+        "1": [
+          0,
+          0,
+          1811
+        ],
+        "2": [
+          0,
+          0,
+          2003
+        ],
+        "3": [
+          73048713,
+          976116,
+          3670
+        ],
+        "4": [
+          0,
+          0,
+          2003
+        ],
+        "5": [
+          0,
+          0,
+          2003
+        ],
+        "6": [
+          0,
+          0,
+          2003
+        ],
+        "7": [
+          0,
+          0,
+          2003
+        ],
+        "8": [
+          0,
+          0,
+          2003
+        ]
+      }
+    },
+    "torch": "2.13.0+cu130",
+    "weights": {
+      "m50": "0ed10d104bf666e302110ffcfdc010aa7795d79b9195467ed187e80c7f0b9796",
+      "m51": "959c18023c6588fe67e135c3ae6ff556770b0354833d70049231582a71d9818d",
+      "m52": "ddb16322cc626401d07af3ac1b041b1eba3ab5cc27113f8ff92ed89c3ebe1556",
+      "m53": "011056c6f0335de018a101445d7c7d036208b6a6db7d36056b0f69055efff935",
+      "oct1": "5184ba808cdd5801eb1210ac46d966e4d5f8ab546ba9a25190da31896cdf2c4d",
+      "oct2": "88f8955cf6e9aa6b300adb563c4f844dfe6420e06ad6b7db51096bf0a132e5c4",
+      "seed17": null,
+      "seed4098": null
+    },
+    "width_probe": "3f3db32537928e84a6eb5fd2bfd0ff775875d5ac72df52142759e1ccf3af42f4",
+    "layout_probe": "5f0dcd2a443a1404c4816c91a3d3c0b9599efeeb93b072205176d38531177e7e",
+    "timing_units": "microseconds per replay",
+    "difference_columns": [
+      "all policy logits",
+      "legal logits",
+      "values"
+    ]
+  },
+  "transport": [
+    {
+      "workers": 2,
+      "lanes": 12,
+      "driver": "e986ae59de1f2fd453037db8193a1f66cf093ee64c974655ae86a206e68f4cc0",
+      "packets": "ea623d809eaa5827d6cc64b1103c64bd1d631d99f0a844b212d70cca527b7c57",
+      "replies": "313b0dbda3c635abe926543aae682e32ac4f3e0adc66ec0ff3a2ba5225f29ba5",
+      "positions": 384,
+      "round_trips_per_sample": 6144,
+      "rounds_per_mode": 10,
+      "round_trips_per_second": {
+        "pipe": 20174.139136770365,
+        "stream": 27178.386975270587,
+        "packet": 30262.194430402877
+      }
+    },
+    {
+      "workers": 3,
+      "lanes": 8,
+      "driver": "6de86636b685c277e0bd3eefbe471199280471379416201501009c78eb29395a",
+      "packets": "ea623d809eaa5827d6cc64b1103c64bd1d631d99f0a844b212d70cca527b7c57",
+      "replies": "313b0dbda3c635abe926543aae682e32ac4f3e0adc66ec0ff3a2ba5225f29ba5",
+      "positions": 384,
+      "round_trips_per_sample": 6144,
+      "rounds_per_mode": 10,
+      "round_trips_per_second": {
+        "pipe": 15042.843752467263,
+        "stream": 16961.513598200465,
+        "packet": 27189.34578757213
+      }
+    }
+  ]
+}
