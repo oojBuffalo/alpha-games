@@ -74,3 +74,168 @@ actor results only if the tensors already have that dtype. Keep scores
 in FP32 throughout. Require the same readback at both ends of each
 trial. Use five sets of 128 replays per case. These checks omit live
 encoding, search, process handoff, learner work and report fitting.
+
+## CPU results
+
+The WSL guest showed a six-core i7-8700K with two logical CPUs
+per core, paired as 0 and 1 through 10 and 11. For each repetition
+we selected the initial position and the positions after 3, 11
+and 18 uniform moves from a walk seeded with 4096. We encoded the
+boards at each evaluation. All legal logits were zero. The value
+was half the first byte of the encoded board. The digest covered
+each chosen move, the root counts, Q and P. All four roots had
+127 visits on their edges.
+
+Each worker ran 11 repetitions. The four measured workers
+kept searching until the slowest one finished. All other active
+workers continued through the same boundary. The values below
+are mean seconds per measured worker over both orders. Loss is
+one minus the baseline time divided by the loaded time for that
+assignment. The [measurements](training-host.json) include the
+per-order data.
+
+| Other CPUs | 0–7 elapsed | CPU | Rate loss | 0, 2, 4, 6 elapsed | CPU | Rate loss |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| None | 1.596 | 1.537 | 0.00% | 1.540 | 1.483 | 0.00% |
+| 8 | 1.644 | 1.583 | 2.90% | 1.664 | 1.603 | 7.46% |
+| 8, 9 | 1.813 | 1.746 | 11.94% | 1.791 | 1.725 | 14.00% |
+| 8, 10 | 1.779 | 1.713 | 10.26% | 1.806 | 1.740 | 14.74% |
+| 8, 9, 10 | 1.929 | 1.857 | 17.24% | 1.951 | 1.879 | 21.05% |
+| 8, 9, 10, 11 | 2.073 | 1.996 | 22.98% | 2.076 | 1.999 | 25.80% |
+
+With all four additional workers the scheduler-selected group
+lost 22.98% of its rate.
+Assigning each measured worker to a distinct core improved
+the idle baseline. The loaded time stayed within 1% of that
+with the wider mask. Process CPU time increased along with
+elapsed time in both cases. Distinct guest cores do not
+isolate this search workload. These loops have no data transfers,
+neural evaluation or learner. The result cannot apportion the
+loss of a live training loop among the host, device and driver.
+
+## Time per GPU call
+
+Use two sets of positions starting at offsets 0 and 120 in the
+[512-position walk](evaluation-search.md#what-to-compare) after
+filtering out positions with more than 1,024 legal moves. Keep
+each set in its own graph slot. We checked every legal logit
+and value before the timed calls and hashed the complete
+padded readbacks again afterwards.
+
+The first calibration let the scoring model go out of scope.
+A readback changed. We discarded all of those timings, retained
+both models for the full test and repeated all 40 cases.
+The corrected measurements below include pinned transfers.
+They exclude filling the host slot and interpreting the result.
+The worker and actor paths already retain their models.
+
+The table reports median microseconds per replay. One slot waits
+for every read before the next launch. Two slots launch the next
+call before waiting on the first. The actor uses a blocking
+completion event and scoring uses the default event. The last
+two columns switch the event setting for each role.
+
+| Role | Width | One slot | Two slots | Switched, one | Switched, two |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Actor | 1 | 406.5 | 308.0 | 402.6 | 305.9 |
+| Actor | 2 | 409.1 | 313.5 | 398.0 | 310.9 |
+| Actor | 4 | 471.7 | 389.1 | 473.1 | 385.5 |
+| Actor | 8 | 671.4 | 628.0 | 659.2 | 627.1 |
+| Actor | 16 | 920.6 | 876.7 | 911.8 | 876.8 |
+| Actor | 32 | 1468.0 | 1437.3 | 1466.4 | 1431.4 |
+| Scoring | 1 | 434.5 | 343.0 | 438.1 | 343.4 |
+| Scoring | 2 | 457.3 | 359.9 | 460.9 | 359.9 |
+| Scoring | 4 | 663.2 | 579.4 | 691.7 | 579.1 |
+| Scoring | 8 | 981.4 | 940.5 | 992.7 | 943.5 |
+
+For an estimate of the time needed on one device, weight the two-slot
+actor medians by replay counts from the 193 games wholly inside the
+two scoring-off windows. That gives 153.57
+milliseconds per game, or 35.41% of the time available at 8,300
+games/hour. This calculation omits eager calls and learner work.
+It counts games wholly inside the two windows.
+
+At 672 games per 676.97 seconds the observed request count implies
+4,870.9 rows per second. The two-slot scoring medians at the
+measured group sizes need 71.66%
+of the available time. Full groups of eight need
+57.26%. Adding the actor estimate gives
+107.06% and 92.67% respectively,
+before setup, direct calls, the learner or reports. These estimates add
+independent elapsed times. They cannot determine how much the device
+can overlap. See the [case data](training-replay-costs.json).
+
+## One process serving both streams
+
+Each [replay](training-arrivals.json) used the actual submission
+gaps after the previous call returned to each actor. A new delay
+in one actor postponed that actor's subsequent submissions.
+The first recording supplied 2,868
+graph calls and the second supplied 2,984.
+The recorded widths selected the actor graphs. For scoring, use the
+third checkpoint and the same demand of 4,870.9 rows per second.
+For the observed mix, shuffle the recorded sizes with seed 271828.
+Exclude unfinished scoring work at the last actor completion.
+
+Rate loss compares summed actor durations across both windows
+with the same replays without scoring. The other three columns
+average the window results. Turnaround includes queuing and
+completion from the moment an actor becomes ready. CPU is
+process time as a fraction of elapsed time.
+
+| Submission | Scoring | Rate loss | Demand served | 95th percentile turnaround, ms | CPU |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Serial | None | 0.00% | — | 3.141 | 38.16% |
+| Serial | Full groups | 2.36% | 99.00% | 3.498 | 95.60% |
+| Actor priority | Full groups | 2.65% | 99.99% | 4.236 | 89.87% |
+| Equal priority | Full groups | 2.64% | 99.99% | 4.225 | 89.98% |
+| Actor priority | Observed mix | 1.38% | 84.09% | 3.661 | 96.34% |
+
+Equal and higher actor priority gave nearly the same results.
+Full groups met almost all of the requested rate with two streams.
+With the observed group sizes, fewer scoring rows completed and
+the load on actors was lower. This process used prepared inputs without
+any worker handoff or training updates. These figures describe GPU
+traffic under those conditions only.
+
+## Transfer size
+
+We measured 66,560 replays in 520 sets. We checked the legal
+outputs before timing and the full padded readbacks at the beginning
+and end. The [transfer table](training-transfers.json)
+includes both slot counts. Below are median microseconds per
+replay at one slot for actors and two for scoring.
+
+- **IDs** refers to using 16-bit legal indices in place of 32-bit indices.
+- **Planes** sends the two occupancy planes and one byte per
+  constant plane. The graph expands the constant planes.
+- **Both** includes these input changes together.
+- **Short** returns the native FP16 actor result and widens it on
+  the host. **All** adds that change to both input changes.
+
+| Role | Width | Original | IDs | Planes | Both | Short | All |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Actor | 1 | 396.5 | 413.5 | 401.2 | 406.7 | 405.3 | 401.4 |
+| Actor | 2 | 398.0 | 399.5 | 403.1 | 413.3 | 400.5 | 406.7 |
+| Actor | 4 | 472.4 | 469.9 | 504.9 | 476.1 | 479.3 | 538.4 |
+| Actor | 8 | 661.2 | 657.6 | 666.8 | 657.3 | 687.3 | 687.0 |
+| Actor | 16 | 905.8 | 913.1 | 898.4 | 896.6 | 950.4 | 934.1 |
+| Actor | 32 | 1452.6 | 1457.8 | 1420.7 | 1407.4 | 1490.7 | 1439.5 |
+| Scoring | 1 | 344.3 | 344.7 | 343.0 | 344.3 | — | — |
+| Scoring | 2 | 358.2 | 358.7 | 359.5 | 356.4 | — | — |
+| Scoring | 4 | 576.5 | 575.6 | 575.0 | 572.0 | — | — |
+| Scoring | 8 | 935.5 | 883.9 | 878.2 | 875.3 | — | — |
+
+At eight scoring rows, sending both compact inputs reduced the
+upload from 104,896 to 19,872 bytes. The readback remained
+32,800 bytes. With two slots this saved 6.43% of elapsed time.
+At the observed group mix the scoring estimate within this test falls
+from 71.38% to 68.28% of the available time. At 32 actor rows,
+compact inputs saved 3.11% with one slot. Shorter outputs did
+not improve that result.
+
+Keep actor transfers unchanged. For scoring, test whether fuller
+groups and smaller requests recover any of this time after including
+the CPU cost of encoding, collection and dispatch. Check the same
+search traces and complete calls before considering another production
+change.
