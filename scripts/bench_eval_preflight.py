@@ -9,6 +9,7 @@ import multiprocessing
 import os
 import shutil
 import sys
+from bisect import bisect_left, bisect_right
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from contextlib import ExitStack
 from dataclasses import replace
@@ -153,9 +154,14 @@ def reconcile(actors, learner, warmup, count, marks, snapshot, segment):
         stop["target"] != target
         or not target <= stop["games_completed"] <= base + len(games)
         or not start["timestamp"] <= stop["timestamp"] <= end["timestamp"]
-        or not all(start["timestamp"] <= stamp <= end["timestamp"] for stamp in games)
     ):
         raise ValueError("unverified bounded stop")
+    for ordinal, stamp in enumerate(games, 1):
+        if not start["timestamp"] <= stamp <= end["timestamp"]:
+            raise ValueError(
+                f"resumed game {ordinal} has timestamp {stamp} outside the training "
+                f"segment [{start['timestamp']}, {end['timestamp']}], repeat both arms"
+            )
     if not steps:
         raise ValueError("learner did not continue from the restored step")
     for expected, row in enumerate(steps, snapshot["restored_steps"] + 1):
@@ -173,13 +179,29 @@ def reconcile(actors, learner, warmup, count, marks, snapshot, segment):
     for label, ordinal in (("start", warmup), ("end", warmup + count)):
         stamp = marks[label + "_actor_timestamp"]
         step = step_at(steps, stamp)
-        if (
-            games[ordinal - 1] != stamp
-            or marks[label + "_completed_games"] != base + ordinal
-            or step != marks[label + "_learner_steps"]
-            or not 0 <= marks[label + "_detection_seconds"] < 0.1
-        ):
-            raise ValueError(f"unverified {label} boundary, repeat the full pair")
+        completed = marks[label + "_completed_games"]
+        observed_step = marks[label + "_learner_steps"]
+        delay = marks[label + "_detection_seconds"]
+        errors = []
+        if games[ordinal - 1] != stamp:
+            first = bisect_left(games, stamp) + 1
+            last = bisect_right(games, stamp)
+            if first > last:
+                match = f"timestamp {stamp} is absent from the actor logs"
+            elif first == last:
+                match = f"timestamp {stamp} matches resumed game {first}"
+            else:
+                match = f"timestamp {stamp} matches resumed games {first}–{last}"
+            errors.append(f"{match}, expected game {ordinal} at {games[ordinal - 1]}")
+        if completed != base + ordinal:
+            errors.append(f"completed games {completed}, expected {base + ordinal}")
+        if step != observed_step:
+            errors.append(f"learner step {observed_step}, expected {step} at {stamp}")
+        if not 0 <= delay < 0.1:
+            errors.append(f"detection delay {delay} seconds outside [0, 0.1)")
+        if errors:
+            detail = " and ".join(errors)
+            raise ValueError(f"unverified {label} boundary ({detail}), repeat the full pair")
     if (
         marks["end_monotonic"] <= marks["start_monotonic"]
         or marks["end_learner_steps"] <= marks["start_learner_steps"]
@@ -211,7 +233,10 @@ def train(root, cfg, snapshot):
     _atomic_write_json(root.parent / "observed.json", marks)
     with driver.open("rb") as stream:
         segment = list(records(stream))
-    reconcile(actors, learner, t.warmup_games, t.measure_games, marks, snapshot, segment)
+    try:
+        reconcile(actors, learner, t.warmup_games, t.measure_games, marks, snapshot, segment)
+    except ValueError as exc:
+        raise ValueError(f"{root.parent.name} failed reconciliation. {exc}") from exc
     start = segment[0]
     validate_hardware(start)
     for file, name in [(learner, "learner_amp_active"), *((p, "actor_amp_active") for p in actors)]:
