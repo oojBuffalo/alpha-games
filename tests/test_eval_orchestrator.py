@@ -1825,6 +1825,7 @@ def test_render_bench_includes_every_documented_field(tmp_path):
     result = bench_candidate(run_dir, config, FAST_PROFILE, GAME, n_pairs=1)
 
     rendered = run_eval._render_bench(result)
+    assert f"pair_records_sha256: {result.pair_records_sha256}" in rendered
 
     for token in (
         "candidate_version",
@@ -3249,6 +3250,7 @@ def test_bench_candidate_with_workers_plays_the_same_sample(tmp_path, monkeypatc
     assert (parallel.workers, parallel.torch_threads) == (2, 1)
     assert serial.workers == 1
     assert parallel.games_played == serial.games_played == serial.cells_benched * 2 * 2
+    assert parallel.pair_records_sha256 == serial.pair_records_sha256
     assert parallel.projected_hours_per_checkpoint == pytest.approx(
         parallel.games_per_checkpoint * parallel.seconds_per_game / 3600.0
     )

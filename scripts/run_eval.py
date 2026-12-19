@@ -365,6 +365,7 @@ def _render_bench(result: BenchResult) -> str:
             f"cells_benched: {result.cells_benched}  "
             f"games_played: {result.games_played} "
             f"({result.bench_pairs_per_cell} pair(s)/cell sampled)",
+            f"pair_records_sha256: {result.pair_records_sha256}",
             f"seconds_per_game: {result.seconds_per_game:.3f}",
             f"games_per_hour: {result.games_per_hour:.1f}",
             f"projected per checkpoint (production {result.pairs_per_cell} pairs/cell): "

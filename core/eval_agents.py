@@ -41,6 +41,7 @@ from core.checkpoint import (
 )
 from core.eval_inference import FrozenBatch
 from core.eval_protocol import RUNG8_EARLIEST_VERSION, RUNG8_LAG_DIVISOR
+from core.eval_search import GroupedEvaluator
 from core.game import Action, Game, State
 from core.mcts import MCTS, Evaluator
 from core.network import Network, make_network_evaluator
@@ -340,6 +341,8 @@ class SearchAgent(Agent):
         return self._name
 
     def select_action(self, game: Game, state: State) -> Action:
+        if isinstance(self._evaluator, GroupedEvaluator):
+            return self._evaluator.search(game, state, self._sims, self._uniform_prior)
         mcts = MCTS(
             game,
             evaluate=self._evaluator,

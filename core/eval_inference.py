@@ -52,12 +52,19 @@ class LeafCodec:
             tuple(adapter.policy_shape),
         )
 
-    def pack(self, version: int, game: Game, state: State) -> tuple[list[Action], bytes]:
-        """Keep the order in the playing process and send an independent copy to the parent."""
+    def pack(
+        self, version: int, game: Game, state: State, *, legal: list[Action] | None = None
+    ) -> tuple[list[Action], bytes]:
+        """Send a fresh observation and independent copy of the current legal order.
+
+        A search may supply the list it just reserved for this exact state,
+        including any live opening restriction. Policy-only play obtains it here.
+        """
         if not 0 < version <= 0xFFFFFFFF:
             raise ValueError("expected a published member version")
         _reject_cross_wiring(self.adapter, self.surface, game)
-        legal = list(game.legal_moves(state))
+        if legal is None:
+            legal = list(game.legal_moves(state))
         data = _frozen_bytes(self.adapter, state)
         if data is None:
             planes = _state_tensor(self.adapter.encode_state(state), torch.device("cpu"), True)
@@ -68,15 +75,21 @@ class LeafCodec:
         else:
             kind = _BYTES
         ids = np.asarray(legal, dtype=np.int32)
-        return legal, _HEADER.pack(version, kind) + data + ids.tobytes()
+        return legal, b"".join((_HEADER.pack(version, kind), data, ids))
+
+
+def ordered_reply(legal: Sequence[Action], raw: bytes) -> tuple[float, memoryview]:
+    """Read the value and preserve an immutable FP32 view in the original legal order."""
+    if len(raw) != 4 * (len(legal) + 1):
+        raise ValueError("wrong number of policy logits in frozen reply")
+    values = memoryview(bytes(raw)).cast("f")
+    return values[0], values[1:]
 
 
 def unpack_reply(legal: list[Action], raw: bytes) -> tuple[float, dict[Action, float]]:
     """Return the mover's value and raw logits in the caller's legal order."""
-    if len(raw) != 4 * (len(legal) + 1):
-        raise ValueError("wrong number of policy logits in frozen reply")
-    values = memoryview(raw).cast("f")
-    return values[0], dict(zip(legal, values[1:], strict=True))
+    value, logits = ordered_reply(legal, raw)
+    return value, dict(zip(legal, logits, strict=True))
 
 
 class _Row(NamedTuple):

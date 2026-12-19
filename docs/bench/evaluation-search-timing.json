@@ -1,0 +1,268 @@
+{
+  "device": "NVIDIA GeForce RTX 4060 Ti",
+  "settings": {
+    "workers": 3,
+    "pairs_per_worker": 8,
+    "torch_threads": 1,
+    "cpu_ids": [
+      8,
+      9,
+      10,
+      11
+    ],
+    "seed": 271828,
+    "sims": 512
+  },
+  "order": [
+    "control",
+    "search",
+    "search with packet transport",
+    "search with packet transport",
+    "search",
+    "control"
+  ],
+  "units": {
+    "elapsed": "seconds",
+    "rate": "games per hour",
+    "whole_rate": "games per hour including setup and cleanup",
+    "peak": "KiB"
+  },
+  "samples": [
+    {
+      "pairs_per_cell": 3,
+      "pairs": 42,
+      "expected_plies": 2393,
+      "expected_records_sha256": "8db44b6b043cacdb2a046653abe8a4b535198c6d40bc0fbe6c7bfaee8c71e6dd",
+      "calls": [
+        {
+          "setting": "Existing workers",
+          "revision": "4b4ed6e9d4c41f5afcc2b6705571f4878d04b824",
+          "transport": "pipe",
+          "driver": "8e8c87d92b38218a752abb7e1caf30317b8bdfe1fc2e77c63df77a0c09f4bfab",
+          "benchmark": "68e2ddfe8c263bb78a7c4869e1dd510d335f89309889d5d6e9fafddacf81cd9c",
+          "resources": "d03619c94de9a788859ddd547c472762aee22f89ffc52c0f45b92f31677d228a",
+          "seconds": 105.77335216400024,
+          "whole_seconds": 108.75793386000078,
+          "parent_cpu_seconds": 90.324019,
+          "worker_cpu_seconds": 186.760628,
+          "largest_worker_kib": 820556,
+          "rate": 2858.943144121334
+        },
+        {
+          "setting": "Ordered replies",
+          "revision": "03f50e7221ab71f58b9b77458164dcbf435f7dd7",
+          "transport": "pipe",
+          "driver": "8bd00296ca0fb0bf59ee1d5a58d8d13c8c3b9fe9d3f1a51921ae6231dfabf35c",
+          "benchmark": "959e377bf0aa754e8b46882a29c668fb992065e3802e725fce8123a34ae73d49",
+          "resources": "6c8f82db31ee5bf5b526524c620ed07d8e1dea31b23c118d124e0270184c095b",
+          "seconds": 102.21762676199978,
+          "whole_seconds": 105.04756035199898,
+          "parent_cpu_seconds": 88.85132499999999,
+          "worker_cpu_seconds": 167.012835,
+          "largest_worker_kib": 730176,
+          "rate": 2958.393865904345
+        },
+        {
+          "setting": "Ordered replies and packets",
+          "revision": "03f50e7221ab71f58b9b77458164dcbf435f7dd7",
+          "transport": "packet",
+          "driver": "8b14e884450cc176d462e81980715b8ef0db4dfbdba65ea9d6cce0dfea23d86a",
+          "benchmark": "34eecc1f866a1cf262f4f3cf1961f3cb2e5466d741c5d8d27d71af9f82627afa",
+          "resources": "36f2610d3d3de266fc0da884dde2a22278626ab4ed1ac7fd836b1592142a2298",
+          "seconds": 98.41057678500147,
+          "whole_seconds": 101.41283940899848,
+          "parent_cpu_seconds": 85.147832,
+          "worker_cpu_seconds": 160.390224,
+          "largest_worker_kib": 730220,
+          "rate": 3072.840439302131
+        },
+        {
+          "setting": "Ordered replies and packets",
+          "revision": "03f50e7221ab71f58b9b77458164dcbf435f7dd7",
+          "transport": "packet",
+          "driver": "8b14e884450cc176d462e81980715b8ef0db4dfbdba65ea9d6cce0dfea23d86a",
+          "benchmark": "93c266680027e54a9a9c2617206469f1d1bfbdef1897a6a32aa871f886ecefb9",
+          "resources": "07828954772e0d425802bf91239090e37d6b35db7f4d98bc7ca49e11f81291ff",
+          "seconds": 98.13012308600082,
+          "whole_seconds": 101.08983803599949,
+          "parent_cpu_seconds": 84.891717,
+          "worker_cpu_seconds": 159.636276,
+          "largest_worker_kib": 727304,
+          "rate": 3081.6225486131098
+        },
+        {
+          "setting": "Ordered replies",
+          "revision": "03f50e7221ab71f58b9b77458164dcbf435f7dd7",
+          "transport": "pipe",
+          "driver": "8bd00296ca0fb0bf59ee1d5a58d8d13c8c3b9fe9d3f1a51921ae6231dfabf35c",
+          "benchmark": "6f0ef5b327c8e7b6feecdc345d6fd8c28fff0e1097b0914ff985b268e17fe4b6",
+          "resources": "be3368f0f10b6fb15303bc651b88717161c7ca1777a0f29357cbece1de9bba3d",
+          "seconds": 101.98504700199919,
+          "whole_seconds": 104.90863650999927,
+          "parent_cpu_seconds": 88.650394,
+          "worker_cpu_seconds": 167.065617,
+          "largest_worker_kib": 729452,
+          "rate": 2965.140566087812
+        },
+        {
+          "setting": "Existing workers",
+          "revision": "4b4ed6e9d4c41f5afcc2b6705571f4878d04b824",
+          "transport": "pipe",
+          "driver": "8e8c87d92b38218a752abb7e1caf30317b8bdfe1fc2e77c63df77a0c09f4bfab",
+          "benchmark": "c20c01f034e118f1ea2d9d32bde3ef17d05e125ffe14967f6c2df8fee3e9185d",
+          "resources": "909172273bf073363840054b83bcc883a083f69a9f6db96ce54e5d98e40d8096",
+          "seconds": 105.37459530900014,
+          "whole_seconds": 108.23976990700066,
+          "parent_cpu_seconds": 90.17629400000001,
+          "worker_cpu_seconds": 186.62000200000003,
+          "largest_worker_kib": 821928,
+          "rate": 2869.7619109543734
+        }
+      ],
+      "pooled": [
+        {
+          "setting": "Existing workers",
+          "rate": 2864.342311815918,
+          "whole_rate": 2787.126266780207,
+          "mean_parent_cpu": 90.2501565,
+          "mean_workers_cpu": 186.690315,
+          "largest_worker_kib": 821928
+        },
+        {
+          "setting": "Ordered replies",
+          "rate": 2961.7633738673726,
+          "whole_rate": 2880.6008540797106,
+          "mean_parent_cpu": 88.75085949999999,
+          "mean_workers_cpu": 167.03922599999999,
+          "largest_worker_kib": 730176
+        },
+        {
+          "setting": "Ordered replies and packets",
+          "rate": 3077.2252281433566,
+          "whole_rate": 2986.6271776296417,
+          "mean_parent_cpu": 85.0197745,
+          "mean_workers_cpu": 160.01325,
+          "largest_worker_kib": 730220
+        }
+      ]
+    },
+    {
+      "pairs_per_cell": 10,
+      "pairs": 140,
+      "expected_plies": 7990,
+      "expected_records_sha256": "1d9ef322cd7239c441778475dc966033b3fa1d6f3577cbc290bb958e9a71b426",
+      "calls": [
+        {
+          "setting": "Existing workers",
+          "revision": "4b4ed6e9d4c41f5afcc2b6705571f4878d04b824",
+          "transport": "pipe",
+          "driver": "fb1fcd8a43a06188329ba8e99d550cf04837033921683bbb1e6e2857fe446886",
+          "benchmark": "5c644462475eddb237978a959f00965fcc83e4ccdc49fa63ed12d240cf29ae72",
+          "resources": "076be78acd7be8deda0a7d5482de0e88366753e3bd703370f3f1f894fc7cf3e7",
+          "seconds": 290.89362508500017,
+          "whole_seconds": 293.8581843009997,
+          "parent_cpu_seconds": 247.77039399999998,
+          "worker_cpu_seconds": 601.654392,
+          "largest_worker_kib": 834356,
+          "rate": 3465.184222258081
+        },
+        {
+          "setting": "Ordered replies",
+          "revision": "03f50e7221ab71f58b9b77458164dcbf435f7dd7",
+          "transport": "pipe",
+          "driver": "d507a201916b265f1f7f6be5221778128a0bda2790dc2c329a081ace7f1226bb",
+          "benchmark": "dfaab733f9bb891b0f296e75c6d156f193e6228a7d4a41d6387a7a86cf36965d",
+          "resources": "3e65b43c63b4b7e417227bc06ec8ee396d1c120551d849ca0aae947490da2a8e",
+          "seconds": 284.17035364099866,
+          "whole_seconds": 287.09190463699997,
+          "parent_cpu_seconds": 242.951,
+          "worker_cpu_seconds": 543.666636,
+          "largest_worker_kib": 742056,
+          "rate": 3547.1680528414236
+        },
+        {
+          "setting": "Ordered replies and packets",
+          "revision": "03f50e7221ab71f58b9b77458164dcbf435f7dd7",
+          "transport": "packet",
+          "driver": "13049755b39bf7015936e8c0ebec98e2c372132b55a4a77c352ac003ed3cd602",
+          "benchmark": "1fb35387f101a253a111661aaec213e482d759e12b06f2998a42733df0bd435d",
+          "resources": "2ac813ada12d0166d43a34d0188f9ec341d50851ac478233fe0f94be812cc8eb",
+          "seconds": 265.0960266080001,
+          "whole_seconds": 268.0713086859996,
+          "parent_cpu_seconds": 230.035944,
+          "worker_cpu_seconds": 513.5362299999999,
+          "largest_worker_kib": 744444,
+          "rate": 3802.3957314552235
+        },
+        {
+          "setting": "Ordered replies and packets",
+          "revision": "03f50e7221ab71f58b9b77458164dcbf435f7dd7",
+          "transport": "packet",
+          "driver": "13049755b39bf7015936e8c0ebec98e2c372132b55a4a77c352ac003ed3cd602",
+          "benchmark": "f61367c962ebc9deff57d4b5c4077f188c416dc4cef5077cd857935f860ff1e4",
+          "resources": "bab65a15d146d8370473c392655471b7885949f20abb4e2bc08f12fe2c64a5da",
+          "seconds": 265.23407123299876,
+          "whole_seconds": 268.2000292829998,
+          "parent_cpu_seconds": 230.338964,
+          "worker_cpu_seconds": 512.599049,
+          "largest_worker_kib": 742672,
+          "rate": 3800.4167236663484
+        },
+        {
+          "setting": "Ordered replies",
+          "revision": "03f50e7221ab71f58b9b77458164dcbf435f7dd7",
+          "transport": "pipe",
+          "driver": "d507a201916b265f1f7f6be5221778128a0bda2790dc2c329a081ace7f1226bb",
+          "benchmark": "58524aeba871e7e1fd3225490fef54906b07fce4ddcad6a0c7fc8ae4c5f6ab38",
+          "resources": "0f8ee9f749d0edccac4242f54f98b0ca4a7a3ee0897c462fa9b5defea1885182",
+          "seconds": 278.7388704950008,
+          "whole_seconds": 281.7423161890001,
+          "parent_cpu_seconds": 242.087068,
+          "worker_cpu_seconds": 543.741233,
+          "largest_worker_kib": 743032,
+          "rate": 3616.287883386822
+        },
+        {
+          "setting": "Existing workers",
+          "revision": "4b4ed6e9d4c41f5afcc2b6705571f4878d04b824",
+          "transport": "pipe",
+          "driver": "fb1fcd8a43a06188329ba8e99d550cf04837033921683bbb1e6e2857fe446886",
+          "benchmark": "642eabacfccee6fa270dec24283e743aa0a4db32c4d2a702943170b1d985696c",
+          "resources": "22067c804048db8fdbe629ddeee281c3af14489605faba5f4beabc9041817bdc",
+          "seconds": 289.50030582,
+          "whole_seconds": 292.5099306660013,
+          "parent_cpu_seconds": 248.60080500000004,
+          "worker_cpu_seconds": 607.3196059999999,
+          "largest_worker_kib": 834464,
+          "rate": 3481.8616068293036
+        }
+      ],
+      "pooled": [
+        {
+          "setting": "Existing workers",
+          "rate": 3473.502896311268,
+          "whole_rate": 3438.11327482132,
+          "mean_parent_cpu": 248.18559950000002,
+          "mean_workers_cpu": 604.486999,
+          "largest_worker_kib": 834464
+        },
+        {
+          "setting": "Ordered replies",
+          "rate": 3581.394501208124,
+          "whole_rate": 3544.0905736518116,
+          "mean_parent_cpu": 242.51903399999998,
+          "mean_workers_cpu": 543.7039345000001,
+          "largest_worker_kib": 743032
+        },
+        {
+          "setting": "Ordered replies and packets",
+          "rate": 3801.405969993481,
+          "whole_rate": 3759.290973176232,
+          "mean_parent_cpu": 230.187454,
+          "mean_workers_cpu": 513.0676395,
+          "largest_worker_kib": 744444
+        }
+      ]
+    }
+  ]
+}

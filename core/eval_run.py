@@ -113,7 +113,7 @@ from core.eval_artifacts import (
     require_recorded_eval_config,
 )
 from core.eval_dispatch import EvalWorkerError, Exchange, GroupedPairPool, Play
-from core.eval_inference import LeafCodec, unpack_reply
+from core.eval_inference import LeafCodec
 from core.eval_profile import EvalProfile
 from core.eval_protocol import (
     EVAL_SIMS,
@@ -127,6 +127,7 @@ from core.eval_protocol import (
     RUNG8_LAG_DIVISOR,
     protocol_fingerprint,
 )
+from core.eval_search import GroupedEvaluator
 from core.eval_stats import _validate_admissible_B, bootstrap_seed, elo_curve_path, verdict_path
 from core.eval_store import (
     CellHeader,
@@ -952,10 +953,7 @@ class _RemoteAgents:
     eval_sims: int
 
     def candidate_factory(self, version: int, form: int) -> AgentFactory:
-        def score(game, state):
-            legal, packet = self.codec.pack(version, game, state)
-            return unpack_reply(legal, self.exchange(packet))
-
+        score = GroupedEvaluator(self.codec, self.exchange, version)
         return _network_agent_factory(score, version, form, self.eval_sims)
 
     def historical_factory(self, version: int) -> AgentFactory:
@@ -3267,6 +3265,9 @@ class BenchResult:
         bench_pairs_per_cell: How many mirrored pairs were actually sampled
             per required cell during this measurement (small; a caller's own
             ``n_pairs``).
+        pair_records_sha256: Digest of the sampled pair records in cell and
+            pair-index order, computed after the timing window. Compare runs
+            with the same checkpoints, seeds and sample size.
         cells_benched: How many cells the candidate's full required-cell set
             has (:func:`required_cell_ids`) -- every one of them sampled once
             at ``bench_pairs_per_cell`` pairs.
@@ -3310,6 +3311,7 @@ class BenchResult:
     publish_cadence_hours: float | None
     feasible: bool | None
     pairs_per_worker: int = 1
+    pair_records_sha256: str = field(kw_only=True)
 
     def to_dict(self) -> dict[str, Any]:
         """Return this result as a flat, JSON-serializable dict."""
@@ -3322,6 +3324,7 @@ class BenchResult:
             "pairs_per_worker": self.pairs_per_worker,
             "pairs_per_cell": self.pairs_per_cell,
             "bench_pairs_per_cell": self.bench_pairs_per_cell,
+            "pair_records_sha256": self.pair_records_sha256,
             "cells_benched": self.cells_benched,
             "games_played": self.games_played,
             "elapsed_seconds": self.elapsed_seconds,
@@ -3364,6 +3367,25 @@ def _publish_cadence_hours(run_dir: Path, k_total: int) -> float | None:
     if not gaps or any(not math.isfinite(gap) or gap <= 0 for gap in gaps):
         return None
     return sum(gaps) / len(gaps) / 3600
+
+
+def _bench_records_sha256(
+    sample: Sequence[tuple[str, PairRecord]], cells: Sequence[str], n_pairs: int, eval_seed: int
+) -> str:
+    """Check the entire schedule and hash the same records in any execution order."""
+    pairs = {(cell, record.pair_index): record for cell, record in sample}
+    if len(pairs) != len(sample) or len(sample) != len(cells) * n_pairs:
+        raise EvalWorkerError("missing or duplicate benchmark pairs")
+    rows = []
+    for cell in sorted(cells):
+        seed = cell_seed(eval_seed, cell)
+        for index in range(n_pairs):
+            record = pairs.get((cell, index))
+            if record is None or record.pair_seed != derive_seed(seed, "pair", index):
+                raise EvalWorkerError(f"wrong benchmark pair for {cell!r} at index {index}")
+            rows.append((cell, index, record.to_dict()))
+    payload = json.dumps(rows, sort_keys=True, separators=(",", ":"), allow_nan=False)
+    return hashlib.sha256(payload.encode()).hexdigest()
 
 
 def bench_candidate(
@@ -3440,7 +3462,7 @@ def bench_candidate(
     )
 
     ckpt_dir = checkpoint_dir(run_dir)
-    games_played = 0
+    sample: list[tuple[str, PairRecord]] = []
     with _execution_pool(execution, worker_setup, ckpt_dir=ckpt_dir, config=config) as (
         pool,
         torch_threads,
@@ -3465,16 +3487,17 @@ def bench_candidate(
                     seed=cell_seed(config.eval_seed, cid),
                     opening_balancer=profile.opening_balancer,
                 )
-                games_played += 2 * len(results)
+                sample.extend((cid, pair_result_to_record(pair)) for pair in results)
         else:
             for cid in required:
                 for pair_index in range(n_pairs):
                     pool.submit(cid, candidate_version, pair_index)
             for _ in range(len(required) * n_pairs):
-                pool.next_pair()
-                games_played += 2
+                sample.append(pool.next_pair())
         elapsed = time.perf_counter() - start
 
+    digest = _bench_records_sha256(sample, required, n_pairs, config.eval_seed)
+    games_played = 2 * len(sample)
     seconds_per_game = elapsed / games_played
     games_per_hour = 3600.0 / seconds_per_game
     cells_benched = len(required)
@@ -3497,6 +3520,7 @@ def bench_candidate(
         pairs_per_worker=execution.pairs_per_worker,
         pairs_per_cell=config.pairs_per_cell,
         bench_pairs_per_cell=n_pairs,
+        pair_records_sha256=digest,
         cells_benched=cells_benched,
         games_played=games_played,
         elapsed_seconds=elapsed,

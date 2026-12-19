@@ -17,11 +17,12 @@ import time
 import traceback
 from collections import deque
 from collections.abc import Callable
-from multiprocessing.connection import Connection
+from contextlib import closing
 from typing import NamedTuple
 
 import torch
 
+from core.eval_channel import Channel, worker_pair
 from core.eval_inference import MAX_GROUP, FrozenBatch, request_version
 from core.eval_store import PairRecord, parse_cell_id
 
@@ -40,12 +41,12 @@ class EvalWorkerError(RuntimeError):
     """A pair worker failed or died. The harness stops to avoid leaving a gap."""
 
 
-def _lane(port: Connection, prepare: Callable[[Exchange], Play]) -> None:
+def _lane(port: Channel, prepare: Callable[[Exchange], Play]) -> None:
     def exchange(packet: bytes) -> bytes:
         port.send_bytes(packet)
         return port.recv_bytes()
 
-    with port:
+    with closing(port):
         try:
             play = prepare(exchange)
             port.send_bytes(_READY)
@@ -59,7 +60,7 @@ def _lane(port: Connection, prepare: Callable[[Exchange], Play]) -> None:
             port.send_bytes(_ERROR + traceback.format_exc().encode())
 
 
-def _worker(ports: list[Connection], prepare: Callable[[Exchange], Play], threads: int) -> None:
+def _worker(ports: list[Channel], prepare: Callable[[Exchange], Play], threads: int) -> None:
     torch.set_num_threads(threads)
     if torch.get_num_threads() != threads:
         raise EvalWorkerError("worker did not apply the requested torch thread count")
@@ -96,7 +97,7 @@ class _Task(NamedTuple):
 
 class _Flight(NamedTuple):
     slot: int
-    ports: list[Connection]
+    ports: list[Channel]
     finish: Callable[[], list[bytes]]
 
 
@@ -123,25 +124,25 @@ class GroupedPairPool:
         self._load = load
         self._historical_version = historical_version
         self._pair_seed = pair_seed
-        self._ports: list[Connection] = []
+        self._ports: list[Channel] = []
         self._workers: list[multiprocessing.Process] = []
         self._selector = selectors.DefaultSelector()
         self._models: dict[int, FrozenBatch] = {}
         self._pending: deque[_Task] = deque()
-        self._active: dict[Connection, _Task] = {}
+        self._active: dict[Channel, _Task] = {}
         self._results: deque[tuple[str, PairRecord]] = deque()
-        self._waiting: dict[int, deque[tuple[Connection, bytes]]] = {}
+        self._waiting: dict[int, deque[tuple[Channel, bytes]]] = {}
         self._deadlines: dict[int, float] = {}
         self._flights: deque[_Flight] = deque()
         self._slots = deque([0, 1])
         self._member = None
         ctx = multiprocessing.get_context("spawn")
-        groups: list[list[Connection]] = [[] for _ in range(workers)]
+        groups: list[list[Channel]] = [[] for _ in range(workers)]
         try:
             # Round-robin, even when there are fewer tasks than lanes.
             for _ in range(pairs_per_worker):
                 for group in groups:
-                    ours, theirs = ctx.Pipe()
+                    ours, theirs = worker_pair(ctx) if group_cuda else ctx.Pipe()
                     self._ports.append(ours)
                     group.append(theirs)
                     self._selector.register(ours, selectors.EVENT_READ, ours)
@@ -202,7 +203,7 @@ class GroupedPairPool:
         for port in self._ports:
             self._assign(port)
 
-    def _assign(self, port: Connection) -> None:
+    def _assign(self, port: Channel) -> None:
         if not self._pending or self._pending[0].version != self._member:
             return
         task = self._pending.popleft()
@@ -211,7 +212,7 @@ class GroupedPairPool:
         self._active[port] = task
         port.send((task.cell, task.version, task.index))
 
-    def _handle(self, port: Connection, packet: bytes) -> None:
+    def _handle(self, port: Channel, packet: bytes) -> None:
         task = self._active.get(port)
         if task is None:
             raise EvalWorkerError("unsolicited pair worker message")
@@ -234,7 +235,7 @@ class GroupedPairPool:
             self._requeue(version, deque())
         self._waiting[version].append((port, packet))
 
-    def _requeue(self, version: int, requests: deque[tuple[Connection, bytes]]) -> None:
+    def _requeue(self, version: int, requests: deque[tuple[Channel, bytes]]) -> None:
         self._waiting[version] = requests
         if self._group_cuda:
             self._deadlines[version] = time.monotonic() + _GROUP_WAIT

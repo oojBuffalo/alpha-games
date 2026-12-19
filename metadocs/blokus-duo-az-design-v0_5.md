@@ -414,6 +414,25 @@ same training allocation for both arms and reproduce it at launch.
 These choices affect execution only. Require a fresh sizing and paired
 comparison on the chosen build before production.
 
+**Worker messages.** For grouped CUDA on Linux, the parent can use
+a private Unix sequenced-packet socket pair per worker lane. Keep the
+existing pipes on other platforms, on CPU and where packet sockets are
+unavailable. Frame large observations, replies and control messages
+without changing their contents. Losing a worker or part of a message
+must fail the call. The parent still checks each result against the
+scheduled cell, pair index and seed. Transport has no scoring semantics.
+
+**Storage during one grouped search.** The evaluating worker may use
+the exact ordered legal list it has just obtained for a new leaf. Make
+one fresh network call for that leaf. Check the reply and back up the
+value immediately. Within this move only, a non-root leaf may retain
+the validated policy in legal order until its first selection. At that
+point use the existing prior calculation and initialize the same zero
+statistics before selecting any edge. Expand the root immediately.
+Keep the ordinary pool and reusable self-play trees unchanged. The
+[comparison](../docs/bench/evaluation-search.md) checks both prior
+modes, all decisions and the resulting trees.
+
 `W` and `T` are **execution settings**, not protocol: they change no game, so they are neither material for the relaunch guard nor fingerprinted, and they appear in no cell header. They are recorded wherever they shape an operational number: on every `--bench` result, whose projection becomes games per checkpoint ÷ aggregate wall-clock games/hour so that `W` workers are measured rather than assumed; on the harness's per-launch execution record; and on the A/B's ON arm (pin 11). Sizing order: a `--bench` sweep over `W × T` on each device picks the production execution, the M5.5 A/B then runs under it, and production launches under the same execution.
 
 **2026-12-13 — evaluation sizing and CUDA preflight.** The [12-point sweep](../docs/bench/m4-execution-sizing.md) selected four CUDA workers with two threads each. That execution projects to 7.19 hours per 624-game member. The [matched A/B](../docs/bench/m5_5-preflight.md) fell from 615.85 to 429.59 games/GPU-hour, a **30.24% slowdown** that exceeds pin 11's 5% limit. Do not start production with this execution. The lag projection is a planning warning. No production publish samples exist yet.
@@ -435,6 +454,8 @@ comparison on the chosen build before production.
 **2026-12-17 — Concurrent evaluation pairs.** The [four executions](../docs/bench/shared-evaluation.md#results-on-the-rtx-4060-ti) sized at up to 3011.68 games/hour on the third checkpoint. The 140 pair records matched the ordinary worker pool. The lowest paired training slowdown was 26.68%. All four valid comparisons exceeded 5%. A separate invalid measurement had a learner timestamp outside the launch segment. Keep the same limits and the production hold. Check any further execution changes against the same FP32 controls before sizing them.
 
 **2026-12-17 — Evaluation on separate cores.** The [paired measurements](../docs/bench/evaluation-service.md#paired-training-comparisons) used separate physical cores for training and evaluation. All 7 settings fit the isolated 672-game projection. All exceeded 5% training loss. The smallest loss was 21.54%. Each comparison reproduced 140 reference pair records over 7,990 plies. Keep M5.5 on hold and retain the original bounds. Profile the actor and evaluation work under contention before the next change.
+
+**2026-12-19 — Installed search worker and Linux transport.** The [repeated measurements](../docs/bench/evaluation-search.md#installed-worker-and-transport) matched 412,177 requests and replies across 42 pairs. Both isolated ten-pair samples reproduced all 140 reference records. On the 4060 Ti, two workers lost 22.85% of training throughput and three lost 23.26%. A separate trial had a backwards actor clock inside OFF. Keep that recorded failure out of qualification. Check each actor before merging events.
 
 **Self-play transfer experiment.** Under the [contention plan](../docs/bench/actor-transfers.md), an actor may pack exact observation bytes and the caller's legal actions, capture the forward under its existing CUDA autocast policy and return the value and legal logits together. Keep the actual batch size, order and precision unchanged. Require exact correspondence to the ordinary actors on the target GPU. Keep the separate FP32 evaluator and all training and scoring pins. Repeat the M5 sweep and independent check for a changed actor before using its publication cadence for §9.
 
@@ -594,6 +615,7 @@ The list is a topological order, not a strict serial chain; two branches run off
 
   - **2026-12-19 — Independent acceptance at batch 32.** The [M5 run](../docs/bench/m5-throughput.md) passed at 8,561.41 games/GPU-hour with 17 learner updates in the timed window. The [audit](../docs/bench/transfer-acceptance.md) checked 45,305 retained positions in 5,206 games. Trained checkpoints arrived every 11.28 minutes on average with evaluation off. At that rate, 672 games require 3,573.59 games/hour and 720 require 3,828.85, before reporting costs. Keep production on hold pending the §9 checks.
   - **2026-12-19 — Evaluation with the batch 32 actor.** [Two and three scoring workers](../docs/bench/transfer-preflight.md#paired-results) cost 23.24% and 23.27% of training throughput respectively. Both exceeded 5%. Three workers matched all 42 control records during [continuous training](../docs/bench/transfer-preflight.md#continuous-scoring-capacity) at 1,747.39 evaluation games/hour. That projects to 23.07 minutes for 672 games and 24.72 for 720 before reports. Keep M5.5 on hold and measure the cost of serving individual searches.
+  - **2026-12-19 — Scoring with ordered replies and Linux packet sockets.** The [continuous test](../docs/bench/evaluation-search.md#scoring-during-continuous-training) completed 84 games under training at 1,960.94 games/hour. That projects to 20.56 minutes for 672 games and 22.03 for 720, excluding reports. Neither execution passed the [paired training test](../docs/bench/evaluation-search.md#training-loss). Keep M5.5 on hold. Compare identical actor workloads and measure the costs of search and device sharing independently.
 
 - **M5.5 — Production run + primary-criterion verdict (NEW; the actual experiment):** run the M5-efficient, PCR-scheduled self-play loop to accumulate the *K* version-pinned checkpoints (§6.2), with M4's eval + logging live throughout; then compute the §1 Δ paired-bootstrap contrast and the Mann–Kendall secondary and render the **pre-registered verdict** (Δ 95% CI strictly above 0). The M6 levers interleave with this run — each pulled only on an M4-defined profiled plateau. *(Pinned upstream at M3, §6.2: weight-publish interval **200 learner steps**; checkpoint count **K = 30**.)*
 
