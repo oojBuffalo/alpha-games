@@ -45,6 +45,18 @@ Leave checkpoints, training logs and the scoring namespace untouched.
   Keep the existing pipe if shorter transport time alone fails to improve
   complete evaluations.
 
+## Reproducing the sample
+
+The CLI and JSON benchmark results include `pair_records_sha256`.
+To reproduce it, sort rows of `[cell_id, pair_index, record]` by cell ID
+and then numeric pair index. Use the full `PairRecord.to_dict()` in each
+row, including the two games in seat order. Keep integer seeds exact.
+Hash the UTF-8 bytes of the list encoded with Python's
+`json.dumps(rows, sort_keys=True, separators=(",", ":"), allow_nan=False)`.
+Exclude timing, worker counts and completion order. This digest can
+catch different outcomes even when two runs finish the same number
+of games. Compare the frozen inputs and search traces separately.
+
 ## Timing and decisions
 
 Measure elapsed time from worker readiness to the last pair, and time
