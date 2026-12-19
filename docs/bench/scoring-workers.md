@@ -251,3 +251,34 @@ Compare every record with the 140-pair control. Report both time
 playing and the full call with setup. A larger sample can test
 how the projection changes. It cannot replace the training-loss
 comparison, a complete checkpoint or the reporting budget.
+
+## Check the residual blocks
+
+The [two-slot measurement](training-interference.md#time-per-gpu-call)
+left little time for scoring and training to overlap even with
+complete groups of eight. Test whether a single GPU kernel can
+carry out frozen batch normalization and ReLU, including the skip
+addition in the second half of each block. Keep all convolutions,
+the stem split, the value branch and the policy output unchanged.
+Use only FP32 evaluation. Keep this test outside the package.
+
+First compare 52 ways of evaluating the fixed affine transform on
+the three trained M5 checkpoints, at widths 1, 2, 4 and 8. They
+differ in when rounding occurs in the scale, shift and product.
+Check every output bit of both normalizations in each of the eight
+blocks. A single mismatch excludes a formula. If none agree, test
+combining only the skip addition and ReLU.
+
+Check any resulting kernel against the existing block outputs and
+the [eight reference models](evaluation-search.md#what-to-compare)
+on the 512-position walk. Require identical policy logits and values
+to single-row inference. Retain partial groups, both graph slots
+and padded readbacks in the checks. Keep coefficients, weights
+and inputs alive until both slots are idle.
+
+For a passing candidate compare the original and changed graphs
+on the third checkpoint using the same positions as the two-slot
+measurement. Use five sets of 192 replays, in shuffled then reversed
+case order. Report the median for each width and order. Count host
+transfers. Exclude search, dispatch and worker time. A shorter
+kernel timing alone cannot qualify a new execution.
