@@ -141,3 +141,127 @@ The [separate run](m5-throughput.md) passed at batch 32. Use
 same events on the monotonic clock. The evaluation benchmark reads
 the reference configuration and its own publication times. Compare its
 observed speed with the new deadline separately.
+
+## Paired results
+
+Both executions exceeded the **5%** training loss limit. Neither
+scored fast enough in isolation to match the new publication interval.
+Keep M5.5 production on hold.
+
+See [the selected revision](https://github.com/oojBuffalo/alpha-games/commit/4b4ed6e9d4c41f5afcc2b6705571f4878d04b824)
+and the [recorded measurements](transfer-measurements.json). The training
+snapshot included 19 games and 3 learner steps after draining the
+actors. Both executions restored that snapshot for each arm.
+All runs used the same 16 GB RTX 4060 Ti.
+
+### Scoring alone
+
+The first two rows compare 42 pairs and 2,393 plies. They selected
+three workers for the capacity check. The longer samples cover
+140 pairs and 7,990 plies each. Every pair record matched the
+ordinary pool on the reference checkpoint, including the seed,
+openings, game lengths and score. The records do not contain a
+move-by-move trace.
+
+| Workers × pairs per worker | Pairs | Seconds | Games/h | Games/h with startup | Minutes for 672 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 2 × 12 | 42 | 120.72 | 2505.07 | 2450.47 | 16.10 |
+| 3 × 8 | 42 | 105.19 | 2874.91 | 2799.54 | 14.02 |
+| 2 × 12 | 140 | 354.92 | 2840.10 | 2818.57 | 14.20 |
+| 3 × 8 | 140 | 292.37 | 3447.68 | 3413.60 | 11.69 |
+
+The benchmark excludes worker setup and includes network loading
+and first use. The adjacent column times the whole call. The last
+column projects the benchmark rate to a full member. The earlier
+reference allows 18.24 minutes, so all four benchmark rates would
+fit that interval. The new publication interval is shorter.
+
+### Cost to training
+
+Each row links the original observation file. Both arms discard
+the first 50 games after restore and measure the next 200. OFF
+and ON are training games per GPU-hour. Steps count completed
+learner updates between those same two boundaries. The loss is
+calculated as `1 − ON / OFF` on the monotonic clock. The last
+column uses actor timestamps at the same game boundaries.
+
+| Workers × pairs per worker | Pairs per cell | OFF | ON | Steps OFF / ON | Training loss | Actor loss |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| [2 × 12](transfer-w2-p12.json) | 10 | 8334.59 | 6398.03 | 21 / 21 | **23.24%** | 22.98% |
+| [3 × 8](transfer-w3-p8.json) | 12 | 8307.26 | 6373.85 | 21 / 21 | **23.27%** | 22.67% |
+
+The observer [rejected one attempt](transfer-rejected.json) before
+issuing a verdict. Both arms were repeated in a new directory with
+two more pairs per matchup. The original evidence was retained.
+
+| Execution | Pairs per cell | Why the observation failed |
+| --- | ---: | --- |
+| 3 × 8 | 10 | ON start reading matched game 48 after restore instead of game 50. |
+
+An independent check reconstructed game and step counts from the
+actor and learner events. It checked the CPU assignments and
+recalculated both rates. Observation rules v7 and [v8](https://github.com/oojBuffalo/alpha-games/commit/bbd738555653422f8175436690b2663d00cde276)
+gave the same verdicts and scoring fingerprint. Changing the
+declared worker count invalidated each observation.
+
+The margins below are the minimum seconds of measured evaluation
+before and after the ON window. CPU use is CPU seconds per elapsed
+second for processes present at both boundaries. Pairs count when
+the parent received the result. Some pairs started before the
+window and many finished after training stopped.
+
+| Workers × pairs per worker | Before | After | Returned in ON | Training CPU OFF / ON | Evaluation CPU |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 2 × 12 | 27.7 | 264.0 | 4 / 140 | 4.41 / 4.41 | 2.41 |
+| 3 × 8 | 27.2 | 260.5 | 0 / 168 | 4.44 / 4.40 | 2.45 |
+
+The three-worker execution returned its first complete pair
+0.386 seconds after the ON window. The parent used
+108.78 CPU seconds during the interval between readings. The workers
+used 56.30, 55.83, 56.10 CPU seconds respectively. All advanced while
+the benchmark covered the training window. The separate capacity check
+below covers an entire call under load.
+
+### Newly trained weights
+
+On the third trained checkpoint of the new run, three ordinary
+workers and three grouped workers with eight pairs each produced
+[the same 14 records](transfer-current-pairs.json). The two samples
+used the same openings and seeds on those weights. Each covered
+799 plies in 28 games, one pair per matchup. They took
+63.57 and 61.68 benchmark seconds respectively.
+The small sample checks agreement on a different network. It does
+not establish concurrent capacity.
+
+## Continuous scoring capacity
+
+A separate restore kept all four actors and the learner running
+for the entire 42-pair sample. The observer launched evaluation
+after counting 151 new training games. Six more games
+finished before the benchmark call began. All 42 records matched
+the historical control. Each actor and the learner reported progress
+before, during and after the call.
+
+| Count from event timestamps | Before | During | After |
+| --- | ---: | ---: | ---: |
+| Training games | 157 | 303 | 395 |
+| Learner updates | 21 | 38 | 52 |
+
+At three workers and eight pairs per worker, the benchmark took
+**173.06 seconds** for 84 games, or **1747.39 games/hour**.
+The whole call took 176.85 seconds, or 1709.92 games/hour
+including setup and shutdown. A separate verifier rejected 28 altered
+copies of the evidence, including changed pair seeds, early training
+shutdown, missing actors, shifted boundaries and incorrect rates.
+
+| Games to score | Projected minutes | Games/h needed in 11.28 min | Games/h needed in 11.67 min |
+| ---: | ---: | ---: | ---: |
+| 672 | 23.07 | 3573.59 | 3455.35 |
+| 720 | 24.72 | 3828.85 | 3702.16 |
+
+These projections omit reporting and use the fixed reference mix.
+The later opponent changes the work per game. The measured rate would
+already miss the earlier 18.24-minute interval. Measure the time spent
+in individual searches and the GPU time per request next. Keep the
+ordinary pool as a control and preserve the per-move search, the
+scoring schedule and both gates.
