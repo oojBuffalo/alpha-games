@@ -239,3 +239,87 @@ groups and smaller requests recover any of this time after including
 the CPU cost of encoding, collection and dispatch. Check the same
 search traces and complete calls before considering another production
 change.
+
+## Matching the same training games
+
+We compared two builds separately. **Pipes** used the original
+search. **Packets** used ordered replies, deferred expansion and
+local packet sockets. On each build, we compared two restores
+from the same snapshot. One ran scoring during training and the
+other ran training alone. Both used four actors on CPUs 0–7,
+seed 4096, the learner, batch 32 and the same timing code. Both
+scoring calls reproduced the same 42 pair records and 412,177
+requests and replies.
+
+The SHA-256 digests of the replay shards matched in all 1,608
+comparisons. The model version (0), game index, seed, plies,
+stored positions, simulations, leaf counts and the sequence of
+inference call types and widths also matched. The two runs can
+stop at different game indices for each actor.
+We matched all 969 games selected by the
+[three time windows](evaluation-search.md#where-the-training-time-goes).
+The last column counts positions evaluated by training actors in
+the middle window. See the [measurements](training-paired.json)
+for the game indices, input hashes, excluded run and timing sums.
+
+| Build | With scoring | Training alone | Shared games | Selected games | Positions during scoring |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Pipes | 806 | 804 | 804 | 496 | 1,094,346 |
+| Packets | 805 | 806 | 804 | 473 | 1,023,257 |
+
+We took only games that began and finished inside each window.
+We located those games in the training-only run by actor and game
+index. The two time columns give seconds per game. A positive
+change means the game took longer in the run with scoring.
+All 586 games during the scoring calls took longer.
+
+| Build | Window | Games | Training alone | With scoring | Mean change, ms | Median change, ms | Longer games |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Pipes | Before | 97 | 1.763 | 1.750 | -13.0 | -8.8 | 46 |
+| Pipes | During | 303 | 1.777 | 2.281 | 504.3 | 505.9 | 303 |
+| Pipes | After | 96 | 1.769 | 1.776 | 7.7 | 2.8 | 49 |
+| Packets | Before | 96 | 1.771 | 1.779 | 8.3 | 0.4 | 48 |
+| Packets | During | 283 | 1.779 | 2.275 | 496.5 | 495.0 | 283 |
+| Packets | After | 94 | 1.779 | 1.784 | 4.6 | 1.2 | 48 |
+
+### Where the additional time went
+
+All columns are changes in milliseconds per matched game. The
+first two measure elapsed time inside and outside inference.
+Actor CPU includes all threads. Inference CPU counts the calling
+thread. Other CPU is their difference. The final column measures
+elapsed time inside the graph read, a subset of inference that
+includes waiting for completion. CPU time can include polling.
+
+| Build | Window | Inference | Outside | Actor CPU | Inference CPU | Other CPU | Graph read |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Pipes | Before | -10.6 | -2.5 | -11.5 | -9.6 | -1.9 | -7.1 |
+| Pipes | During | 263.7 | 240.6 | 482.0 | 252.4 | 229.6 | 140.9 |
+| Pipes | After | 0.7 | 7.0 | 7.6 | 0.6 | 7.0 | -0.6 |
+| Packets | Before | 5.9 | 2.3 | 9.2 | 6.1 | 3.1 | 2.4 |
+| Packets | During | 271.7 | 224.8 | 478.4 | 261.9 | 216.5 | 154.2 |
+| Packets | After | 1.6 | 3.0 | 4.9 | 1.9 | 3.0 | 2.6 |
+
+During scoring, 47.7% of the additional time for pipes and
+45.3% for packets fell outside inference. Graph reads accounted
+for 27.9% and 31.1% respectively. Optimizing graph completion
+alone would leave much of the slowdown in place. The measurements
+include tracing and compare each build to its own control. Use the
+[untraced comparison](evaluation-search.md#training-loss) for
+the launch decision.
+
+### Excluded timing
+
+The first instrumented packet restore completed 805 training games and
+104 learner updates. It reproduced the scoring trace.
+More than 86 seconds after the call ended, each actor logged a
+completion with a wall timestamp earlier than its previous one.
+The reversals ranged from 18.47 to 111.67 ms.
+The monotonic game intervals stayed ordered. We retained the
+failure, excluded that run and repeated the full restore using
+the same snapshot and byte-identical driver.
+
+The comparison rejected 19 altered inputs on each build. Separate
+checks changed a model version and a replay array. Each removed only
+the affected game from the match. A copy compared with itself gave
+zero time differences in every window.
