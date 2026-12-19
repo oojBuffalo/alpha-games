@@ -1,0 +1,1264 @@
+{
+  "analysis": "41f3cef12b3c0bc49f407745222a9c00d53d26e14a18679ff6550953d1d52d6d",
+  "auditor": "e9f7fd3b1ad070ec28e4ffde4576580dce9eda045b03d385c54ad7efa7c43cee",
+  "bench_pairs_per_cell": 3,
+  "cases": [
+    {
+      "actor": "original",
+      "concurrent": {
+        "bench_seconds": 166.87214145599864,
+        "collect": 40.28565485498984,
+        "control": "8db44b6b043cacdb2a046653abe8a4b535198c6d40bc0fbe6c7bfaee8c71e6dd",
+        "cpu": 141.608127,
+        "crosscheck": 53,
+        "games_per_hour": 1812.165873593333,
+        "graph_replays": 91752,
+        "mean_leaves": 4.492239951172727,
+        "overall": 170.62721388599311,
+        "plain": 5,
+        "read": 71.01277573985863,
+        "read_wait_usec": 749.0867665010027,
+        "reply_usec": 1356.9490147353736,
+        "requests": 412177,
+        "rows_8": 319580,
+        "submit": 40.417448873005924,
+        "widths": {
+          "1": 20786,
+          "2": 14536,
+          "4": 13398,
+          "8": 43032
+        }
+      },
+      "cycles": {
+        "during": {
+          "actor_seconds": 653.680966,
+          "calls": 13385,
+          "columns": [
+            "cycle",
+            "prepare",
+            "network_call",
+            "read",
+            "other"
+          ],
+          "games": 207,
+          "games_per_actor_hour": 1140.0056583565874,
+          "leaves": 761181,
+          "mean_ms": [
+            3157.8791,
+            1091.3649,
+            423.9874,
+            552.6901,
+            1089.8367
+          ],
+          "sims": 818624,
+          "stored": 1783
+        },
+        "later": {
+          "actor_seconds": 228.598218,
+          "calls": 5699,
+          "columns": [
+            "cycle",
+            "prepare",
+            "network_call",
+            "read",
+            "other"
+          ],
+          "games": 88,
+          "games_per_actor_hour": 1385.8375746393613,
+          "leaves": 325309,
+          "mean_ms": [
+            2597.707,
+            894.0039,
+            368.418,
+            437.2384,
+            898.0466
+          ],
+          "sims": 350144,
+          "stored": 762
+        },
+        "prior": {
+          "actor_seconds": 227.401569,
+          "calls": 5898,
+          "columns": [
+            "cycle",
+            "prepare",
+            "network_call",
+            "read",
+            "other"
+          ],
+          "games": 91,
+          "games_per_actor_hour": 1440.6233054618897,
+          "leaves": 332232,
+          "mean_ms": [
+            2498.9183,
+            857.6146,
+            366.4926,
+            418.4236,
+            856.3875
+          ],
+          "sims": 358208,
+          "stored": 767
+        }
+      },
+      "inputs": {
+        "concurrent-spans.json": "baee0cf2023b8f48bd068c553f0a4908c8ee99ac65beefd43c1c5352ff4c419b",
+        "concurrent.json": "400b8b456f309c0058da01bbc05476b02d9e79244c87872085300ce2408ff607",
+        "driver.py": "aeb3f5152fb76cad14ca7d70874f633750bebdff5955d4200412e976da4a4919",
+        "inputs.json": "a788c16e1a8e81cf2043083d40a992cb8c57b64921e17f86a3a47801918d5c63",
+        "isolated-spans.json": "01a5298173c81f6d7932bfd97e451843258f350d895a47d9d40a6cc2a0029aaf",
+        "isolated.json": "cc8ea4aac44a096ea1672320a136541ff1d4cd056334f74dfa0d088d0435a050",
+        "training-spans.json": "8ac0e4a7436af3b869804aa90db745cbdbd970731e22adb24a1d9f09756a590b",
+        "training.json": "8aa214c2a3f76e44206d73a6971d0efbceeb9a301a18286cc98b44d2d5f8613a"
+      },
+      "isolated": {
+        "bench_seconds": 118.17358255699219,
+        "collect": 36.60294742300175,
+        "control": "8db44b6b043cacdb2a046653abe8a4b535198c6d40bc0fbe6c7bfaee8c71e6dd",
+        "cpu": 93.4987948,
+        "crosscheck": 54,
+        "games_per_hour": 2558.947553732324,
+        "graph_replays": 88495,
+        "mean_leaves": 4.657562574156732,
+        "overall": 120.71119034900039,
+        "plain": 6,
+        "read": 46.52068036512355,
+        "read_wait_usec": 511.53605288434375,
+        "reply_usec": 885.0499011243573,
+        "requests": 412177,
+        "rows_8": 325984,
+        "submit": 24.73893384108669,
+        "widths": {
+          "1": 17100,
+          "2": 18028,
+          "4": 10533,
+          "8": 42834
+        }
+      },
+      "margin_seconds": [
+        98.829865,
+        166.891807
+      ],
+      "name": "service-actor-profile-261217",
+      "new_games": 636,
+      "one_second_summaries": {
+        "during": {
+          "calls": 13610,
+          "cpu": 418.4636068000004,
+          "elapsed": 434.6845378652215,
+          "forward": 88.9814485173556,
+          "forward_cpu": 85.63557729999994,
+          "leaves": 774581,
+          "prep": 229.39186082377273,
+          "prep_cpu": 220.84296139999995,
+          "reply": 116.31122852409317,
+          "reply_cpu": 111.98506810000062
+        },
+        "later": {
+          "calls": 5881,
+          "cpu": 148.61705749999652,
+          "elapsed": 154.43792924663285,
+          "forward": 33.588561669836054,
+          "forward_cpu": 32.31589770000056,
+          "leaves": 336044,
+          "prep": 81.15336322407529,
+          "prep_cpu": 78.0992495999991,
+          "reply": 39.6960043527215,
+          "reply_cpu": 38.20191019999686
+        },
+        "prior": {
+          "calls": 6092,
+          "cpu": 149.26082979999995,
+          "elapsed": 155.05800625325355,
+          "forward": 34.586832496424904,
+          "forward_cpu": 33.28493309999957,
+          "leaves": 343563,
+          "prep": 80.99239492107881,
+          "prep_cpu": 77.96958650000025,
+          "reply": 39.478778835749836,
+          "reply_cpu": 38.006310200000186
+        }
+      },
+      "sections": {
+        "during": [
+          76359.448265,
+          76526.075479
+        ],
+        "later": [
+          76530.075479,
+          76590.075479
+        ],
+        "prior": [
+          76295.448265,
+          76355.448265
+        ]
+      },
+      "steps": 82,
+      "target": 646,
+      "traces": {
+        "0": {
+          "end": 163,
+          "sha256": "2fdd9683d303f26ed114c97db50d96a6a08bccfde5e3517bc80d551b9fbee282",
+          "start": 4
+        },
+        "1": {
+          "end": 165,
+          "sha256": "ab6e65cb43a101869ea3faab33314640bd417f2d7af266c80193f1324cbf4da4",
+          "start": 4
+        },
+        "2": {
+          "end": 162,
+          "sha256": "ee3f90fdd237575e0a3c9e95e454229173443561a20ab0e88aa7af7a1372e20b",
+          "start": 4
+        },
+        "3": {
+          "end": 162,
+          "sha256": "fb41220366c2403c869b3c991223d19de992e0d2ba1a79a1f6604ca6ba0babc7",
+          "start": 4
+        }
+      },
+      "usable": true
+    },
+    {
+      "actor": "blocking",
+      "concurrent": {
+        "bench_seconds": 179.069297198992,
+        "collect": 37.393890075036325,
+        "control": "8db44b6b043cacdb2a046653abe8a4b535198c6d40bc0fbe6c7bfaee8c71e6dd",
+        "cpu": 155.716317,
+        "crosscheck": 52,
+        "games_per_hour": 1688.7317073901056,
+        "graph_replays": 91353,
+        "mean_leaves": 4.5118605847645945,
+        "overall": 182.39014032200794,
+        "plain": 5,
+        "read": 87.8730132967903,
+        "read_wait_usec": 939.2475561831576,
+        "reply_usec": 1600.6090221448667,
+        "requests": 412177,
+        "rows_8": 320411,
+        "submit": 39.198324369150214,
+        "widths": {
+          "1": 20786,
+          "2": 13962,
+          "4": 13504,
+          "8": 43101
+        }
+      },
+      "inputs": {
+        "concurrent-spans.json": "2265b18bb469d7b8960d3a9003439296a170e6b6abc268263fda170baa691985",
+        "concurrent.json": "ed183bbeb78cff823a51fc8406e3550dffc881b09505d94c84b206205c1e249b",
+        "driver.py": "8e18aeb8bf2c1878e5040b6756409bd4749f9db3f4662dcadbb88965024f767b",
+        "inputs.json": "23a4cf4a24544b1fdf46f647429e58f596879b44898e3f316eef7f8277f772de",
+        "isolated-spans.json": "9ec5d645df3fb48324287659985a40565951f3782b285ad7db441ec8240c3349",
+        "isolated.json": "ab8b31421406e87f53c0deb80ddaa241261f14ef03e484d50665b0576efd7e99",
+        "training-spans.json": "a2323d589a638db6d4ffd61f2b6d0aad289351329e76cf03c704463a8f3776d1",
+        "training.json": "f07a3699453e3be335c348a2c699ad6c07212a9ec42e5fa40c9b17cfb854e2d6"
+      },
+      "isolated": {
+        "bench_seconds": 118.35237519600196,
+        "collect": 36.56417655121186,
+        "control": "8db44b6b043cacdb2a046653abe8a4b535198c6d40bc0fbe6c7bfaee8c71e6dd",
+        "cpu": 93.71776369999999,
+        "crosscheck": 53,
+        "games_per_hour": 2555.0818012667596,
+        "graph_replays": 88429,
+        "mean_leaves": 4.661050107996245,
+        "overall": 121.36100435900153,
+        "plain": 5,
+        "read": 45.80134934702073,
+        "read_wait_usec": 504.54510398172545,
+        "reply_usec": 891.964604371869,
+        "requests": 412177,
+        "rows_8": 325216,
+        "submit": 25.70907255182101,
+        "widths": {
+          "1": 16748,
+          "2": 18382,
+          "4": 10643,
+          "8": 42656
+        }
+      },
+      "margin_seconds": [
+        62.500305999999995,
+        45.020665
+      ],
+      "name": "service-blocking-costs-261217",
+      "new_games": 634,
+      "sections": {
+        "during": [
+          77771.652397,
+          77950.042537
+        ],
+        "later": [
+          77954.042537,
+          78014.042537
+        ],
+        "prior": [
+          77707.652397,
+          77767.652397
+        ]
+      },
+      "steps": 82,
+      "target": 646,
+      "traces": {
+        "0": {
+          "end": 164,
+          "sha256": "a4ec27b4e9c8a5b70c8b594148c3851c785f42c70b551bb3345f0a13328b6f52",
+          "start": 4
+        },
+        "1": {
+          "end": 163,
+          "sha256": "3b4c38e66a0da16a23dbdfa98b794e803b567351ea2c72d43fb62cb5ef625a80",
+          "start": 4
+        },
+        "2": {
+          "end": 160,
+          "sha256": "ff7e76972e7401e8583d217b58c2681da76c2a3d4361064ab4c97763d0897d5c",
+          "start": 4
+        },
+        "3": {
+          "end": 163,
+          "sha256": "7c5cdab3610dec4012b70ee8213eb6416b3d3cfe64da171789d7b8dcc32e2c28",
+          "start": 4
+        }
+      },
+      "usable": false
+    },
+    {
+      "actor": "legal",
+      "concurrent": {
+        "bench_seconds": 180.5822833590064,
+        "collect": 36.67254260998743,
+        "control": "8db44b6b043cacdb2a046653abe8a4b535198c6d40bc0fbe6c7bfaee8c71e6dd",
+        "cpu": 158.1058931,
+        "crosscheck": 53,
+        "games_per_hour": 1674.5828792009127,
+        "graph_replays": 92025,
+        "mean_leaves": 4.478880738929639,
+        "overall": 183.94014731700008,
+        "plain": 8,
+        "read": 89.07839577861887,
+        "read_wait_usec": 945.8345123607716,
+        "reply_usec": 1615.9649877750612,
+        "requests": 412177,
+        "rows_8": 321213,
+        "submit": 39.88339142325276,
+        "widths": {
+          "1": 21510,
+          "2": 14909,
+          "4": 12443,
+          "8": 43163
+        }
+      },
+      "inputs": {
+        "concurrent-spans.json": "39701a0b1a5cd2f7844b13562ba9e0313e1874a24cace667dea81a91166e3b87",
+        "concurrent.json": "6577d217542a458c131b3a649a0465beb0be62a9f66a34cf5489ffe0d048132d",
+        "driver.py": "0138b7c5ef5a8ba40e705ec20e3cd8d69af54fb1eaa2a9d9b347aef74c208a0e",
+        "inputs.json": "b788006a02788604c949b78fdd24ddfe4591d9606edeb7248a32918ab1991600",
+        "isolated-spans.json": "7d0b4c735509a27e8bd114bf941ce4f5ebd1bd20c44187d58d7458a5eb6cfead",
+        "isolated.json": "24ef35924cf20b77b9dccc8055b1a329d30600c4c3f72a5d83d224129cf51f82",
+        "training-spans.json": "0eaeb3936b1fb67e6037af0de9d6f005426c07775bb9bc5839f5a82634853e7b",
+        "training.json": "20af75826995a46cfb34e1c93be903fef1ac58da5652ed0a7317ad3d05f0d053"
+      },
+      "isolated": {
+        "bench_seconds": 119.20162954799889,
+        "collect": 36.977601642516674,
+        "control": "8db44b6b043cacdb2a046653abe8a4b535198c6d40bc0fbe6c7bfaee8c71e6dd",
+        "cpu": 93.9470259,
+        "crosscheck": 53,
+        "games_per_hour": 2536.8780707669157,
+        "graph_replays": 87997,
+        "mean_leaves": 4.683898314715274,
+        "overall": 121.85353727199254,
+        "plain": 8,
+        "read": 46.188943479792215,
+        "read_wait_usec": 507.84202870552406,
+        "reply_usec": 899.6905689966703,
+        "requests": 412177,
+        "rows_8": 325711,
+        "submit": 25.530251709220465,
+        "widths": {
+          "1": 16529,
+          "2": 17423,
+          "4": 11209,
+          "8": 42836
+        }
+      },
+      "margin_seconds": [
+        62.431747,
+        42.556461
+      ],
+      "name": "service-legal-costs-261217",
+      "new_games": 637,
+      "sections": {
+        "during": [
+          78212.832574,
+          78392.772721
+        ],
+        "later": [
+          78396.772721,
+          78456.772721
+        ],
+        "prior": [
+          78148.832574,
+          78208.832574
+        ]
+      },
+      "steps": 82,
+      "target": 646,
+      "traces": {
+        "0": {
+          "end": 163,
+          "sha256": "2fdd9683d303f26ed114c97db50d96a6a08bccfde5e3517bc80d551b9fbee282",
+          "start": 4
+        },
+        "1": {
+          "end": 167,
+          "sha256": "923b96198cddf124e1288dc7539937147587971a52d29d51c765f0ed1f7d3bec",
+          "start": 4
+        },
+        "2": {
+          "end": 161,
+          "sha256": "62a8d8f275d3aeebca19b6d8907cf0bb5f88300675ecd55a9b23bde6844d56a0",
+          "start": 4
+        },
+        "3": {
+          "end": 162,
+          "sha256": "fb41220366c2403c869b3c991223d19de992e0d2ba1a79a1f6604ca6ba0babc7",
+          "start": 4
+        }
+      },
+      "usable": false
+    },
+    {
+      "actor": "blocking",
+      "concurrent": {
+        "bench_seconds": 246.04777514700004,
+        "collect": 76.3257931140007,
+        "control": "8db44b6b043cacdb2a046653abe8a4b535198c6d40bc0fbe6c7bfaee8c71e6dd",
+        "cpu": 193.748042,
+        "crosscheck": 51,
+        "games_per_hour": 1229.029605406237,
+        "graph_replays": 100193,
+        "mean_leaves": 4.11380036529498,
+        "overall": 252.3716104429999,
+        "plain": 3,
+        "read": 79.50797629700048,
+        "read_wait_usec": 752.7599932130987,
+        "reply_usec": 1467.7130637868913,
+        "requests": 412177,
+        "rows_8": 292051,
+        "submit": 65.98449568799242,
+        "widths": {
+          "1": 22138,
+          "2": 18558,
+          "4": 17939,
+          "8": 41558
+        }
+      },
+      "cycles": {
+        "during": {
+          "actor_seconds": 983.242952,
+          "calls": 22985,
+          "columns": [
+            "cycle",
+            "prepare",
+            "network_call",
+            "read",
+            "other"
+          ],
+          "games": 356,
+          "games_per_actor_hour": 1303.4418374351085,
+          "leaves": 1309341,
+          "mean_ms": [
+            2761.9184,
+            468.9775,
+            113.438,
+            547.4951,
+            1632.0078
+          ],
+          "sims": 1409600,
+          "stored": 3074
+        },
+        "later": {
+          "actor_seconds": 230.651284,
+          "calls": 6919,
+          "columns": [
+            "cycle",
+            "prepare",
+            "network_call",
+            "read",
+            "other"
+          ],
+          "games": 107,
+          "games_per_actor_hour": 1670.0535688325065,
+          "leaves": 394773,
+          "mean_ms": [
+            2155.6195,
+            364.3344,
+            95.3967,
+            432.61,
+            1263.2785
+          ],
+          "sims": 426432,
+          "stored": 921
+        },
+        "prior": {
+          "actor_seconds": 229.741203,
+          "calls": 6900,
+          "columns": [
+            "cycle",
+            "prepare",
+            "network_call",
+            "read",
+            "other"
+          ],
+          "games": 108,
+          "games_per_actor_hour": 1692.3390098205414,
+          "leaves": 389956,
+          "mean_ms": [
+            2127.2334,
+            364.1737,
+            110.3445,
+            402.4603,
+            1250.2549
+          ],
+          "sims": 420032,
+          "stored": 888
+        }
+      },
+      "inputs": {
+        "concurrent-spans.json": "eb215ec3a05f20f9874d4d2bbddcca4063a65544588213c23fbbe7bc1e3371a9",
+        "concurrent.json": "94e8581ccc8ac50ec2b0e0d4857edceeba2610813b31514c80f76b0a1f6a213c",
+        "driver.py": "6e981623b9a828fc3f03c4919e6465c16ca4777fbfb7a2ea432c650362a8eb18",
+        "inputs.json": "f11cbeef0d197d98dcf41d5eb68e236a907c271c3a90e7b6ac760c2b43332fb8",
+        "isolated-spans.json": "1ae173eeb7d9f6a242072e6964013a5ea23c20af2442cbe521d1957abedb011e",
+        "isolated.json": "fb88ad26db6d7c0dbb2e413dff3f6e49728b734f68147bfede8c1ce58d990688",
+        "training-spans.json": "d4ab6620c301a4b47489ef1830dc5f9de972d24e868cf953c9b2d3e132b594bb",
+        "training.json": "884f59e5125aa5156836567d5ad145b1128d0b5a457f20d61ce58075e1c12a0d"
+      },
+      "isolated": {
+        "bench_seconds": 136.544533612,
+        "collect": 41.08198958895639,
+        "control": "8db44b6b043cacdb2a046653abe8a4b535198c6d40bc0fbe6c7bfaee8c71e6dd",
+        "cpu": 110.7691035,
+        "crosscheck": 53,
+        "games_per_hour": 2214.6620739815835,
+        "graph_replays": 96698,
+        "mean_leaves": 4.2624563072659205,
+        "overall": 139.41134685100008,
+        "plain": 6,
+        "read": 47.48676146799346,
+        "read_wait_usec": 468.4874868146187,
+        "reply_usec": 909.8241121843265,
+        "requests": 412177,
+        "rows_8": 321264,
+        "submit": 34.85371712503024,
+        "widths": {
+          "1": 26945,
+          "2": 17814,
+          "4": 8621,
+          "8": 43318
+        }
+      },
+      "margin_seconds": [
+        86.912056,
+        162.320582
+      ],
+      "name": "service-blocking-long-261219",
+      "new_games": 857,
+      "one_second_summaries": {
+        "during": {
+          "calls": 23111,
+          "cpu": 398.14923799999553,
+          "elapsed": 404.197524146001,
+          "forward": 40.69587158798322,
+          "forward_cpu": 40.05283669999514,
+          "leaves": 1316162,
+          "prep": 167.8056017830164,
+          "prep_cpu": 165.36121790000277,
+          "reply": 195.69605077500137,
+          "reply_cpu": 192.7351833999979
+        },
+        "later": {
+          "calls": 7079,
+          "cpu": 95.49480659999989,
+          "elapsed": 97.74725587099363,
+          "forward": 10.384015908000606,
+          "forward_cpu": 10.128549000000135,
+          "leaves": 404036,
+          "prep": 39.95715363399813,
+          "prep_cpu": 39.05028900000099,
+          "reply": 47.40608632899489,
+          "reply_cpu": 46.31596859999877
+        },
+        "prior": {
+          "calls": 7085,
+          "cpu": 95.0241620999999,
+          "elapsed": 97.36625596900421,
+          "forward": 12.325718900999505,
+          "forward_cpu": 12.003469700000139,
+          "leaves": 400501,
+          "prep": 40.38338812400673,
+          "prep_cpu": 39.413503000000084,
+          "reply": 44.65714894399798,
+          "reply_cpu": 43.60718939999968
+        }
+      },
+      "sections": {
+        "during": [
+          587.325577,
+          835.697187
+        ],
+        "later": [
+          839.697187,
+          899.697187
+        ],
+        "prior": [
+          523.325577,
+          583.325577
+        ]
+      },
+      "steps": 111,
+      "target": 866,
+      "traces": {
+        "0": {
+          "end": 219,
+          "sha256": "a7fab8c0da5cb79818b123e68e2134e0e354813c803ee833166197d024c504fa",
+          "start": 4
+        },
+        "1": {
+          "end": 222,
+          "sha256": "49aaf99ddc7a854d3e9af58c47e2c3d6ec6e3326a3ea22b08efa93a82da7ecb8",
+          "start": 4
+        },
+        "2": {
+          "end": 215,
+          "sha256": "ac292259bc7b2a8c7f0c6ff07d97bfcba96bd3989403a457c95e986b2d8c5cf7",
+          "start": 4
+        },
+        "3": {
+          "end": 217,
+          "sha256": "d14eca61daf3bdd83b4c02d049d4a33875300c2cfd681f687d9bd9a3e7b79f97",
+          "start": 4
+        }
+      },
+      "usable": true
+    },
+    {
+      "actor": "legal",
+      "concurrent": {
+        "bench_seconds": 222.77304122600003,
+        "collect": 62.81518995095621,
+        "control": "8db44b6b043cacdb2a046653abe8a4b535198c6d40bc0fbe6c7bfaee8c71e6dd",
+        "cpu": 178.40663890000002,
+        "crosscheck": 52,
+        "games_per_hour": 1357.4353446709001,
+        "graph_replays": 97025,
+        "mean_leaves": 4.248101004895646,
+        "overall": 226.83177431000013,
+        "plain": 5,
+        "read": 84.91222438502905,
+        "read_wait_usec": 836.4873486214893,
+        "reply_usec": 1496.313465601649,
+        "requests": 412177,
+        "rows_8": 305760,
+        "submit": 54.455677787004106,
+        "widths": {
+          "1": 21169,
+          "2": 18888,
+          "4": 14273,
+          "8": 42695
+        }
+      },
+      "cycles": {
+        "during": {
+          "actor_seconds": 881.187833,
+          "calls": 23403,
+          "columns": [
+            "cycle",
+            "prepare",
+            "network_call",
+            "read",
+            "other"
+          ],
+          "games": 363,
+          "games_per_actor_hour": 1482.9982338169666,
+          "leaves": 1332496,
+          "mean_ms": [
+            2427.5147,
+            399.466,
+            95.6722,
+            542.6182,
+            1389.7582
+          ],
+          "sims": 1434752,
+          "stored": 3122
+        },
+        "later": {
+          "actor_seconds": 229.655684,
+          "calls": 8042,
+          "columns": [
+            "cycle",
+            "prepare",
+            "network_call",
+            "read",
+            "other"
+          ],
+          "games": 125,
+          "games_per_actor_hour": 1959.4550945231558,
+          "leaves": 460016,
+          "mean_ms": [
+            1837.2455,
+            304.9588,
+            80.9881,
+            400.452,
+            1050.8466
+          ],
+          "sims": 496128,
+          "stored": 1073
+        },
+        "prior": {
+          "actor_seconds": 231.487407,
+          "calls": 8114,
+          "columns": [
+            "cycle",
+            "prepare",
+            "network_call",
+            "read",
+            "other"
+          ],
+          "games": 127,
+          "games_per_actor_hour": 1975.0534421079763,
+          "leaves": 460217,
+          "mean_ms": [
+            1822.7355,
+            302.8353,
+            87.6634,
+            393.4556,
+            1038.7811
+          ],
+          "sims": 494272,
+          "stored": 1045
+        }
+      },
+      "inputs": {
+        "concurrent-spans.json": "c6128bd1875903aa6ddc62bda47563a89410a0cd972e52ce67ccd2569b08695c",
+        "concurrent.json": "c3d637c7c2f17251292cffc7f62a0b654ad4a60dd2e2de7e901e390374af8434",
+        "driver.py": "391b62ad0ceab49b4fd1e34ed40d9ac77c61ca9b36c448ead116af9bec8abf7f",
+        "inputs.json": "3fd821fa3a3ca2db7a1cf216cd0059478ab39d6c86037b9ad809f0547aa614a6",
+        "isolated-spans.json": "1bf111aa915c0114f245a29c2cea944529e06ff1afe7369c9e7aa013dd3732c9",
+        "isolated.json": "7ff2d8a41a348da3b215493af5b3a26d0dc218dc435aec690f3c216bb6142c52",
+        "training-spans.json": "6b18e5d6e916e3819d3df0a01605a39057095372c95be0c0c996dc91966344ce",
+        "training.json": "ac3f8fb7749356381fd7ed1c90a9cd4d0c864a21b172d2a62fdfcfcc9bc7fd46"
+      },
+      "isolated": {
+        "bench_seconds": 136.0000377529998,
+        "collect": 42.06122487506809,
+        "control": "8db44b6b043cacdb2a046653abe8a4b535198c6d40bc0fbe6c7bfaee8c71e6dd",
+        "cpu": 108.049931,
+        "crosscheck": 54,
+        "games_per_hour": 2223.5287945229256,
+        "graph_replays": 90931,
+        "mean_leaves": 4.532766603248617,
+        "overall": 138.77391925200004,
+        "plain": 8,
+        "read": 48.32233576496537,
+        "read_wait_usec": 510.5397389229196,
+        "reply_usec": 937.2481661919477,
+        "requests": 412177,
+        "rows_8": 321292,
+        "submit": 32.917611003034835,
+        "widths": {
+          "1": 17892,
+          "2": 19240,
+          "4": 10692,
+          "8": 43107
+        }
+      },
+      "margin_seconds": [
+        77.413989,
+        139.859536
+      ],
+      "name": "service-legal-long-261219",
+      "new_games": 854,
+      "one_second_summaries": {
+        "during": {
+          "calls": 23634,
+          "cpu": 371.3898350999975,
+          "elapsed": 379.60136252101233,
+          "forward": 35.0728866619952,
+          "forward_cpu": 34.22245120000076,
+          "leaves": 1345429,
+          "prep": 146.10132767101823,
+          "prep_cpu": 142.9923169999977,
+          "reply": 198.4271481879989,
+          "reply_cpu": 194.17506689999863
+        },
+        "later": {
+          "calls": 8255,
+          "cpu": 98.78046129999916,
+          "elapsed": 100.98070991399572,
+          "forward": 10.352050887992846,
+          "forward_cpu": 10.104570700000181,
+          "leaves": 472225,
+          "prep": 39.16191975400011,
+          "prep_cpu": 38.312991300000874,
+          "reply": 51.46673927200277,
+          "reply_cpu": 50.362899299998105
+        },
+        "prior": {
+          "calls": 8276,
+          "cpu": 99.63593260000012,
+          "elapsed": 101.61852557399061,
+          "forward": 11.527831093022314,
+          "forward_cpu": 11.285299200000097,
+          "leaves": 468880,
+          "prep": 39.21931877598854,
+          "prep_cpu": 38.45685410000006,
+          "reply": 50.871375704979755,
+          "reply_cpu": 49.8937793
+        }
+      },
+      "sections": {
+        "during": [
+          1246.626063,
+          1469.457837
+        ],
+        "later": [
+          1473.457837,
+          1533.457837
+        ],
+        "prior": [
+          1182.626063,
+          1242.626063
+        ]
+      },
+      "steps": 111,
+      "target": 866,
+      "traces": {
+        "0": {
+          "end": 218,
+          "sha256": "10b74499904fe23f0957a72bb816ec4fa19feb503b92e0506c5518354d091e43",
+          "start": 4
+        },
+        "1": {
+          "end": 221,
+          "sha256": "9c9093801eb07586a4c3f7550c15ab66d5e7db9b9305f71ae335a8e939020e0f",
+          "start": 4
+        },
+        "2": {
+          "end": 215,
+          "sha256": "ac292259bc7b2a8c7f0c6ff07d97bfcba96bd3989403a457c95e986b2d8c5cf7",
+          "start": 4
+        },
+        "3": {
+          "end": 216,
+          "sha256": "faa59802396870e6ca2874bfcefe7e7ac10211c58684e284711cc724c7f93163",
+          "start": 4
+        }
+      },
+      "usable": true
+    }
+  ],
+  "cells": 14,
+  "comparison": {
+    "0-3": {
+      "during": {
+        "a": {
+          "actor_seconds": 645.508611,
+          "calls": 13200,
+          "columns": [
+            "cycle",
+            "prepare",
+            "network_call",
+            "read",
+            "other"
+          ],
+          "games": 204,
+          "games_per_actor_hour": 1137.7075185136455,
+          "leaves": 750951,
+          "mean_ms": [
+            3164.2579,
+            1093.8719,
+            424.6309,
+            553.6906,
+            1092.0644
+          ],
+          "sims": 807296,
+          "stored": 1760
+        },
+        "b": {
+          "actor_seconds": 595.178619,
+          "calls": 13200,
+          "columns": [
+            "cycle",
+            "prepare",
+            "network_call",
+            "read",
+            "other"
+          ],
+          "games": 204,
+          "games_per_actor_hour": 1233.9152929147813,
+          "leaves": 750951,
+          "mean_ms": [
+            2917.5423,
+            501.8568,
+            123.8201,
+            552.0573,
+            1739.808
+          ],
+          "sims": 807296,
+          "stored": 1760
+        },
+        "game_set": "b18b57bb906b12f27dbfa332e78b941fb1e23d2943202a750fd634d2409973f8",
+        "games": 204
+      },
+      "prior": {
+        "a": {
+          "actor_seconds": 227.401569,
+          "calls": 5898,
+          "columns": [
+            "cycle",
+            "prepare",
+            "network_call",
+            "read",
+            "other"
+          ],
+          "games": 91,
+          "games_per_actor_hour": 1440.6233054618897,
+          "leaves": 332232,
+          "mean_ms": [
+            2498.9183,
+            857.6146,
+            366.4926,
+            418.4236,
+            856.3875
+          ],
+          "sims": 358208,
+          "stored": 767
+        },
+        "b": {
+          "actor_seconds": 194.740631,
+          "calls": 5898,
+          "columns": [
+            "cycle",
+            "prepare",
+            "network_call",
+            "read",
+            "other"
+          ],
+          "games": 91,
+          "games_per_actor_hour": 1682.2375398383092,
+          "leaves": 332232,
+          "mean_ms": [
+            2140.0069,
+            364.8692,
+            111.4222,
+            407.0995,
+            1256.616
+          ],
+          "sims": 358208,
+          "stored": 767
+        },
+        "game_set": "617997c70abcfad8b289fa8267a9c6f7c076e5f8d27ab3589416a398016e520a",
+        "games": 91
+      }
+    },
+    "0-4": {
+      "during": {
+        "a": {
+          "actor_seconds": 617.578547,
+          "calls": 12636,
+          "columns": [
+            "cycle",
+            "prepare",
+            "network_call",
+            "read",
+            "other"
+          ],
+          "games": 196,
+          "games_per_actor_hour": 1142.5267335265778,
+          "leaves": 719063,
+          "mean_ms": [
+            3150.911,
+            1090.4059,
+            423.1493,
+            551.2122,
+            1086.1436
+          ],
+          "sims": 773056,
+          "stored": 1680
+        },
+        "b": {
+          "actor_seconds": 472.980679,
+          "calls": 12636,
+          "columns": [
+            "cycle",
+            "prepare",
+            "network_call",
+            "read",
+            "other"
+          ],
+          "games": 196,
+          "games_per_actor_hour": 1491.8156942305036,
+          "leaves": 719063,
+          "mean_ms": [
+            2413.1667,
+            397.2421,
+            95.0332,
+            541.5211,
+            1379.3704
+          ],
+          "sims": 773056,
+          "stored": 1680
+        },
+        "game_set": "b6522483baec2e7ef79f1962a7264287a64a252f38ea29e5ce74fcbaa932c86b",
+        "games": 196
+      },
+      "prior": {
+        "a": {
+          "actor_seconds": 227.401569,
+          "calls": 5898,
+          "columns": [
+            "cycle",
+            "prepare",
+            "network_call",
+            "read",
+            "other"
+          ],
+          "games": 91,
+          "games_per_actor_hour": 1440.6233054618897,
+          "leaves": 332232,
+          "mean_ms": [
+            2498.9183,
+            857.6146,
+            366.4926,
+            418.4236,
+            856.3875
+          ],
+          "sims": 358208,
+          "stored": 767
+        },
+        "b": {
+          "actor_seconds": 166.009915,
+          "calls": 5898,
+          "columns": [
+            "cycle",
+            "prepare",
+            "network_call",
+            "read",
+            "other"
+          ],
+          "games": 91,
+          "games_per_actor_hour": 1973.3761082884716,
+          "leaves": 332232,
+          "mean_ms": [
+            1824.2848,
+            302.4632,
+            87.2423,
+            394.3085,
+            1040.2708
+          ],
+          "sims": 358208,
+          "stored": 767
+        },
+        "game_set": "617997c70abcfad8b289fa8267a9c6f7c076e5f8d27ab3589416a398016e520a",
+        "games": 91
+      }
+    },
+    "3-4": {
+      "during": {
+        "a": {
+          "actor_seconds": 955.061052,
+          "calls": 22355,
+          "columns": [
+            "cycle",
+            "prepare",
+            "network_call",
+            "read",
+            "other"
+          ],
+          "games": 347,
+          "games_per_actor_hour": 1307.9792096893088,
+          "leaves": 1273510,
+          "mean_ms": [
+            2752.3373,
+            466.8467,
+            113.0973,
+            547.5532,
+            1624.8401
+          ],
+          "sims": 1371136,
+          "stored": 2983
+        },
+        "b": {
+          "actor_seconds": 846.82811,
+          "calls": 22355,
+          "columns": [
+            "cycle",
+            "prepare",
+            "network_call",
+            "read",
+            "other"
+          ],
+          "games": 347,
+          "games_per_actor_hour": 1475.1517872971883,
+          "leaves": 1273510,
+          "mean_ms": [
+            2440.4268,
+            402.144,
+            95.7863,
+            543.4822,
+            1399.0144
+          ],
+          "sims": 1371136,
+          "stored": 2983
+        },
+        "game_set": "a09f1132a9246d478400b7c7ee545919de32785a981099ea8f61e727ac4746ab",
+        "games": 347
+      },
+      "later": {
+        "a": {
+          "actor_seconds": 195.45291,
+          "calls": 5747,
+          "columns": [
+            "cycle",
+            "prepare",
+            "network_call",
+            "read",
+            "other"
+          ],
+          "games": 89,
+          "games_per_actor_hour": 1639.269530445978,
+          "leaves": 327904,
+          "mean_ms": [
+            2196.1001,
+            372.0294,
+            96.4739,
+            436.9834,
+            1290.6134
+          ],
+          "sims": 355264,
+          "stored": 767
+        },
+        "b": {
+          "actor_seconds": 164.243651,
+          "calls": 5747,
+          "columns": [
+            "cycle",
+            "prepare",
+            "network_call",
+            "read",
+            "other"
+          ],
+          "games": 89,
+          "games_per_actor_hour": 1950.760337153002,
+          "leaves": 327904,
+          "mean_ms": [
+            1845.4343,
+            305.4137,
+            82.1145,
+            402.2494,
+            1055.6567
+          ],
+          "sims": 355264,
+          "stored": 767
+        },
+        "game_set": "cddd9ca50e9cf5406b1e44e2791f634709f7d803ce7fe334daade0fe8ca3cd46",
+        "games": 89
+      },
+      "prior": {
+        "a": {
+          "actor_seconds": 229.741203,
+          "calls": 6900,
+          "columns": [
+            "cycle",
+            "prepare",
+            "network_call",
+            "read",
+            "other"
+          ],
+          "games": 108,
+          "games_per_actor_hour": 1692.3390098205414,
+          "leaves": 389956,
+          "mean_ms": [
+            2127.2334,
+            364.1737,
+            110.3445,
+            402.4603,
+            1250.2549
+          ],
+          "sims": 420032,
+          "stored": 888
+        },
+        "b": {
+          "actor_seconds": 195.553341,
+          "calls": 6900,
+          "columns": [
+            "cycle",
+            "prepare",
+            "network_call",
+            "read",
+            "other"
+          ],
+          "games": 108,
+          "games_per_actor_hour": 1988.2043334662333,
+          "leaves": 389956,
+          "mean_ms": [
+            1810.6791,
+            300.408,
+            86.6839,
+            390.8502,
+            1032.7369
+          ],
+          "sims": 420032,
+          "stored": 888
+        },
+        "game_set": "62d7ef40da890a2b35aa4793944c7ae239a2ac11ad39a8bd2ba835e204e4b783",
+        "games": 108
+      }
+    }
+  },
+  "eval_cpu_ids": [
+    8,
+    9,
+    10,
+    11
+  ],
+  "head": "4c144565486f466ec4ee7d60be9ea3e77c2e50e5",
+  "member": 3,
+  "pairs_per_worker": 12,
+  "records_sha256": "49e87809e5b21997c6890227d61a9cbd2dc7d093a0b5a52f3417ef3662aecdea",
+  "restore": "da878d940dc07341a3d14a01564f5dd1e29c1c9c4260737b1004d806badfb1d4",
+  "simulations": 512,
+  "threads": 1,
+  "training_cpu_ids": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+  ],
+  "unique_games": {
+    "actor_skips": 1177,
+    "adjacent": 2407,
+    "adjacent_skips": 85,
+    "fast": 16773,
+    "full": 1714,
+    "games": 857,
+    "grid_actions": 35120,
+    "grid_positions": 107,
+    "legal_actions": 2309592,
+    "mid": 5588,
+    "played": 24075,
+    "stored": 7302,
+    "terminal_scores": 206,
+    "visits": 2349528,
+    "zero_visits": 903957
+  },
+  "workers": 2
+}

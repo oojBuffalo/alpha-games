@@ -1,0 +1,393 @@
+{
+  "control": "4c144565486f466ec4ee7d60be9ea3e77c2e50e5",
+  "control_driver": "15d551b456e2b4520a6276e261ec827b9f7c46521a434fb79508cc0ea2c0541b",
+  "game_ledgers_sha256": "dd4041e11a5fb59ab02346ef2f50174a4ffbe7fa396eae101561cc1549e95187",
+  "gpu": "NVIDIA GeForce RTX 4060 Ti",
+  "head": "a6cff62d29f2c1301d6bf45ae3f2fcc6b33f7dae",
+  "installed_driver": "fcd58bcf71d415ce514d92f37d5e24b1193e59c1bd85b8c8143a5c54e002eac2",
+  "median_us": {
+    "installed": {
+      "0": {
+        "faster_installed": 6,
+        "installed": 965.4676,
+        "original": 6575.0572
+      },
+      "1": {
+        "faster_installed": 6,
+        "installed": 919.4659,
+        "original": 5722.0467
+      },
+      "32": {
+        "faster_installed": 6,
+        "installed": 7284.0768,
+        "original": 15441.0595
+      },
+      "64": {
+        "faster_installed": 6,
+        "installed": 15717.2852,
+        "original": 26799.8772
+      }
+    },
+    "probe": {
+      "0": {
+        "blocking": 759.9622,
+        "faster_blocking": 1,
+        "legal": 763.0083
+      },
+      "1": {
+        "blocking": 689.6398,
+        "faster_blocking": 3,
+        "legal": 748.4832
+      },
+      "32": {
+        "blocking": 6561.4176,
+        "faster_blocking": 6,
+        "legal": 6811.9819
+      },
+      "64": {
+        "blocking": 13554.0231,
+        "faster_blocking": 6,
+        "legal": 14431.2301
+      }
+    }
+  },
+  "models": {
+    "corrected-0": {
+      "checkpoint": "0ed10d104bf666e302110ffcfdc010aa7795d79b9195467ed187e80c7f0b9796",
+      "counts": {
+        "batches": 266,
+        "game_logits": 4445753,
+        "game_positions": 14848,
+        "games": 4,
+        "plies": 119,
+        "retained": 32,
+        "simulations": 15808,
+        "walk_logits": 741892,
+        "walk_rows": 3010
+      },
+      "games_sha256": "d7aac0cfa8c96318a490066d8b11b82903a9ad3561e88bd5298d283c2e2a4a58",
+      "installed_median_us": {
+        "0": {
+          "installed": 1146.376,
+          "original": 7221.3292
+        },
+        "1": {
+          "installed": 976.8161,
+          "original": 5538.5446
+        },
+        "32": {
+          "installed": 7544.416,
+          "original": 15376.7209
+        },
+        "64": {
+          "installed": 15494.7542,
+          "original": 26151.3569
+        }
+      },
+      "probe_median_us": {
+        "0": {
+          "blocking": 776.2461,
+          "legal": 808.9274
+        },
+        "1": {
+          "blocking": 670.3942,
+          "legal": 695.1749
+        },
+        "32": {
+          "blocking": 7172.2439,
+          "legal": 7500.2931
+        },
+        "64": {
+          "blocking": 13403.7234,
+          "legal": 14418.4012
+        }
+      },
+      "walk_sha256": "c44b3829065e9e4b8084cbbb5655640f18aab891becc69f8a9e356121dc98cb2"
+    },
+    "corrected-1": {
+      "checkpoint": "959c18023c6588fe67e135c3ae6ff556770b0354833d70049231582a71d9818d",
+      "counts": {
+        "batches": 277,
+        "game_logits": 4063912,
+        "game_positions": 14150,
+        "games": 4,
+        "plies": 116,
+        "retained": 32,
+        "simulations": 15616,
+        "walk_logits": 741892,
+        "walk_rows": 3010
+      },
+      "games_sha256": "2413fde5152794f5b877fb230f56d0fde028b1070f9afc2deb28aa7124b3d97e",
+      "installed_median_us": {
+        "0": {
+          "installed": 1006.213,
+          "original": 6334.2421
+        },
+        "1": {
+          "installed": 1279.0695,
+          "original": 8936.9825
+        },
+        "32": {
+          "installed": 8623.6866,
+          "original": 19325.0737
+        },
+        "64": {
+          "installed": 18681.9262,
+          "original": 32036.3233
+        }
+      },
+      "probe_median_us": {
+        "0": {
+          "blocking": 727.7123,
+          "legal": 724.979
+        },
+        "1": {
+          "blocking": 694.5539,
+          "legal": 690.8205
+        },
+        "32": {
+          "blocking": 5174.5497,
+          "legal": 5223.3691
+        },
+        "64": {
+          "blocking": 13612.7946,
+          "legal": 14444.0589
+        }
+      },
+      "walk_sha256": "5821b76913c65dfa51e1845a09d07590c38692bea90e608e0aa7e5b14eef7678"
+    },
+    "corrected-2": {
+      "checkpoint": "ddb16322cc626401d07af3ac1b041b1eba3ab5cc27113f8ff92ed89c3ebe1556",
+      "counts": {
+        "batches": 270,
+        "game_logits": 4284495,
+        "game_positions": 14331,
+        "games": 4,
+        "plies": 116,
+        "retained": 33,
+        "simulations": 15808,
+        "walk_logits": 741892,
+        "walk_rows": 3010
+      },
+      "games_sha256": "fa59c7906d6381c7c4a93d2992b5d70911fa10729073bda960d0526aaeb074ac",
+      "installed_median_us": {
+        "0": {
+          "installed": 924.7222,
+          "original": 7638.8126
+        },
+        "1": {
+          "installed": 900.8377,
+          "original": 5943.7222
+        },
+        "32": {
+          "installed": 7023.7377,
+          "original": 15505.3981
+        },
+        "64": {
+          "installed": 15939.8162,
+          "original": 27291.0108
+        }
+      },
+      "probe_median_us": {
+        "0": {
+          "blocking": 811.0206,
+          "legal": 785.8054
+        },
+        "1": {
+          "blocking": 684.7257,
+          "legal": 747.5541
+        },
+        "32": {
+          "blocking": 7484.7009,
+          "legal": 7657.3203
+        },
+        "64": {
+          "blocking": 13495.2516,
+          "legal": 14305.8103
+        }
+      },
+      "walk_sha256": "320b6e9f0fd7dfaf18d084afe32da29dd53584a7dc7c69b65f6820abdbb97ee9"
+    },
+    "corrected-3": {
+      "checkpoint": "011056c6f0335de018a101445d7c7d036208b6a6db7d36056b0f69055efff935",
+      "counts": {
+        "batches": 268,
+        "game_logits": 3995224,
+        "game_positions": 14292,
+        "games": 4,
+        "plies": 117,
+        "retained": 33,
+        "simulations": 15872,
+        "walk_logits": 741892,
+        "walk_rows": 3010
+      },
+      "games_sha256": "cb8df4a711b26ee5b9ee02f1498c92738d12c200638cbbbbbc22ec35275a2ef6",
+      "installed_median_us": {
+        "0": {
+          "installed": 1090.9347,
+          "original": 6584.0733
+        },
+        "1": {
+          "installed": 938.094,
+          "original": 5490.5396
+        },
+        "32": {
+          "installed": 6475.9021,
+          "original": 15151.4264
+        },
+        "64": {
+          "installed": 16243.9858,
+          "original": 26922.2163
+        }
+      },
+      "probe_median_us": {
+        "0": {
+          "blocking": 1037.5907,
+          "legal": 878.5947
+        },
+        "1": {
+          "blocking": 751.249,
+          "legal": 749.8029
+        },
+        "32": {
+          "blocking": 7381.3604,
+          "legal": 7440.695
+        },
+        "64": {
+          "blocking": 13659.9946,
+          "legal": 14505.7846
+        }
+      },
+      "walk_sha256": "464b7b9a2b5803f46d919718b9de125c6cc28b30adfbfc3b43eabb659bb763f9"
+    },
+    "october-1": {
+      "checkpoint": "5184ba808cdd5801eb1210ac46d966e4d5f8ab546ba9a25190da31896cdf2c4d",
+      "counts": {
+        "batches": 286,
+        "game_logits": 4058620,
+        "game_positions": 13711,
+        "games": 4,
+        "plies": 116,
+        "retained": 33,
+        "simulations": 15808,
+        "walk_logits": 741892,
+        "walk_rows": 3010
+      },
+      "games_sha256": "404ccb697931bc1f4fb09753025ad3c2768f85325a9bec46a343b5f0682dcc13",
+      "installed_median_us": {
+        "0": {
+          "installed": 766.4975,
+          "original": 6566.0411
+        },
+        "1": {
+          "installed": 841.1125,
+          "original": 5748.1618
+        },
+        "32": {
+          "installed": 7688.5959,
+          "original": 15850.4628
+        },
+        "64": {
+          "installed": 15119.61,
+          "original": 25829.5025
+        }
+      },
+      "probe_median_us": {
+        "0": {
+          "blocking": 733.2032,
+          "legal": 728.3389
+        },
+        "1": {
+          "blocking": 804.7418,
+          "legal": 776.806
+        },
+        "32": {
+          "blocking": 5950.5913,
+          "legal": 6183.2689
+        },
+        "64": {
+          "blocking": 13708.4056,
+          "legal": 14513.7506
+        }
+      },
+      "walk_sha256": "df940d9415b5f8201f998f55e116a2751cc84e9df812a188ad9a6d7429420287"
+    },
+    "october-2": {
+      "checkpoint": "88f8955cf6e9aa6b300adb563c4f844dfe6420e06ad6b7db51096bf0a132e5c4",
+      "counts": {
+        "batches": 259,
+        "game_logits": 4021995,
+        "game_positions": 14050,
+        "games": 4,
+        "plies": 112,
+        "retained": 31,
+        "simulations": 15168,
+        "walk_logits": 741892,
+        "walk_rows": 3010
+      },
+      "games_sha256": "3221f87fb73f81ce982e4ac56e140abd34b96fa6590d6bfcce8cbc28ed468c4f",
+      "installed_median_us": {
+        "0": {
+          "installed": 747.3062,
+          "original": 6507.6318
+        },
+        "1": {
+          "installed": 872.4008,
+          "original": 5695.9317
+        },
+        "32": {
+          "installed": 6386.7364,
+          "original": 14863.1045
+        },
+        "64": {
+          "installed": 15279.718,
+          "original": 26677.5382
+        }
+      },
+      "probe_median_us": {
+        "0": {
+          "blocking": 743.6783,
+          "legal": 740.2112
+        },
+        "1": {
+          "blocking": 683.2359,
+          "legal": 749.4123
+        },
+        "32": {
+          "blocking": 5182.7963,
+          "legal": 5229.6421
+        },
+        "64": {
+          "blocking": 13440.2239,
+          "legal": 14395.0583
+        }
+      },
+      "walk_sha256": "214b9069b427e06cd74ab28c9c15b2d99f94f09db99b984087edfbe3ac83d48e"
+    }
+  },
+  "probe_driver": "b78ce92276b41a0d66803eb333d66e2450edf8912cce0d516a40b7f8345d3d0b",
+  "profile": "7db7be033327c1ff6691766d636d9c5339fd2a292b286b2002a5df900ec433fc",
+  "prototypes": [
+    "original",
+    "packed",
+    "pinned",
+    "bytes",
+    "joined",
+    "graph",
+    "compact",
+    "legal",
+    "blocking"
+  ],
+  "torch": "2.13.0+cu130",
+  "total": {
+    "batches": 1626,
+    "game_logits": 24869999,
+    "game_positions": 85382,
+    "games": 24,
+    "plies": 696,
+    "retained": 194,
+    "simulations": 94080,
+    "walk_logits": 4451352,
+    "walk_rows": 18060
+  }
+}

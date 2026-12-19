@@ -39,8 +39,8 @@ All timing and tracing hooks stay outside the normal launch path.
 
 The ordinary control used 630 new training games plus in-flight
 completions. It covered both one-minute intervals. In the first trial
-with blocking completion, the earliest actor stopped 45.06 seconds
-into the final minute. Keep both original transfer trials, including
+with blocking completion, the shortest actor trace covered 45.02 seconds
+of the final minute. Keep both original transfer trials, including
 their pair and replay checks. Exclude the short trial from comparisons
 that require two complete minutes.
 
@@ -109,3 +109,113 @@ and independent M5 acceptance before promotion. Recheck the measured
 publication cadence, evaluation sizing, the [paired training comparison](m5_5-runbook.md)
 and capacity under contention on the intended build. The 5% training
 limit and complete scoring requirement remain in force.
+
+## What the transfer tests found
+
+[The installed actor](https://github.com/oojBuffalo/alpha-games/commit/a6cff62d29f2c1301d6bf45ae3f2fcc6b33f7dae)
+reproduced all six models and all 24 games on the RTX 4060 Ti.
+It uses a blocking CUDA event, private to the actor's frozen version,
+batch width and autocast dtype. Scalar calls and batches use the
+actual number of network rows. Unsupported calls use the
+ordinary evaluators. The learner and the FP32 evaluation policy are
+unchanged.
+
+### Exact replay
+
+The [per-model digests and counts](actor-transfer-parity.json) cover
+the following two independent comparisons. The installed build had
+to match both its own eager path and the recorded control on the
+[earlier service build](https://github.com/oojBuffalo/alpha-games/commit/4c144565486f466ec4ee7d60be9ea3e77c2e50e5).
+
+- The uniform walk produced 18,060 observations and 4,451,352 legal
+  logits. Each value, logit and action order matched. The sequence
+  after width 256 was 1, 64, 32, 64, 1, 32. At batch indices divisible
+  by three we repeated the first row at the end whenever the batch
+  had multiple rows. We numbered the batches from zero.
+- The 24 games lasted 696 plies. They used 94,080 simulations, 1,626
+  actor calls, 85,382 evaluated positions and 24,869,999 legal logits.
+  The checks covered the ordered network responses, search results,
+  moves, final scores and 194 retained samples. The combined game
+  digest matched the control.
+
+### Warm calls
+
+Each number is the median of the six model medians in milliseconds
+per call. The two installed-build paths alternated order for eight
+rounds. Each round timed 64 scalar or single-row calls or 16 calls
+at the larger widths. In the [record](actor-transfer-parity.json),
+timings use microseconds and key `0` denotes a scalar call.
+
+| Call | Eager | Installed |
+| --- | ---: | ---: |
+| Scalar | 6.575 | 0.965 |
+| One row | 5.722 | 0.919 |
+| 32 rows | 15.441 | 7.284 |
+| 64 rows | 26.800 | 15.717 |
+
+The earlier nine-way rotation favored a blocking event at widths
+32 and 64 on all six models. At width 64 the two medians were
+13.55 ms blocking and 14.43 ms with the default event. The longer
+whole-game trials below favored the default event. Much of that
+difference occurred outside the measured calls. The installed build
+retains the blocking policy for the independent sweep and training
+tests. Use those tests to judge the build.
+
+### Overlap on the service build
+
+These are instrumented prototypes. Each row used a fresh copy of
+the same 16-game restore. Times cover the entire 84-game evaluation
+call, including setup and teardown. Each call supplied 412,177
+requests and returned the same 42 mirrored pairs, including both
+historical opponents. The last column measures usable time after the two-second
+exclusion, ending at the earliest actor's final recorded read.
+
+| Actor path | New games | Updates | Concurrent seconds | Isolated seconds | Trailing seconds |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Ordinary | 636 | 82 | 170.63 | 120.71 | 166.89 |
+| Blocking, short | 634 | 82 | 182.39 | 121.36 | 45.02 |
+| Default, short | 637 | 82 | 183.94 | 121.85 | 42.56 |
+| Blocking | 857 | 111 | 252.37 | 139.41 | 162.32 |
+| Default | 854 | 111 | 226.83 | 138.77 | 139.86 |
+
+An independent replay check covered 3,618 new game records across
+the five runs. There were 857 distinct actor and game indices, all
+on version zero. For each distinct game it checked retained positions,
+legal actions, visit totals, tiers and adjacent transitions against the
+reference rules. The 7,302 samples included 1,714 full and 5,588
+middle-tier positions. Every repeated game had identical shard bytes
+and counters.
+
+The [profile record](actor-transfer-profile.json) indexes cases from
+zero in table order. Both short trials miss the required final minute.
+The three eligible runs each had a unique mapping of traces to actors.
+The next table uses only games present in the same phase in both runs.
+Each duration is the mean time in milliseconds between successive games'
+first network calls. The two ordinary samples cover different game sets.
+
+| Phase | Paths | Games | First path | Second path |
+| --- | --- | ---: | ---: | ---: |
+| Before | Ordinary, blocking | 91 | 2,499 | 2,140 |
+| Before | Ordinary, default | 91 | 2,499 | 1,824 |
+| Before | Blocking, default | 108 | 2,127 | 1,811 |
+| During | Ordinary, blocking | 204 | 3,164 | 2,918 |
+| During | Ordinary, default | 196 | 3,151 | 2,413 |
+| During | Blocking, default | 347 | 2,752 | 2,440 |
+| After | Blocking, default | 89 | 2,196 | 1,845 |
+
+During evaluation the ordinary and blocking paths spent 1,094 and
+502 ms preparing inputs, 425 and 124 ms issuing forwards, then 554
+and 552 ms reading results per matched game. Work outside the calls
+rose from 1,092 to 1,740 ms. The two event policies differed by
+only 4 ms in read time on their 347 shared games. The runs were
+sequential, so other changes in host load could affect these times.
+
+On the long blocking run, the evaluation parent averaged 4.11
+requests per replay during training and 4.26 alone. Its mean
+elapsed time from beginning a graph read to the end of the reply
+was 753 microseconds during training and 468 alone. The profile
+includes copying the answers. The faster actor calls leave the
+cost of serving independent evaluation requests unresolved.
+
+Keep M5.5 on hold. None of these comparisons measures the registered
+OFF and ON training windows or completion of an entire member.
