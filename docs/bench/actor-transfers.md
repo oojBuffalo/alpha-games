@@ -95,6 +95,14 @@ before treating a diagnostic as a supported implementation.
 
 ## Bounds on a change
 
+The captured kernels use addresses from the checkpoint. Each slot
+must keep its model alive through the last possible replay, even if
+the caller drops its own reference first. Keep the model immutable.
+Check both the FP32 and autocast paths with two slots for one model.
+Discard one slot and the caller's reference, allocate a different
+model, then compare another replay with the original bytes. Releasing
+the last slot must allow the original model to be collected.
+
 Keep one model version throughout each game. Preserve CUDA autocast in
 both actor evaluators and count the original roots and leaves. A graph
 must be private to its model and run exactly the requested number of
