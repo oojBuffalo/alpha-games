@@ -1,8 +1,9 @@
 """CUDA storage for an immutable model, a fixed row count and one sparse read.
 
 The owner chooses the forward, precision, row layout and completion policy.
-It must serialize writes to a slot through readback and retain the model
-and buffers until any outstanding transfers have finished.
+Each slot keeps the captured model alive. The owner must leave its weights
+unchanged and keep the slot until any outstanding transfers have finished.
+Serialize writes to a slot through readback.
 """
 
 from __future__ import annotations
@@ -32,6 +33,8 @@ class SparseGraph:
         blocking: bool,
     ):
         shape = (net.config.input_planes, *net.config.input_shape)
+        # Replay uses the captured parameter addresses without calling net again.
+        self._net = net
         self.width = width
         self.size = math.prod(shape)
         # Align the first int32 ID even if a board has an odd number of bytes.
