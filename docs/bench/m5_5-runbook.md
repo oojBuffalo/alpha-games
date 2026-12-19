@@ -59,7 +59,7 @@ For this example those prefixes are `taskset -c 0-7` and `taskset -c 8-11`.
 
 The launch records the actual evaluator CPU IDs in `eval/execution.json`.
 A difference, including a missing set on only one side, disqualifies
-the comparison under observation rule v7. The evaluator cannot observe
+the comparison under observation rule v8. The evaluator cannot observe
 a separately launched trainer's CPU assignment. Keep the production
 training command with the trial evidence. A passing comparison and a
 sustainable evaluation rate are still required before starting M5.5.
@@ -135,3 +135,19 @@ Retry both arms in a new directory, increasing `--bench-pairs` if
 coverage was short. Never repeat a valid breach to replace it with a
 better result. For a subsequent execution, reuse the original seed,
 never a resumed copy.
+
+### Recover a missing or invalid execution record
+
+The watch loop writes the schedule before playing the first pair.
+From then on, a missing or invalid `eval/execution.json` leaves
+throughput unverified. Publication lag can still update. A standalone
+preflight recorded before a launch cannot establish which settings the
+harness actually used.
+
+Preserve the original files. Check the launch record and window files
+for duplicate keys, including inside each arm. Keep checkpoint and
+hardware identities as strings or structured records. Restore a verified copy
+of the latest launch record or use the next real launch to record its
+execution. Compare those settings with the ON arm. A mismatch requires
+a new paired comparison for that execution. Rewriting the launch record
+by hand cannot establish what ran.
