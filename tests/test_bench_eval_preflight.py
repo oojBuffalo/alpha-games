@@ -201,6 +201,8 @@ def pair(tmp_path, monkeypatch):
         last_update=None,
         late_game=None,
         observed_start=50,
+        game_stamps={},
+        step_stamps={},
     )
     execution = bench.EvalExecution(workers=4, torch_threads=2)
     calls = []
@@ -215,9 +217,8 @@ def pair(tmp_path, monkeypatch):
         learner = EpochMetricsWriter(root, "learner")
         learner.append({"series": "learner_amp_active", "value": 1, "timestamp": 1})
         for step in range(6, 31):
-            learner.append(
-                {"series": "learner_step", "value": step, "timestamp": (step - 5) * 10 - 1}
-            )
+            stamp = settings.step_stamps.get(step, (step - 5) * 10 - 1)
+            learner.append({"series": "learner_step", "value": step, "timestamp": stamp})
         if root.parent.name == "harness_on" and settings.last_update is not None:
             learner.append(
                 {"series": "learner_step", "value": 31, "timestamp": settings.last_update}
@@ -226,8 +227,9 @@ def pair(tmp_path, monkeypatch):
         for writer in actors:
             writer.append({"series": "actor_amp_active", "value": settings.amp, "timestamp": 1})
         for i in range(250):
+            stamp = settings.game_stamps.get(i + 1, i + 1)
             actors[i % 4].append_many(
-                [{"series": "games_completed", "value": 1, "timestamp": i + 1}]
+                [{"series": "games_completed", "value": 1, "timestamp": stamp}]
             )
         if root.parent.name == "harness_on" and settings.late_game is not None:
             actors[2].append_many(
@@ -349,6 +351,30 @@ def test_invalid_trial_cannot_publish_evidence(pair, key, value, message):
     assert (pair.output / "harness_off" / "observed.json").is_file()
     assert not (pair.output / "windows.json").exists()
     assert not (pair.output / "verdict.json").exists()
+
+
+@pytest.mark.parametrize(
+    "stream,stamps,expected",
+    [
+        ("game_stamps", {65: 69, 69: 65}, r"actor-0.*game 18.*65.*before.*69"),
+        ("step_stamps", {12: 79, 13: 69}, r"learner.*step 13.*69.*before.*79"),
+    ],
+)
+def test_backwards_clock_inside_one_process_invalidates_the_pair(pair, stream, stamps, expected):
+    # Swapping two timestamps preserves both boundaries and all counters.
+    setattr(pair.settings, stream, stamps)
+    with pytest.raises(ValueError, match=rf"harness_off.*{expected}.*repeat both arms"):
+        pair.run()
+    assert len(pair.calls) == 1
+    assert (pair.output / "harness_off" / "observed.json").is_file()
+    assert not (pair.output / "windows.json").exists()
+    assert not (pair.output / "verdict.json").exists()
+
+
+def test_equal_timestamps_and_overlapping_streams_remain_valid(pair):
+    pair.settings.game_stamps = {69: 65}
+    pair.settings.step_stamps = {13: 69}
+    assert pair.run()["throughput_breached"] is False
 
 
 def test_final_step_at_segment_end_keeps_the_observed_counter(pair):

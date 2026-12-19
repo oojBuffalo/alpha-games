@@ -128,7 +128,13 @@ passed validation.
 Check the failed arm's actor, learner and orchestrator logs. A gap in
 step numbers and a timestamp outside the launch segment are different
 failures. Even with consecutive steps, a game or update before segment
-start or after segment end invalidates the comparison. Keep the logs.
+start or after segment end invalidates the comparison. Each actor's
+game timestamps and the learner's step timestamps must also stay in
+order within that process. A backward step can disappear when merging
+actor logs, even when both boundary readings match. Ties are allowed.
+The error identifies the file, the record and both timestamps. The
+game number here counts that actor's resumed games from one. The step
+number includes updates before the restore. Keep the logs.
 Do not clip the final step or change its timestamp to obtain a verdict.
 
 For a rejected boundary, check which arm and endpoint failed. The
