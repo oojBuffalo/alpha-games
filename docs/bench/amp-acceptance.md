@@ -1,9 +1,9 @@
 # Independent M5 timing and replay checks
 
-The [acceptance report](m5-throughput.md) is the §12 result.
+The [acceptance report](amp-throughput.md) is the §12 result.
 This audit covers the same stopped run on
 [`4f12e19`](https://github.com/oojBuffalo/alpha-games/commit/4f12e195397af154e5b441d769a9e55c460b927c).
-The [selection](m5-leaf-batch.md) used different runs.
+The [selection](amp-leaf-batch.md) used different runs.
 The four actors and learner shared the RTX 4060 Ti. Evaluation was
 off. No game or checkpoint in this directory is production evidence.
 

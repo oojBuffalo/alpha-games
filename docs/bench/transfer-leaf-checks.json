@@ -1,0 +1,102 @@
+{
+  "clocks": "e5c067fc23bf3c97e481b3d2baf3a94cb8245a688e53c7c35a9a517c03d2d730",
+  "driver": "d31d2789e853a13cf00a23954610a2f27d7c39815f80a03931bf8a9a25685eae",
+  "head": "6acf27d9bbd19b61ed9812801df90981ce326fd4",
+  "observation_digest": "a9c59528170ac5e534ed0efc029487d5e2c6c2509fb27c02b2249695005a049d",
+  "report": "6d847d50f4db17e80dc4a3d13ace5505a9899b8294ef9aebf92b029aa4a54608",
+  "source": "a6cff62d29f2c1301d6bf45ae3f2fcc6b33f7dae",
+  "sweep": {
+    "1": {
+      "config": "7a000f1a45f8b0a14fa992a3fa11e9bcbd76c3559018163386fe921a876bdd98",
+      "digest": "25bb03ca6cd7b00942fb259eef4e1ee49ed63c045a0416d2998925519efc5160",
+      "games_completed": 355,
+      "inference_batches": 1216881,
+      "payloads": 355,
+      "positions_evaluated": 1216881,
+      "positions_stored": 2895,
+      "rate": 2621.751578789192,
+      "run": "blokus_duo-20261219T184957325686-7a000f1a45f8",
+      "sims_run": 1352704
+    },
+    "16": {
+      "config": "c00972a05e06d17033be00ba5c6b3d0044464e6c089486342b3553cc9f293728",
+      "digest": "83ef49b64265c4d08e89fdf8a5ff053943c70951de77739d5a530d3cc41bf2dc",
+      "games_completed": 356,
+      "inference_batches": 79515,
+      "payloads": 356,
+      "positions_evaluated": 1243572,
+      "positions_stored": 2948,
+      "rate": 8178.033009314594,
+      "run": "blokus_duo-20261219T190946742978-c00972a05e06",
+      "sims_run": 1371648
+    },
+    "2": {
+      "config": "37eff3ac10a75f900887e488666bcfa27cec5fc41aa0b2e1a3a6383e1f7b8a9a",
+      "digest": "af4f239842e8b3edea61ae8f8b5ee4793da07b8134fdf772547e1df6dd1e130b",
+      "games_completed": 355,
+      "inference_batches": 610533,
+      "payloads": 355,
+      "positions_evaluated": 1215946,
+      "positions_stored": 2889,
+      "rate": 4660.246435509294,
+      "run": "blokus_duo-20261219T185814792287-37eff3ac10a7",
+      "sims_run": 1350144
+    },
+    "32": {
+      "config": "5d593a11f4206935be77d5d4269e29c0186864592566138a0d3124c31710c0c0",
+      "digest": "ab29dbd9a5c7ba8a708193742d47d66d7c77f86bc1b9011e44de086a210550fd",
+      "games_completed": 354,
+      "inference_batches": 41237,
+      "payloads": 354,
+      "positions_evaluated": 1259176,
+      "positions_stored": 2931,
+      "rate": 8525.769803062774,
+      "run": "blokus_duo-20261219T191234806586-5d593a11f420",
+      "sims_run": 1369088
+    },
+    "4": {
+      "config": "b8f3ad72f5a441a1c88d7c31f7502b5db9a56bf03d40d87759a0ca42b7df13f6",
+      "digest": "85cbcb0680632e11ca160138dc2e7cfecbbb86f4ce497847d68f5a598cf4fe8f",
+      "games_completed": 355,
+      "inference_batches": 307049,
+      "payloads": 355,
+      "positions_evaluated": 1218332,
+      "positions_stored": 2880,
+      "rate": 6336.277772919335,
+      "run": "blokus_duo-20261219T190259963589-b8f3ad72f5a4",
+      "sims_run": 1348352
+    },
+    "64": {
+      "config": "adc196d6ceb2795bebfffd3f95983c77ca867ea42ae24a4aa3f463deebc31f6d",
+      "digest": "93a8685d1933b1f44fd856f6a124965909d8fc7d5efc2bed89a2a8c66a8b9c2e",
+      "games_completed": 354,
+      "inference_batches": 22796,
+      "payloads": 354,
+      "positions_evaluated": 1293640,
+      "positions_stored": 2988,
+      "rate": 8646.542505087622,
+      "run": "blokus_duo-20261219T191513872821-adc196d6ceb2",
+      "sims_run": 1391808
+    },
+    "8": {
+      "config": "eb07dc2a4800382f0ab58298e1ec3fcfb7f7184d95c8cac82d7000b3ddb5cc21",
+      "digest": "bac9d2a6f8bad5e3d1aba829f1fcaf44307cda71eeb990affe9a6c0bc579e233",
+      "games_completed": 354,
+      "inference_batches": 154130,
+      "payloads": 354,
+      "positions_evaluated": 1217143,
+      "positions_stored": 2876,
+      "rate": 6910.430153693182,
+      "run": "blokus_duo-20261219T190632407180-eb07dc2a4800",
+      "sims_run": 1345088
+    }
+  },
+  "totals": {
+    "games_completed": 2483,
+    "inference_batches": 2432141,
+    "positions_evaluated": 8664690,
+    "positions_stored": 20407,
+    "sims_run": 9528832
+  },
+  "winner": 32
+}

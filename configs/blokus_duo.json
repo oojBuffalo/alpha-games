@@ -6,13 +6,13 @@
   "game_config": "FULL_CONFIG",
 
   "self_play": {
-    "_doc": "D6 searches the first two plies at 512 simulations. Later plies use 256 with probability 0.25 and 64 otherwise. D12 stores only the 512 and 256 tiers. In docs/bench/m5-leaf-batch.md, 64 was the smallest leaf batch reaching at least 95% of the fastest measured games/GPU-hour. D10 samples from root visits for eight plies, then takes argmax. D7 uses root noise with epsilon 0.25 and alpha 10.8 divided by the legal move count.",
+    "_doc": "D6 searches the first two plies at 512 simulations. Later plies use 256 with probability 0.25 and 64 otherwise. D12 stores only the 512 and 256 tiers. In docs/bench/m5-leaf-batch.md, 32 was the smallest leaf batch reaching at least 95% of the fastest measured games/GPU-hour. D10 samples from root visits for eight plies, then takes argmax. D7 uses root noise with epsilon 0.25 and alpha 10.8 divided by the legal move count.",
     "sims": 512,
     "k_temp": 8,
     "dirichlet_eps": 0.25,
     "dirichlet_alpha_numerator": 10.8,
     "root_noise": true,
-    "leaf_batch_size": 64,
+    "leaf_batch_size": 32,
     "playout_cap_randomization": true,
     "pcr_mid_sims": 256,
     "pcr_fast_sims": 64,

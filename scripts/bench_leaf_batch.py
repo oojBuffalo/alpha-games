@@ -20,10 +20,11 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from core.acceptance import check_actor_amp, check_spike_stop, fresh_run_id  # noqa: E402
+from core.actor_inference import make_actor_evaluators  # noqa: E402
 from core.amp import AmpMode, amp_evaluator  # noqa: E402
 from core.mcts import MCTS  # noqa: E402
 from core.metrics import iter_epoch_records  # noqa: E402
-from core.network import Network, NetworkConfig, make_batched_network_evaluator  # noqa: E402
+from core.network import Network, NetworkConfig  # noqa: E402
 from core.observability import (  # noqa: E402
     WindowedRun,
     observed_learner_amp,
@@ -99,9 +100,8 @@ def diagnostics(seed: int) -> dict[int, tuple[float, float]]:
     rng = random.Random(seed)
     torch.manual_seed(net_init_seed(seed))
     net = Network(NetworkConfig.from_game(game))
-    evaluate = amp_evaluator(
-        make_batched_network_evaluator(net, game, "cuda"), AmpMode.resolve("cuda")
-    )
+    _, batch_evaluator = make_actor_evaluators(net, game, "cuda")
+    evaluate = amp_evaluator(batch_evaluator, AmpMode.resolve("cuda"))
     state = game.initial_state()
     samples = {batch: [] for batch in LADDER}
     for _ in range(50):

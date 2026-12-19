@@ -435,7 +435,8 @@ def make_network_evaluator(
             checkpoint. Create it only in an otherwise idle CUDA process,
             as in a harness worker. Keep the weights and eval mode fixed.
             Use the adapter's exact byte representation when available.
-            CPU inference and the default self-play path stay eager.
+            This factory remains eager by default. Immutable actors use
+            their own autocast path in ``core.actor_inference``.
 
     Returns:
         An ``Evaluator``: ``(game, state) -> (value, {action_id: raw_logit})``

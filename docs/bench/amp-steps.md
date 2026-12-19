@@ -76,7 +76,7 @@ a467a8952717147d40a2841e5d3a5932c3cfe638
    positions. Require a complete window for every cap. A short point
    needs a fresh longer run. Keep every valid point.
 4. Use the smallest cap reaching 95% of the maximum unrounded
-   games/GPU-hour. Keep the original [selection protocol](m5-leaf-batch.md),
+   games/GPU-hour. Keep the original [selection protocol](amp-leaf-batch.md),
    including the fill histogram, stored positions/hour and 50-position
    root comparison at 64 simulations. Smaller wins ties. Neither top-1
    agreement nor total variation selects the cap. Record both actor and
@@ -185,7 +185,7 @@ after the scheduler had already seen a successful first call.
 ## Full-board sweep
 
 All seven independent launches on `3d2ea19` stopped cleanly after
-2,482 games in total. The [selection record](m5-leaf-batch.md)
+2,482 games in total. The [selection record](amp-leaf-batch.md)
 contains unrounded rates, the batch histograms and root comparisons.
 Each row below covers 200 completions between the two counts.
 Both clocks use the same games. The learner column shows the step counters at the
