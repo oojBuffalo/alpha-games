@@ -1,0 +1,43 @@
+[
+  {
+    "workers": 3,
+    "pairs_per_worker": 8,
+    "pairs_per_cell": 10,
+    "arm": "on",
+    "reason": "unverified start boundary, repeat the full pair",
+    "observations": [
+      {
+        "boundary": "start",
+        "observed": 50,
+        "ordinal": 48,
+        "count": 50,
+        "expected_step": 12,
+        "reported_step": 12,
+        "detection_seconds": 0.0031080245971679688
+      }
+    ],
+    "returned": 140,
+    "games_observed": 254,
+    "steps": 32,
+    "status": 2,
+    "inputs": "ae0681944f5dd31454da11db9b16b7afe5875917afea4bcc19125bbfdb3cee00",
+    "restore": "e24df9dbe96471868325a30b0df6d7e15ce4a11d381b7c3ded034e669b6fcf0a",
+    "source": "4b4ed6e9d4c41f5afcc2b6705571f4878d04b824",
+    "driver": "9b284ae6ebf60fbeece411917e92e40dd693be7d409d2a014618e8b494f9214d",
+    "digests": {
+      "actor-0.jsonl": "40c4f8510d17bb1403e6e8bbd1ce0d97cf25b99e58f562276bd7f092e91ff3df",
+      "actor-1.jsonl": "b41d6d40a15b61f79bb7ef7b27a060452260a1d54b887a299157677afe2a8c07",
+      "actor-2.jsonl": "a0398d78b7c010f264ba87bdac2e8b0ed4af1120118beabea1be24fb7cfc09c5",
+      "actor-3.jsonl": "bbd74009a4724a1f1968e3e2670804fec0719f0bedcb1554e522ed6bacf48a54",
+      "driver.py": "9b284ae6ebf60fbeece411917e92e40dd693be7d409d2a014618e8b494f9214d",
+      "inputs.json": "ae0681944f5dd31454da11db9b16b7afe5875917afea4bcc19125bbfdb3cee00",
+      "learner.jsonl": "1badad2832baee78f5a3f63aa5366078a4de69975c8407964b0da0cf015442d3",
+      "observed.json": "b14d96a0e7b2adc8f0c41c1d57c1598078aa20e59412885267315577cf410a62",
+      "orchestrator.jsonl": "737e6aa1b0e9b230b74ae2bd252e2ace0a8a22a91690d9f5a2a02b30e980cf08",
+      "played.json": "5c6405602bf95cc6cb3e87315a5ea5694ebea792d3eb5e2b4e59f0b17cd2a041",
+      "rejected.json": "41db3108158cb66c98c9b68cffec32ea73fe53fa29735e54ac8112a24dddc3f0",
+      "report.log": "8888b74be3740140d1a985768265b4137d218a847feb8fe14da13cbc16177572",
+      "status.exit": "53c234e5e8472b6ac51c1ae1cab3fe06fad053beb8ebfd8977b010655bfdd3c3"
+    }
+  }
+]

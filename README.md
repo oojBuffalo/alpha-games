@@ -15,7 +15,10 @@ The [actor sweep](docs/bench/m5-leaf-batch.md) selected **batch 32**.
 A [separate run](docs/bench/m5-throughput.md) passed M5 at
 **8,561.41 games/GPU-hour**. The [timing audit](docs/bench/transfer-acceptance.md#publication-intervals)
 measured 11.28 minutes between trained checkpoints.
-M5.5 remains on hold for the [paired evaluation checks](docs/bench/transfer-preflight.md#matched-execution).
+[Concurrent evaluation](docs/bench/transfer-preflight.md#paired-results) slowed training by
+23.24% and 23.27% in the two comparisons. The faster scoring setup
+managed 1,747 games/hour during training. The third checkpoint needs
+at least 3,574. **M5.5 remains on hold.**
 
 > [!IMPORTANT]
 > The design doc is the source of truth. Decisions D1–D12 are pinned — if the code needs to
