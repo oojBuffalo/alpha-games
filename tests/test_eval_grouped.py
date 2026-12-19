@@ -1,12 +1,17 @@
 """Real spawned pair loops, execution records and liveness matching."""
 
+import hashlib
+import json
 import multiprocessing
 import os
+from dataclasses import replace
 
 import pytest
 import torch
 
 from core import eval_run as ev
+from core.eval_store import GameRecordSnapshot, PairRecord
+from core.seeding import derive_seed
 from tests.test_eval_orchestrator import (
     _UNIT_COUNTS,
     FAST_PROFILE,
@@ -123,6 +128,62 @@ def test_worker_loss_fails_without_orphans_or_scored_pairs(tmp_path, setup):
     assert not list((tmp_path / "eval" / "cells").glob("*.jsonl"))
 
 
+def _sample_records():
+    games = (GameRecordSnapshot(plies=9, opening=3), GameRecordSnapshot(plies=8, opening=5))
+    return [
+        (cell, PairRecord(index, derive_seed(ev.cell_seed(42, cell), "pair", index), 1.5, games))
+        for cell in ("rung6-v1-2|random", "rung7-v1-2|random")
+        for index in (0, 1)
+    ]
+
+
+def test_benchmark_record_hash_uses_every_pair_in_cell_and_absolute_index_order():
+    sample = _sample_records()
+    cells = [sample[2][0], sample[0][0]]
+    expected = [
+        [
+            cell,
+            r.pair_index,
+            {
+                "pair_index": r.pair_index,
+                "pair_seed": r.pair_seed,
+                "score_a": 1.5,
+                "games": [{"opening": 3, "plies": 9}, {"opening": 5, "plies": 8}],
+            },
+        ]
+        for cell, r in sample
+    ]
+    encoded = json.dumps(expected, sort_keys=True, separators=(",", ":")).encode()
+    digest = ev._bench_records_sha256(sample[::-1], cells, 2, 42)
+    assert digest == hashlib.sha256(encoded).hexdigest()
+    cell, last = sample[-1]
+    first, other = last.games
+    for changed in (
+        replace(last, score_a=1.0),
+        replace(last, games=(replace(first, plies=10), other)),
+        replace(last, games=(first, replace(other, opening=6))),
+        replace(last, games=(other, first)),
+    ):
+        mutated = [*sample[:-1], (cell, changed)]
+        assert ev._bench_records_sha256(mutated, cells, 2, 42) != digest
+
+
+def test_benchmark_rejects_missing_duplicate_unrequested_or_wrongly_seeded_results():
+    sample = _sample_records()
+    cell, last = sample[-1]
+    cells = [sample[0][0], cell]
+    for invalid in (
+        sample[:-1],
+        [*sample, sample[0]],
+        [*sample[:-1], sample[0]],
+        [*sample[:-1], ("rung5-v1-2|random", last)],
+        [*sample[:-1], (cell, replace(last, pair_index=2))],
+        [*sample[:-1], (cell, replace(last, pair_seed=last.pair_seed + 1))],
+    ):
+        with pytest.raises(ev.EvalWorkerError, match="benchmark"):
+            ev._bench_records_sha256(invalid, cells, 2, 42)
+
+
 def test_grouped_bench_keeps_every_pair_and_writes_no_evaluation(tmp_path):
     _build_watched_run(tmp_path, k_total=2)
     config = _eval_config(tmp_path, pairs_per_cell=3)
@@ -138,6 +199,9 @@ def test_grouped_bench_keeps_every_pair_and_writes_no_evaluation(tmp_path):
     )
     assert sample.games_played == plain.games_played == sample.cells_benched * 4
     assert sample.pairs_per_worker == sample.to_dict()["pairs_per_worker"] == 3
+    digest = sample.to_dict()["pair_records_sha256"]
+    assert digest == sample.pair_records_sha256 == plain.pair_records_sha256
+    assert len(bytes.fromhex(digest)) == 32
     assert (sample.workers, sample.torch_threads) == (1, 1)
     assert not (tmp_path / "eval").exists()
 

@@ -1,0 +1,495 @@
+{
+  "device": "NVIDIA GeForce RTX 4060 Ti",
+  "settings": {
+    "workers": 3,
+    "pairs_per_worker": 8,
+    "torch_threads": 1,
+    "cpu_ids": [
+      8,
+      9,
+      10,
+      11
+    ],
+    "seed": 271828,
+    "sims": 512,
+    "pairs_per_matchup": 3
+  },
+  "ordered_records": {
+    "sha256": "8db44b6b043cacdb2a046653abe8a4b535198c6d40bc0fbe6c7bfaee8c71e6dd",
+    "pairs": 42,
+    "plies": 2393
+  },
+  "within_pairs": {
+    "sha256": "3ab77b153d3597d7e59d565666872734fbe8d2fe5b7931242608912c6146dc83",
+    "requests": 412177,
+    "sent": 4058463601,
+    "received": 341863592,
+    "network_searches": 979,
+    "visits": 500269,
+    "uct_searches": 289
+  },
+  "per_worker_cost_columns": [
+    "calls",
+    "sampled",
+    "mean_cpu_us",
+    "estimated_cpu_seconds"
+  ],
+  "cases": [
+    {
+      "source": "4b4ed6e9d4c41f5afcc2b6705571f4878d04b824",
+      "transport": "pipe",
+      "worker_options": "b0",
+      "driver": "b3cc2415b4dc7d7496b6fab3366d64c8165241348314eb35f68896df67cc7d47",
+      "receipt": "91b32cc7ff3ead6763163dadda79a6fc08d4e508c371a5e6e49f55d6227ab2e1",
+      "graphs": 92640,
+      "slow_groups": 1,
+      "slow_rows": 6,
+      "padded_rows": 19504,
+      "groups_by_version_and_input_count": {
+        "1": [
+          9253,
+          7405,
+          1841,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "2": [
+          12219,
+          9423,
+          2607,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "3": [
+          2693,
+          1799,
+          1728,
+          956,
+          1377,
+          2715,
+          3769,
+          34856
+        ]
+      },
+      "worker_peak_kib": 820800,
+      "seconds": {
+        "benchmark": 111.7045681060008,
+        "whole": 114.62468725600047,
+        "parent_cpu": 93.600033,
+        "workers_cpu": 210.07930700000003,
+        "worker_gc": 0.020863144000031753,
+        "exchange_cpu": 29.076218100000002,
+        "collect": 27.732550359734887,
+        "dispatch": 29.37339445291218,
+        "reply": 53.31110108191933,
+        "estimated_stream": 65.31180648251075,
+        "separate_forward_estimate": 52.50660202206585,
+        "estimate_with_partial_widths": 51.841767668929485
+      },
+      "worker_costs": {
+        "BitboardEngine.legal_actions": [
+          982546,
+          31694,
+          21.8,
+          21.38
+        ],
+        "BitboardEngine.place": [
+          761002,
+          24547,
+          23.7,
+          18.01
+        ],
+        "BitboardEngine.uniform_rollout": [
+          239215,
+          7715,
+          130,
+          31.09
+        ],
+        "LeafCodec.pack": [
+          412177,
+          13294,
+          42.4,
+          17.5
+        ],
+        "MCTS._backup": [
+          501248,
+          16168,
+          6.5,
+          3.25
+        ],
+        "MCTS._defer_expand": [
+          411845,
+          13284,
+          39.9,
+          16.44
+        ],
+        "MCTS._fill_expand": [
+          411845,
+          13284,
+          4.1,
+          1.68
+        ],
+        "MCTS._priors": [
+          411845,
+          13284,
+          29.7,
+          12.23
+        ],
+        "MCTS._select_edge": [
+          1473500,
+          47531,
+          13.4,
+          19.79
+        ]
+      },
+      "graph_samples": {
+        "1": {
+          "groups": 24165,
+          "samples": 1421,
+          "p10": 369.472,
+          "p50": 423.648,
+          "p90": 565.184,
+          "avg": 436.96873750879655,
+          "seconds": 10.559349541900069
+        },
+        "2": {
+          "groups": 18627,
+          "samples": 1095,
+          "p10": 394.944,
+          "p50": 439.296,
+          "p90": 583.392,
+          "avg": 462.8486721461195,
+          "seconds": 8.621482216065768
+        },
+        "4": {
+          "groups": 7132,
+          "samples": 419,
+          "p10": 589.824,
+          "p50": 645.12,
+          "p90": 787.456,
+          "avg": 658.3844200477328,
+          "seconds": 4.69559768378043
+        },
+        "8": {
+          "groups": 42716,
+          "samples": 2512,
+          "p10": 915.456,
+          "p50": 954.048,
+          "p90": 1069.056,
+          "avg": 970.020063694271,
+          "seconds": 41.43537704076448
+        }
+      }
+    },
+    {
+      "source": "03f50e7221ab71f58b9b77458164dcbf435f7dd7",
+      "transport": "pipe",
+      "worker_options": "b0",
+      "driver": "0af21cae845fcfef1dfb0e7677ad3716cc820f8d4d8498df3d637f0e0b8692ec",
+      "receipt": "5b16cdad347dc23833da1ece70cc88941e1678657c8b231764def539c3615917",
+      "graphs": 90599,
+      "slow_groups": 1,
+      "slow_rows": 8,
+      "padded_rows": 20761,
+      "groups_by_version_and_input_count": {
+        "1": [
+          9196,
+          7192,
+          2002,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "2": [
+          10322,
+          9512,
+          3180,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "3": [
+          1550,
+          1967,
+          1905,
+          1003,
+          1506,
+          2597,
+          3962,
+          34706
+        ]
+      },
+      "worker_peak_kib": 730572,
+      "seconds": {
+        "benchmark": 110.32430247399861,
+        "whole": 113.2549113870009,
+        "parent_cpu": 92.480387,
+        "workers_cpu": 192.10689700000003,
+        "worker_gc": 0.01888041199890722,
+        "exchange_cpu": 29.097762600000003,
+        "collect": 27.748395429718585,
+        "dispatch": 29.001415939086655,
+        "reply": 52.40823199997794,
+        "estimated_stream": 65.10276648113437,
+        "separate_forward_estimate": 52.09852627601073,
+        "estimate_with_partial_widths": 51.4078352552089
+      },
+      "worker_costs": {
+        "BitboardEngine.legal_actions": [
+          570701,
+          18409,
+          36.1,
+          20.58
+        ],
+        "BitboardEngine.place": [
+          761002,
+          24547,
+          23.4,
+          17.8
+        ],
+        "BitboardEngine.uniform_rollout": [
+          239215,
+          7715,
+          129.5,
+          30.98
+        ],
+        "LeafCodec.pack": [
+          412177,
+          13294,
+          39.5,
+          16.3
+        ],
+        "MCTS._backup": [
+          501248,
+          16168,
+          6.5,
+          3.27
+        ],
+        "MCTS._defer_expand": [
+          411845,
+          13284,
+          40.8,
+          16.8
+        ],
+        "MCTS._fill_expand": [
+          128844,
+          4155,
+          4.1,
+          0.52
+        ],
+        "MCTS._priors": [
+          128844,
+          4155,
+          33.4,
+          4.31
+        ],
+        "MCTS._select_edge": [
+          1473500,
+          47531,
+          12.6,
+          18.56
+        ]
+      },
+      "graph_samples": {
+        "1": {
+          "groups": 21068,
+          "samples": 1239,
+          "p10": 404.16,
+          "p50": 433.792,
+          "p90": 571.136,
+          "avg": 462.41309443099254,
+          "seconds": 9.742119073472152
+        },
+        "2": {
+          "groups": 18671,
+          "samples": 1098,
+          "p10": 395.264,
+          "p50": 439.296,
+          "p90": 582.656,
+          "avg": 459.7635264116578,
+          "seconds": 8.584244801632062
+        },
+        "4": {
+          "groups": 8090,
+          "samples": 475,
+          "p10": 589.824,
+          "p50": 645.888,
+          "p90": 775.168,
+          "avg": 658.368269473684,
+          "seconds": 5.326199300042104
+        },
+        "8": {
+          "groups": 42770,
+          "samples": 2515,
+          "p10": 911.36,
+          "p50": 952.32,
+          "p90": 1072.416,
+          "avg": 969.1419992047709,
+          "seconds": 41.45020330598805
+        }
+      }
+    },
+    {
+      "source": "03f50e7221ab71f58b9b77458164dcbf435f7dd7",
+      "transport": "packet",
+      "worker_options": "b0",
+      "driver": "525a5183ae45de05396da775de90a3375bc49b14f713148583c5d5b4520f4c9c",
+      "receipt": "d25f3bcac6cd6a8c9ca03d787b5e4bea37fb5c33883d6d27fa5a0c1ff93b3745",
+      "graphs": 91331,
+      "slow_groups": 1,
+      "slow_rows": 6,
+      "padded_rows": 18624,
+      "groups_by_version_and_input_count": {
+        "1": [
+          8891,
+          7514,
+          1889,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "2": [
+          10713,
+          10095,
+          2661,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "3": [
+          2313,
+          2102,
+          1597,
+          895,
+          1419,
+          2574,
+          3074,
+          35595
+        ]
+      },
+      "worker_peak_kib": 729800,
+      "seconds": {
+        "benchmark": 105.15702333800073,
+        "whole": 108.13111768800081,
+        "parent_cpu": 88.020751,
+        "workers_cpu": 182.255521,
+        "worker_gc": 0.0190651050015731,
+        "exchange_cpu": 20.740933400000003,
+        "collect": 21.453426937776385,
+        "dispatch": 29.002460962205078,
+        "reply": 53.56580736193246,
+        "estimated_stream": 64.76586340488218,
+        "separate_forward_estimate": 52.05972502427718,
+        "estimate_with_partial_widths": 51.41795747726797
+      },
+      "worker_costs": {
+        "BitboardEngine.legal_actions": [
+          570701,
+          18409,
+          35.4,
+          20.2
+        ],
+        "BitboardEngine.place": [
+          761002,
+          24547,
+          23.7,
+          18.03
+        ],
+        "BitboardEngine.uniform_rollout": [
+          239215,
+          7715,
+          128.4,
+          30.71
+        ],
+        "LeafCodec.pack": [
+          412177,
+          13294,
+          38.6,
+          15.93
+        ],
+        "MCTS._backup": [
+          501248,
+          16168,
+          6.3,
+          3.17
+        ],
+        "MCTS._defer_expand": [
+          411845,
+          13284,
+          39.9,
+          16.43
+        ],
+        "MCTS._fill_expand": [
+          128844,
+          4155,
+          4.1,
+          0.53
+        ],
+        "MCTS._priors": [
+          128844,
+          4155,
+          32.1,
+          4.14
+        ],
+        "MCTS._select_edge": [
+          1473500,
+          47531,
+          12.4,
+          18.31
+        ]
+      },
+      "graph_samples": {
+        "1": {
+          "groups": 21917,
+          "samples": 1289,
+          "p10": 372.736,
+          "p50": 424.864,
+          "p90": 565.248,
+          "avg": 440.59995655546896,
+          "seconds": 9.656629247826213
+        },
+        "2": {
+          "groups": 19711,
+          "samples": 1159,
+          "p10": 394.24,
+          "p50": 441.344,
+          "p90": 582.656,
+          "avg": 463.79875064711007,
+          "seconds": 9.141937174005186
+        },
+        "4": {
+          "groups": 7042,
+          "samples": 414,
+          "p10": 589.824,
+          "p50": 651.968,
+          "p90": 785.408,
+          "avg": 671.2221835748779,
+          "seconds": 4.726746616734291
+        },
+        "8": {
+          "groups": 42661,
+          "samples": 2509,
+          "p10": 911.36,
+          "p50": 950.272,
+          "p90": 1067.712,
+          "avg": 966.7037895575933,
+          "seconds": 41.24055036631649
+        }
+      }
+    }
+  ]
+}

@@ -185,6 +185,14 @@ search budgets, PCR or batch size.
 
 ### M5.5 evaluation preflight
 
+For a reproducible timing comparison, run `scripts/run_eval.py` with
+`--bench` on the same frozen checkpoints, seeds and sample size. Compare
+`pair_records_sha256` across serial, parallel and grouped runs. It covers
+each matchup, pair index, seed, score and both games' openings and lengths.
+The parent checks the schedule and computes this digest after timing
+play. The benchmark writes no scored games. The [search checks](docs/bench/evaluation-search.md)
+also compare the requests and choices inside each pair.
+
 Follow the [paired measurement runbook](docs/bench/m5_5-runbook.md) to
 measure the training slowdown from concurrent evaluation. Run
 `scripts/bench_eval_preflight.py` once per execution, using the same
