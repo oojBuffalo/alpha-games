@@ -301,3 +301,179 @@ def test_verify_reports_an_unreadable_config_without_launching(tmp_path, capsys)
     assert result.value.code == 2
     assert "cannot read run evidence" in capsys.readouterr().err
     assert list(tmp_path.iterdir()) == [tmp_path / "config.json"]
+
+
+def _move_samples(root):
+    """Advance replay warmup by one game without changing a single aggregate."""
+    path = root / "metrics/actor-0-0.jsonl"
+    lines = [json.loads(line) for line in path.read_bytes().splitlines()]
+    for i, group in enumerate(lines[1:], 1):
+        delta = 1 if i <= 3 else -1 if 21 <= i <= 23 else 0
+        for record in group:
+            record["value"] += {
+                "moves_mid_256": delta,
+                "moves_fast_64": -delta,
+                "positions_stored": delta,
+                "sims_run": delta * (256 - 64),
+            }.get(record["series"], 0)
+    path.write_text("".join(json.dumps(line) + "\n" for line in lines))
+
+
+@pytest.mark.parametrize("evict", [False, True])
+@pytest.mark.parametrize("spike", [False, True])
+def test_redistributing_stored_samples_cannot_turn_a_slow_window_into_a_pass(
+    tmp_path, evict, spike
+):
+    from core.replay_window import ReplayWindow
+
+    run = make_run(tmp_path, production=not spike, spike=spike)
+    if evict:
+        assert ReplayWindow(tmp_path / "shards", TTT, capacity=9).rescan().evicted_shard_ids
+
+    # Delay game 24, the real endpoint, enough to miss the 450 games/hour floor.
+    path = tmp_path / "metrics/actor-0-0.jsonl"
+    lines = path.read_text().splitlines()
+    delayed = json.loads(lines[24])
+    for record in delayed:
+        record["timestamp"] += 6
+    lines[24] = json.dumps(delayed)
+    path.write_text("\n".join(lines) + "\n")
+    before = obs.reduce_run(tmp_path).totals
+    slow = verify_acceptance(tmp_path, TTT, run, spike=spike)
+    assert not slow.passed and "games 4 to 24" in slow.render()
+
+    _move_samples(tmp_path)
+    assert obs.reduce_run(tmp_path).totals == before
+    report = verify_acceptance(tmp_path, TTT, run, spike=spike)
+    assert not report.passed, report.render()
+    assert "actor-0" in report.render() and "stored" in report.render()
+
+
+@pytest.mark.parametrize(
+    "series, change",
+    [
+        ("moves_full_512", 1),
+        ("positions_played", 1),
+        ("sims_run", 64),
+        ("positions_stored", 1),
+        ("consecutive_mover_transitions", 2),
+        ("games_completed", 1),
+    ],
+)
+def test_bad_game_counters_do_not_cancel_outside_the_measured_window(tmp_path, series, change):
+    run = make_run(tmp_path)
+    path = tmp_path / "metrics/actor-0-0.jsonl"
+    lines = path.read_text().splitlines()
+    for i, delta in [(1, change), (25, -change)]:
+        rows = json.loads(lines[i])
+        next(r for r in rows if r["series"] == series)["value"] += delta
+        lines[i] = json.dumps(rows)
+    path.write_text("\n".join(lines) + "\n")
+    report = verify_acceptance(tmp_path, TTT, run, spike=True)
+    assert not report.passed, report.render()
+    assert "actor-0" in report.render()
+
+
+def test_stop_cannot_claim_more_completions_than_were_observed_at_stop(tmp_path):
+    run = make_run(tmp_path)
+    path = tmp_path / "metrics/orchestrator-0.jsonl"
+    lines = path.read_text().splitlines()
+    stop = json.loads(lines[1])
+    stop["timestamp"] = 2.0
+    lines[1] = json.dumps(stop)
+    path.write_text("\n".join(lines) + "\n")
+    report = verify_acceptance(tmp_path, TTT, run, spike=True)
+    assert not report.passed, report.render()
+    assert "spike_stop" in report.render()
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"positions_evaluated": 1473},
+        {"positions_evaluated": None},
+        {"consecutive_mover_transitions": 6},
+        {"inference_batch_size_unknown": 1},
+        {"moves_mid_256": True},
+    ],
+)
+def test_one_bad_flush_is_not_hidden_by_healthy_games(tmp_path, bad):
+    run = make_run(tmp_path)
+    path = tmp_path / "metrics/actor-0-0.jsonl"
+    lines = path.read_text().splitlines()
+    rows = json.loads(lines[9])
+    name, value = next(iter(bad.items()))
+    rows = [row for row in rows if row["series"] != name]
+    if value is not None:
+        rows.append(dict(rows[0], series=name, value=value))
+    lines[9] = json.dumps(rows)
+    path.write_text("\n".join(lines) + "\n")
+    verdict = verify_acceptance(tmp_path, TTT, run, spike=True)
+    assert not verdict.passed and "actor-0" in verdict.render(), verdict.render()
+
+
+def test_only_actor_game_records_can_prove_a_blocked_skip(tmp_path):
+    run = make_run(tmp_path, skip=0)
+    EpochMetricsWriter(tmp_path, "learner").append(
+        obs.delta_record("consecutive_mover_transitions", 1, timestamp=45)
+    )
+    verdict = verify_acceptance(tmp_path, TTT, run, spike=True)
+    assert not verdict.passed and "learner" in verdict.render(), verdict.render()
+
+
+def test_legacy_lines_grouped_games_ties_and_epoch_gaps_are_unambiguous(tmp_path):
+    from collections import Counter
+
+    from core.acceptance import check_game_records
+
+    def game(mid):
+        return [
+            obs.delta_record(key, count, timestamp=7)
+            for key, count in [
+                ("games_completed", 1),
+                ("positions_played", 5),
+                ("positions_stored", 2 + mid),
+                ("moves_full_512", 2),
+                ("moves_mid_256", mid),
+                ("moves_fast_64", 3 - mid),
+                ("positions_evaluated", 45),
+                ("sims_run", 1024 + mid * 256 + (3 - mid) * 64),
+                ("consecutive_mover_transitions", 0),
+            ]
+        ]
+
+    early = EpochMetricsWriter(tmp_path, "actor-0")
+    early.append(obs.delta_record("other_diagnostic", 1, timestamp=4))
+    for row in game(1):
+        early.append(row)
+    early.append_many(game(0))
+    EpochMetricsWriter(tmp_path, "actor-0").append_many(game(2))
+    EpochMetricsWriter(tmp_path, "actor-1").append_many(game(3))
+    counts = Counter({("r", "0", 7): 3, ("r", "0", 9): 2, ("r", "0", 10): 4, ("r", "1", 0): 5})
+    verified = check_game_records(tmp_path, m5_config().self_play, counts)
+    assert verified.passed, verified
+    counts["r", "0", 10], counts["r", "1", 0] = 5, 4
+    assert not check_game_records(tmp_path, m5_config().self_play, counts).passed
+
+
+@pytest.mark.parametrize("orphan", [True, False])
+def test_duplicate_or_orphan_delta_cannot_supply_blocked_skip(tmp_path, orphan):
+    run = make_run(tmp_path, skip=0)
+    path = tmp_path / "metrics/actor-0-0.jsonl"
+    lines = path.read_text().splitlines()
+    rows = json.loads(lines[1])
+    rows.append(obs.delta_record("consecutive_mover_transitions", 1, timestamp=9 if orphan else 10))
+    lines[1] = json.dumps(rows)
+    path.write_text("\n".join(lines) + "\n")
+    report = verify_acceptance(tmp_path, TTT, run, spike=True)
+    assert not report.passed and "actor-0" in report.render(), report.render()
+
+
+def test_spike_may_drain_an_inflight_game_after_the_stop(tmp_path):
+    run = make_run(tmp_path)
+    path = tmp_path / "metrics/orchestrator-0.jsonl"
+    lines = path.read_text().splitlines()
+    lines[1] = json.dumps(obs.spike_stop_record(target=24, games_completed=24, timestamp=194))
+    path.write_text("\n".join(lines) + "\n")
+    report = verify_acceptance(tmp_path, TTT, run, spike=True)
+    assert report.passed, report.render()

@@ -19,7 +19,12 @@ import torch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from core.acceptance import check_actor_amp, check_spike_stop, fresh_run_id  # noqa: E402
+from core.acceptance import (  # noqa: E402
+    check_actor_amp,
+    check_spike_stop,
+    check_sweep_games,
+    fresh_run_id,
+)
 from core.amp import AmpMode, amp_evaluator  # noqa: E402
 from core.mcts import MCTS  # noqa: E402
 from core.metrics import iter_epoch_records  # noqa: E402
@@ -39,6 +44,7 @@ from core.run_identity import (  # noqa: E402
 )
 from core.seeding import net_init_seed  # noqa: E402
 from games.blokus_duo import BlokusDuo  # noqa: E402
+from games.registry import build_game_factory  # noqa: E402
 from scripts.bench_train_step import require_canonical_hardware, require_cuda  # noqa: E402
 from scripts.run_selfplay import cmd_launch  # noqa: E402
 
@@ -151,15 +157,22 @@ class Point:
 
 def recorded_selection(report: str, base: LaunchConfig) -> tuple[int, set[str]]:
     """Replay the rule using the exact rates and config hashes in the evidence table."""
+    header = "| Leaves | Run ID | Config SHA-256 | Exact games/GPU-hour |"
+    if report.count(RESULTS) != 1 or report.count(header) != 1:
+        raise ValueError("expected one evidence table covering every registered batch size")
     results = report.partition(RESULTS)[2]
-    rows = re.findall(
-        r"^\| (\d+) \| `([A-Za-z0-9._-]+)` \| `([a-f0-9]{64})` \| ([0-9.eE+-]+) \|$",
-        results,
-        re.MULTILINE,
-    )
+    summary, _, table = results.partition(header)
     rates: dict[int, float] = {}
     ids: set[str] = set()
-    for leaves, run_id, digest, rate in rows:
+    for line in table.splitlines():
+        if not line.lstrip().startswith("|") or line == "| ---: | --- | --- | ---: |":
+            continue
+        row = re.fullmatch(
+            r"\| (\d+) \| `([A-Za-z0-9._-]+)` \| `([a-f0-9]{64})` \| ([0-9.eE+-]+) \|", line
+        )
+        if not row:
+            raise ValueError("malformed sweep evidence row")
+        leaves, run_id, digest, rate = row.groups()
         batch = int(leaves)
         if run_id in ids or batch in rates:
             raise ValueError("a sweep needs a distinct fresh run per candidate")
@@ -168,7 +181,15 @@ def recorded_selection(report: str, base: LaunchConfig) -> tuple[int, set[str]]:
         rates[batch] = float(rate)
         ids.add(run_id)
     winner = select_batch(rates)
-    if f"**Selected leaf batch size = {winner}**" not in results.splitlines():
+    displayed = re.findall(
+        r"^\| (\d+) \| ([0-9.eE+-]+) \| .*? \| .*? \| .*?% \| .*? \|$", summary, re.MULTILINE
+    )
+    if sorted(displayed) != sorted((str(b), f"{r:.6f}") for b, r in rates.items()):
+        raise ValueError("rounded throughput table differs from the exact sweep rates")
+    winners = [
+        line for line in results.splitlines() if line.startswith("**Selected leaf batch size")
+    ]
+    if winners != [f"**Selected leaf batch size = {winner}**"]:
         raise ValueError("recorded winner does not follow the pre-registered 95% rule")
     return winner, ids
 
@@ -177,6 +198,12 @@ def read_point(root: Path, expected: LaunchConfig) -> Point:
     raw, actual = read_stored_config_document(root)
     if actual != expected:
         raise ValueError(f"{root}: run config differs from the registered candidate")
+    run_id = fresh_run_id(root)
+    games = check_sweep_games(
+        root, build_game_factory(actual.run)(), actual.run.self_play, actual.num_actors, run_id
+    )
+    if not games.passed:
+        raise ValueError(f"{root}: {games.name}, {games.detail}")
     totals = reduce_run(root)
     stop = check_spike_stop(root, totals.totals.get("games_completed", 0), minimum_target=350)
     if not stop.passed:
@@ -198,7 +225,7 @@ def read_point(root: Path, expected: LaunchConfig) -> Point:
         or window.games_in_window != actual.run.throughput.measure_games
     ):
         raise ValueError(f"{root}: incomplete measurement {window.unavailable}")
-    return Point(fresh_run_id(root), compute_document_hash(raw), window)
+    return Point(run_id, compute_document_hash(raw), window)
 
 
 def launch(config: LaunchConfig, games: int) -> Path:
