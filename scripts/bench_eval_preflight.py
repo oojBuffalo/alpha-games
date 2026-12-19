@@ -13,6 +13,7 @@ from bisect import bisect_left, bisect_right
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from contextlib import ExitStack
 from dataclasses import replace
+from itertools import pairwise
 from pathlib import Path
 from threading import Event
 from time import monotonic, time
@@ -141,6 +142,19 @@ def step_at(steps, stamp):
     return max((r["value"] for r in steps if r["timestamp"] <= stamp), default=None)
 
 
+def _ordered_series(path, name, unit, first):
+    """Check each writer before merging. Sorting hides backwards clock steps."""
+    rows = series(path, name)
+    for ordinal, (previous, current) in enumerate(pairwise(rows), first + 1):
+        before, stamp = previous["timestamp"], current["timestamp"]
+        if stamp < before:
+            raise ValueError(
+                f"{path.name} {unit} {ordinal} has timestamp {stamp} before the "
+                f"previous {unit} at {before}, repeat both arms"
+            )
+    return rows
+
+
 def reconcile(actors, learner, warmup, count, marks, snapshot, segment):
     """Match both observed boundaries to a continuous, cleanly stopped resume."""
     base = snapshot["restored_games"]
@@ -148,8 +162,10 @@ def reconcile(actors, learner, warmup, count, marks, snapshot, segment):
     if [s["kind"] for s in segment] != ["segment_start", "spike_stop", "segment_end"]:
         raise ValueError("unexpected training segment")
     start, stop, end = segment
-    games = sorted(r["timestamp"] for p in actors for r in series(p, "games_completed"))
-    steps = series(learner, "learner_step")
+    games = sorted(
+        r["timestamp"] for p in actors for r in _ordered_series(p, "games_completed", "game", 1)
+    )
+    steps = _ordered_series(learner, "learner_step", "step", snapshot["restored_steps"] + 1)
     if (
         stop["target"] != target
         or not target <= stop["games_completed"] <= base + len(games)
