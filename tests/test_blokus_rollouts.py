@@ -27,12 +27,13 @@ def test_every_rollout_rank_matches_the_grid_oracle(config, monkeypatch):
     source, stream = random.Random(4096), random.Random(4096)
     select = bitboard._action_at_rank
 
-    def check(actions, rank):
+    def check(actions, rank, count):
         nonlocal reference
         moves = list(oracle.legal_moves(reference))
-        assert actions.bit_count() == len(moves)
-        assert [select(actions, i) for i in range(len(moves))] == moves
-        chosen = select(actions, rank)
+        assert count == actions.bit_count() == len(moves)
+        assert [select(actions, i) for i in range(count)] == moves
+        assert [select(actions, i, count) for i in range(count)] == moves
+        chosen = select(actions, rank, count)
         assert chosen == source.choice(moves)
         assert stream.getstate() == source.getstate()
         reference = oracle.apply(reference, chosen)
@@ -48,7 +49,7 @@ def test_every_rollout_rank_matches_the_grid_oracle(config, monkeypatch):
     assert stream.getstate() == source.getstate()
 
 
-@pytest.mark.parametrize("config", [FULL_CONFIG, MICRO_CONFIG, TINY, LARGER])
+@pytest.mark.parametrize("config", [FULL_CONFIG, MICRO_CONFIG, TINY, LARGER, ONLY_MONO, NO_MONO])
 def test_rollout_from_each_prefix_matches_list_play(config, monkeypatch):
     def oversized_table(_):
         pytest.fail("larger boards must fall back to list play")
@@ -119,6 +120,15 @@ def test_rank_selection_at_every_partition_boundary():
             mask = sum(1 << action for action in ids)
             assert [bitboard._action_at_rank(mask, k) for k in range(len(ids))] == ids
             assert bitboard._action_at_rank(1 << end, 0) == end
+
+
+def test_last_rollout_action_needs_no_rank_splits(monkeypatch):
+    def unexpected(levels):
+        pytest.fail("the most significant bit is already the last legal action")
+
+    monkeypatch.setattr(bitboard, "_rank_splits", unexpected)
+    mask = (1 << 16_982) | (1 << 511) | 1
+    assert bitboard._action_at_rank(mask, 2, mask.bit_count()) == 16_982
 
 
 def test_rank_selection_preserves_repeated_uniform_draws_and_rng_state():

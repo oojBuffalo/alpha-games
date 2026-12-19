@@ -211,8 +211,10 @@ def _rank_splits(levels: int) -> tuple[tuple[int, int], ...]:
     return tuple((width, (1 << width) - 1) for width in widths)
 
 
-def _action_at_rank(actions: int, rank: int) -> int:
-    """Select the zero-based rank among set bits in ascending action order."""
+def _action_at_rank(actions: int, rank: int, count: int | None = None) -> int:
+    """Select the zero-based rank among set bits, given their count if available."""
+    if count is not None and rank == count - 1:
+        return actions.bit_length() - 1
     if actions <= 255:
         return _BYTE_RANKS[actions][rank]
     if rank == 0:
@@ -234,6 +236,20 @@ def _action_at_rank(actions: int, rank: int) -> int:
             offset += width
             actions >>= width
     return offset + _BYTE_RANKS[actions][rank]
+
+
+def _after_move(masks: _Placements, mover: int, occupied: int, effect: tuple) -> _Placements:
+    """Update both players' options after a placement, without changing the board."""
+    _, _, own, opponent, added = effect
+    free, legal = masks[mover]
+    other_free, other_legal = masks[1 - mover]
+    # Only the first placement retires the start-square contacts.
+    contacts = legal | added if occupied else added
+    free &= own
+    other_free &= opponent
+    ours = (free, free & contacts)
+    theirs = (other_free, other_free & other_legal)
+    return (theirs, ours) if mover else (ours, theirs)
 
 
 class BitboardEngine:
@@ -315,21 +331,6 @@ class BitboardEngine:
         free = available & ~_covering_actions(groups, blocked)
         return free, free & _covering_actions(groups, targets)
 
-    def _after_move(self, parts: list, masks: _Placements, effect: tuple) -> _Placements:
-        """Place on a private board and update both players' masks without changing turn."""
-        mover = parts[6]
-        piece, placement, own, opponent, added = effect
-        free, legal = masks[mover]
-        other_free, other_legal = masks[1 - mover]
-        # Only the first placement retires the start-square contacts.
-        contacts = legal | added if parts[mover] else added
-        free &= own
-        other_free &= opponent
-        ours = (free, free & contacts)
-        theirs = (other_free, other_free & other_legal)
-        self._place_bits(parts, piece, placement)
-        return (theirs, ours) if mover else (ours, theirs)
-
     def prepare_rollouts(self):
         """Build shared placement effects, keeping the bounded transition cache private."""
         placements = _rollout_tables(self.config)
@@ -343,18 +344,27 @@ class BitboardEngine:
             return state
         placements = self.prepare_rollouts()
         masks = self._placement_sets(state, 0), self._placement_sets(state, 1)
-        parts = list(state)
-        while legal := masks[parts[6]][1]:
-            rank = rng.choice(range(legal.bit_count()))
-            action = _action_at_rank(legal, rank)
-            masks = self._after_move(parts, masks, placements[action])
-            other = 1 - parts[6]
-            if masks[other][1]:
-                parts[6] = other
-            # A blocked opponent is skipped. If both are blocked, retain
-            # the last mover, just as the single-move adapter does.
-        parts[7] = True
-        return tuple(parts)
+        # The masks retire each piece immediately. We only need the two
+        # immutable inventories once, when returning the terminal state.
+        played: list[set[int]] = [set(), set()]
+        board = list(state[:2])
+        last_mono = list(state[4:6])
+        mover = state[6]
+        while legal := masks[mover][1]:
+            count = legal.bit_count()
+            rank = rng.choice(range(count))
+            effect = placements[_action_at_rank(legal, rank, count)]
+            masks = _after_move(masks, mover, board[mover], effect)
+            piece, placement = effect[0], effect[1]
+            board[mover] |= placement
+            played[mover].add(piece)
+            last_mono[mover] = piece == self._monomino
+            if masks[1 - mover][1]:
+                mover = 1 - mover
+            # If both are blocked, retain the last mover, as in single-step play.
+
+        a, b = state[2] - played[0], state[3] - played[1]
+        return board[0], board[1], a, b, last_mono[0] and not a, last_mono[1] and not b, mover, True
 
     def has_legal_action(self, state, player: int) -> bool:
         """Use an updated mask or stop at the first playable orientation."""
@@ -410,7 +420,10 @@ class BitboardEngine:
             masks = recent.get(key)
             if masks is None:
                 masks = self._placement_sets(state, 0), self._placement_sets(state, 1)
-            updated = self._after_move(parts, masks, _rollout_tables(self.config)[action])
+            effect = _rollout_tables(self.config)[action]
+            mover = parts[6]
+            updated = _after_move(masks, mover, parts[mover], effect)
+            self._place_bits(parts, effect[0], effect[1])
             child = tuple(parts)
             if len(recent) + 2 > _RECENT_LIMIT:
                 recent.clear()
