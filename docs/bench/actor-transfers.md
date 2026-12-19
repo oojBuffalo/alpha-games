@@ -219,3 +219,6 @@ cost of serving independent evaluation requests unresolved.
 
 Keep M5.5 on hold. None of these comparisons measures the registered
 OFF and ON training windows or completion of an entire member.
+
+The [next comparison](transfer-preflight.md) fixes the reference
+weights and observations for measuring the installed build.
