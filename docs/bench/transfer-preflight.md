@@ -129,5 +129,15 @@ and 2,432,141 inference batches. File digests matched before and
 after verification.
 
 The [preceding sweep](amp-leaf-batch.md) used the previous actor.
-The sweep selects the batch size. Acceptance, publication intervals
-and the paired evaluation comparison require separate evidence.
+The sweep determines the batch size. Use the independent run below
+for training speed and publication times.
+
+## Independent training result
+
+The [separate run](m5-throughput.md) passed at batch 32. Use
+**11.28 minutes** per member for the new execution and
+18.24 minutes for the earlier evaluation reference. The
+[publication times](transfer-acceptance.md#publication-intervals) use the
+same events on the monotonic clock. The evaluation benchmark reads
+the reference configuration and its own publication times. Compare its
+observed speed with the new deadline separately.

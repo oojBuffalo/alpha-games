@@ -12,11 +12,10 @@ Proof-of-concept game: Blokus Duo (14×14, 2-player). The design doc is the sour
 [`metadocs/blokus-duo-az-design-v0_5.md`](metadocs/blokus-duo-az-design-v0_5.md); `CLAUDE.md`
 is the compressed operational digest. The milestone plan lives in §12.
 The [actor sweep](docs/bench/m5-leaf-batch.md) selected **batch 32**.
-The [clock and shard checks](docs/bench/transfer-preflight.md#sweep-on-the-installed-actor)
-confirmed the choice. A separate run must establish M5 throughput and
-the new publication interval. M5.5 remains on hold.
-The [earlier training comparisons](docs/bench/evaluation-service.md#paired-training-comparisons)
-lost at least 21.54% with evaluation active. The limit is 5%.
+A [separate run](docs/bench/m5-throughput.md) passed M5 at
+**8,561.41 games/GPU-hour**. The [timing audit](docs/bench/transfer-acceptance.md#publication-intervals)
+measured 11.28 minutes between trained checkpoints.
+M5.5 remains on hold for the [paired evaluation checks](docs/bench/transfer-preflight.md#matched-execution).
 
 > [!IMPORTANT]
 > The design doc is the source of truth. Decisions D1–D12 are pinned — if the code needs to
@@ -126,7 +125,11 @@ was missed or a worker failed. A `child_failed` record preserves an unexpected
 exit code even if the remaining actors reached the target. Both verification
 and `--reuse` reject such a run. Start that point again in a fresh directory.
 
-The [December 17 run](docs/bench/m5-throughput.md) passed all 16 checks.
+The [December 19 run](docs/bench/m5-throughput.md) passed all 16 checks.
+It measured 71,359 stored positions/hour. The [replay checks](docs/bench/transfer-acceptance.md#checks-after-shutdown)
+cover the full run, including 707 learner updates.
+
+The [December 17 run](docs/bench/amp-throughput.md) passed all 16 checks.
 The window measured 43,811 stored positions/hour with no learner updates.
 The [clock and replay audit](docs/bench/amp-acceptance.md) covers the
 full run. Its publish interval uses the markers at 200-step boundaries.

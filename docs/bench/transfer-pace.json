@@ -1,0 +1,254 @@
+{
+  "acceptance": {
+    "fast": 3853,
+    "full": 400,
+    "game_bounds": [
+      127,
+      327
+    ],
+    "games": 200,
+    "games_hour": 8561.409175983921,
+    "label": "acceptance",
+    "mid": 1267,
+    "monotonic_games_hour": 8357.552246959473,
+    "monotonic_seconds": 86.14962595799989,
+    "played_mean": 27.6,
+    "ratio_interval": 2.6106778644271147,
+    "seconds": 84.09830498695374,
+    "sims_per_second": 9224.25249974232,
+    "skips": 246,
+    "steps": [
+      24,
+      41
+    ],
+    "steps_per_second": 0.20214438332184256,
+    "stored": 1667,
+    "stored_hour": 71359.34548182598,
+    "stored_mean": 8.335
+  },
+  "acceptance_detect_seconds": [
+    0.004461526870727539,
+    0.003482818603515625
+  ],
+  "acceptance_monotonic_clock": [
+    5104.637570744,
+    5190.787196702
+  ],
+  "acceptance_wall_clock": [
+    1797708037.064429,
+    1797708121.162734
+  ],
+  "actor_detection_seconds": [
+    -1.044828176498413,
+    0.005041360855102539,
+    0.08144688606262207
+  ],
+  "clock_sha256": "8502e11ff76eb3170b0731aad793a4bdbc401a36f409a61f3f74d5e281b0df5f",
+  "config": "5d593a11f4206935be77d5d4269e29c0186864592566138a0d3124c31710c0c0",
+  "driver": "071beeacc1bf689381f3a63d13c0e67ebce01cc8d7259da9a12bc24c0529d615",
+  "games": 5206,
+  "gpu": "NVIDIA GeForce RTX 4060 Ti",
+  "head": "4b4ed6e9d4c41f5afcc2b6705571f4878d04b824",
+  "intervals": [
+    {
+      "fast": 29503,
+      "full": 3080,
+      "game_bounds": [
+        0,
+        1540
+      ],
+      "games": 1540,
+      "games_hour": 8411.420464147204,
+      "label": "0-1",
+      "mid": 9792,
+      "monotonic_games_hour": 8144.652673408784,
+      "monotonic_seconds": 680.6920101209998,
+      "played_mean": 27.516233766233768,
+      "ratio_interval": 3.9776258545680547,
+      "seconds": 659.1038961410522,
+      "sims_per_second": 9060.641326753705,
+      "skips": 2110,
+      "steps": [
+        0,
+        200
+      ],
+      "steps_per_second": 0.30344229668640704,
+      "stored": 12872,
+      "stored_hour": 70306.36637305377,
+      "stored_mean": 8.358441558441559
+    },
+    {
+      "fast": 29604,
+      "full": 2912,
+      "game_bounds": [
+        1540,
+        2996
+      ],
+      "games": 1456,
+      "games_hour": 7758.949616265915,
+      "label": "1-2",
+      "mid": 9888,
+      "monotonic_games_hour": 7512.443953152076,
+      "monotonic_seconds": 697.7223434460002,
+      "played_mean": 29.123626373626372,
+      "ratio_interval": 4.0,
+      "seconds": 675.5553598403931,
+      "sims_per_second": 8758.613063773093,
+      "skips": 2031,
+      "steps": [
+        200,
+        400
+      ],
+      "steps_per_second": 0.2960527173483637,
+      "stored": 12800,
+      "stored_hour": 68210.54607706299,
+      "stored_mean": 8.791208791208792
+    },
+    {
+      "fast": 29885,
+      "full": 2888,
+      "game_bounds": [
+        2996,
+        4440
+      ],
+      "games": 1444,
+      "games_hour": 7662.995352604474,
+      "label": "2-3",
+      "mid": 9894,
+      "monotonic_games_hour": 7399.438204732338,
+      "monotonic_seconds": 702.539822101,
+      "played_mean": 29.547783933518005,
+      "ratio_interval": 4.005632921295572,
+      "seconds": 678.3770263195038,
+      "sims_per_second": 8732.842903217397,
+      "skips": 1989,
+      "steps": [
+        400,
+        600
+      ],
+      "steps_per_second": 0.2948213047323974,
+      "stored": 12782,
+      "stored_hour": 67831.30650761107,
+      "stored_mean": 8.85180055401662
+    }
+  ],
+  "last_ratio": 3.999558040350916,
+  "loss_rows": 707,
+  "model_versions": {
+    "0": 1544,
+    "1": 1454,
+    "2": 1446,
+    "3": 762
+  },
+  "monitored_events": 5917,
+  "pace_hours": 0.18804616474443012,
+  "paced": {
+    "fast": 59489,
+    "full": 5800,
+    "game_bounds": [
+      1540,
+      4440
+    ],
+    "games": 2900,
+    "games_hour": 7710.872497562856,
+    "label": "first-to-last",
+    "mid": 19782,
+    "monotonic_games_hour": 7455.746685779876,
+    "monotonic_seconds": 1400.2621655470002,
+    "played_mean": 29.334827586206895,
+    "ratio_interval": 4.002814478930498,
+    "seconds": 1353.9323861598969,
+    "sims_per_second": 8745.701130308578,
+    "skips": 4020,
+    "steps": [
+      200,
+      600
+    ],
+    "steps_per_second": 0.29543572787597144,
+    "stored": 25582,
+    "stored_hour": 68020.53111470792,
+    "stored_mean": 8.821379310344827
+  },
+  "published": [
+    {
+      "delay": 0.005227804183959961,
+      "mono": 5045.216310625,
+      "sha256": "bc8e5d084ca2ee0f86cef4625e963fb4be43239fc52ee3359a3beb4eec7e988d",
+      "stamp": 1797707979.696414,
+      "state": {
+        "batch_norm_layers": 19,
+        "batches": 0,
+        "growth_tracker": 0,
+        "learner_step": 0,
+        "scale": 65536.0
+      },
+      "version": 0
+    },
+    {
+      "delay": 0.0049953460693359375,
+      "mono": 5725.908320746,
+      "sha256": "db7e27b445bbd3c1a15000fd8607af6f9c886d0d4cd8dc8bccd0d302b96ac519",
+      "stamp": 1797708638.8003101,
+      "state": {
+        "batch_norm_layers": 19,
+        "batches": 200,
+        "growth_tracker": 200,
+        "learner_step": 200,
+        "scale": 32768.0
+      },
+      "version": 1
+    },
+    {
+      "delay": 0.007118701934814453,
+      "mono": 6423.630664192,
+      "sha256": "7367d1e29e8e2564ae0a8ca7a2eb268f4790b0562a50c50f3a6616762820e96e",
+      "stamp": 1797709314.35567,
+      "state": {
+        "batch_norm_layers": 19,
+        "batches": 400,
+        "growth_tracker": 400,
+        "learner_step": 400,
+        "scale": 32768.0
+      },
+      "version": 2
+    },
+    {
+      "delay": 0.0013301372528076172,
+      "mono": 7126.170486293,
+      "sha256": "459fe7622ed52f36fa871a091bdc26391f9ff48dfa91f4e5a1ace359c8b11b4b",
+      "stamp": 1797709992.7326963,
+      "state": {
+        "batch_norm_layers": 19,
+        "batches": 600,
+        "growth_tracker": 600,
+        "learner_step": 600,
+        "scale": 32768.0
+      },
+      "version": 3
+    }
+  ],
+  "rate_for_624": 3318.3340955029116,
+  "rate_for_720": 3828.84703327259,
+  "resume": {
+    "batch_norm_layers": 19,
+    "batches": 707,
+    "growth_tracker": 707,
+    "learner_step": 707,
+    "scale": 32768.0
+  },
+  "run_id": "blokus_duo-20261219T191935169094-5d593a11f420",
+  "source_hashes": {
+    "actor-0-0.jsonl": "1b8e8a5b8adb4c027270544688a581895165d7db8bfbc614da186d7289d5b156",
+    "actor-1-0.jsonl": "a21c9be7295ba10ecd867c9f35e1f60ba408f644c7af869fa1c664ffbd7fa5c8",
+    "actor-2-0.jsonl": "cc11a2f132788285594ae9ebbb7b3932fc1663c011be88d4423011b9d0a257f3",
+    "actor-3-0.jsonl": "3a717edb3b3edf4c0afc20d9b60665a02041af429f90ba2b64e0a0ce71320a1d",
+    "config.json": "6edbbb00fce849b95dce786e4e9cce3ee714ea64c485a6696f24a433a9149d2e",
+    "learner-0.jsonl": "2a10860f94e6b50c25fefafa743e38ea0bcf7b68df42b7b17c576d51bc2fbbb7",
+    "orchestrator-0.jsonl": "c99452ad28dfb1bb6a15b10fcd40159469b2a059152394d156e4b9f1bc06e072",
+    "run_record.json": "9594362f856f30c68a3f61dd52de529230a65ff40d184159e6da09a144378489"
+  },
+  "steps": 707,
+  "stop_count": 5202,
+  "stored": 45305,
+  "time_if_pace_holds_hours": 5.63642319318321
+}

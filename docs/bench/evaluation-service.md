@@ -82,7 +82,7 @@ mirrored pairs per cell for scoring and the 5% training limit.
 Use observation rule v7 in [§9](../../metadocs/blokus-duo-az-design-v0_5.md)
 and the [Linux preflight](m5_5-runbook.md#compare-a-separate-cpu-allocation-on-linux).
 Keep this build, S = 512, one Torch thread, the [16-game restore](amp-eval-restore.json),
-and the third member from [M5](m5-throughput.md) fixed. Use all four self-play
+and the third member from [M5](amp-throughput.md) fixed. Use all four self-play
 actors, the same model, optimizer, replay, seed and configuration as before.
 Reserve whole physical cores. Report absolute training rates as well as the
 change when evaluation comes online.

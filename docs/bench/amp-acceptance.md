@@ -1,6 +1,6 @@
 # Independent M5 timing and replay checks
 
-The [acceptance report](m5-throughput.md) is the §12 result.
+The [acceptance report](amp-throughput.md) is the §12 result.
 This audit covers the same stopped run on
 [`4f12e19`](https://github.com/oojBuffalo/alpha-games/commit/4f12e195397af154e5b441d769a9e55c460b927c).
 The [selection](amp-leaf-batch.md) used different runs.

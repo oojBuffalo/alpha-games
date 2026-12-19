@@ -7,7 +7,7 @@ Operational digest for working in this repo. The design doc is the source of tru
 AlphaZero replication on a **single consumer GPU (RTX 4060 Ti 16 GB)**, built as a **game-agnostic engine** with thin per-game adapters behind a stable `Game` interface. Proof-of-concept game: **Blokus Duo** (14×14, 2-player). The goal is to demonstrate the core learning dynamic — network-guided MCTS bootstrapping from random to strong play — not a superhuman engine. The binding constraint is **self-play throughput**, not network size.
 
 - **Design doc:** `metadocs/blokus-duo-az-design-v0_5.md` — v0.5, milestone plan re-scoped; decisions **D1–D12 pinned** (unchanged). If code needs to contradict it, update the doc first, then the code.
-- **Current phase** — M5.5 preflight. The [actor sweep](docs/bench/m5-leaf-batch.md) on the RTX 4060 Ti selected batch 32 on both clocks. Follow the [comparison plan](docs/bench/transfer-preflight.md) for independent acceptance, publication intervals, sizing and the paired comparison. Keep M5.5 on hold. The [last seven comparisons](docs/bench/evaluation-service.md#paired-training-comparisons) measured at least 21.54% training loss against a 5% bound. Preserve D1–D12.
+- **Current phase** — M5.5 preflight. The [batch 32 run](docs/bench/m5-throughput.md) passed M5 at 8,561.41 games/GPU-hour. The [timing audit](docs/bench/transfer-acceptance.md#publication-intervals) measured 11.28 minutes per trained checkpoint. Follow the [comparison plan](docs/bench/transfer-preflight.md#matched-execution). Require at most 5% training loss and sufficient concurrent scoring capacity before production. Preserve D1–D12.
 
 ## Scope (asserted in code, not just prose)
 
