@@ -1,0 +1,964 @@
+{
+  "definition": {
+    "training_seed": 4096,
+    "evaluation_seed": 271828,
+    "actor_batch": 32,
+    "training_cpus": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ],
+    "evaluation_cpus": [
+      8,
+      9,
+      10,
+      11
+    ],
+    "evaluation_sims": 512,
+    "workers": 3,
+    "lanes": 8,
+    "score_pairs": 42,
+    "network_version": 0,
+    "periods": "complete games from -48 to -4s, +4s to finish -4s, finish +4s to finish +48s relative to call start",
+    "time_unit": "seconds",
+    "group_samples": "CUDA events in microseconds, sampled every 17th replay per width. The seconds field estimates total time from the sample mean.",
+    "phases": [
+      "prepare",
+      "submit",
+      "read",
+      "unpack"
+    ],
+    "work_match": "same actor and game, model version, seed, shard, search counters and ordered call modes and widths",
+    "clock": "monotonic",
+    "delta": "with_call minus training_only per matched actor game"
+  },
+  "samples": [
+    {
+      "active": {
+        "revision": "4b4ed6e9d4c41f5afcc2b6705571f4878d04b824",
+        "checkpoint": "011056c6f0335de018a101445d7c7d036208b6a6db7d36056b0f69055efff935",
+        "restore": "e24df9dbe96471868325a30b0df6d7e15ce4a11d381b7c3ded034e669b6fcf0a",
+        "wire": "pipe",
+        "options": "b0",
+        "workers": 3,
+        "lanes": 8,
+        "inputs": {
+          "actor-counts.json": "f93c326a1d55c5fcd4181e1bf8d87c0d08bb8a49843905b3c111e52fbe3ae416",
+          "actor-probe-0.jsonl": "2939bbe2eec7dc9e2bb3e9c7c101854ca3f850055d637d1e681db69219529798",
+          "actor-probe-1.jsonl": "ff2ab416c51c1d68bb056b4045e77a9efe0dbd621c496856e02ee76998719896",
+          "actor-probe-2.jsonl": "78e1ffcbf9cd7d9fb35abe3598f8e81843b7b590096e5d85d5bc6f6e55a01b37",
+          "actor-probe-3.jsonl": "d420881a16ed2c5967e4bc554029a836a30ab583b94edea25d25658875066d16",
+          "resources.json": "a413760238c467f411948d57f227e8e3bb1e096300d7e57c1af4bf46a955f046",
+          "concurrent.json": "9451acfd5561b799f70dd3fefdb87ac684ccbbbac971e77a97033fea4fc9880c",
+          "driver.py": "382248e54aaa87726cdddebc5b27e92dd09e0ae98290a85ece560f3109bc3549",
+          "inputs.json": "c955d65c6a8b7d6d7a1eee5d2cec9c5fcc0c1c6c15a14e5ba951f0fb7c0659e8",
+          "observed.json": "1884ced386f031508bceefed313fed82ca831eef994c673f13b73b2bb701a418",
+          "pairs.json": "affe08588e7d7b00a3a52113e801c37435cdbe4bcb4d925982b03f138f247f42",
+          "restore.log": "f01bd4c9b86538229ca06e4e40bf43cd9deca5d2fa33fd140a80d0d063b97261",
+          "training.json": "d96905c302109b407a368aa7d5c9b582aec775c9d44d7c45224a6b8a0449cbf5"
+        },
+        "actors": [
+          0
+        ],
+        "all_completed_games": 806,
+        "schedule_sha256": "d7472798bf8013caea2a0069175a2660532aa591a4da89bdd3c94ca464a06caf",
+        "observed_games_before": 151,
+        "observed_games_after": 481,
+        "game_events": [
+          157,
+          323,
+          326
+        ],
+        "learner_events": [
+          22,
+          39,
+          43
+        ],
+        "benchmark_seconds": 179.706571834,
+        "whole_seconds": 183.60032460599905,
+        "verified": {
+          "digest": "8db44b6b043cacdb2a046653abe8a4b535198c6d40bc0fbe6c7bfaee8c71e6dd",
+          "direct_groups": 1,
+          "direct_rows": 8,
+          "groups": 95993,
+          "padded": 26013,
+          "rate": 1682.743134621339,
+          "received": 341863592,
+          "rows": 412177,
+          "searches": 979,
+          "sent": 4058463601,
+          "trace": "3ab77b153d3597d7e59d565666872734fbe8d2fe5b7931242608912c6146dc83",
+          "uct": 289,
+          "visits": 500269
+        },
+        "groups": {
+          "1": {
+            "groups": 25542,
+            "samples": 1502,
+            "p10": 357.376,
+            "p50": 428.032,
+            "p90": 643.072,
+            "avg": 471.44965113182457,
+            "seconds": 12.041766989209064
+          },
+          "2": {
+            "groups": 19342,
+            "samples": 1137,
+            "p10": 370.688,
+            "p50": 443.136,
+            "p90": 651.264,
+            "avg": 488.0918627968339,
+            "seconds": 9.44067281021636
+          },
+          "4": {
+            "groups": 8727,
+            "samples": 513,
+            "p10": 586.752,
+            "p50": 782.336,
+            "p90": 1641.472,
+            "avg": 966.3248343079919,
+            "seconds": 8.433116829005845
+          },
+          "8": {
+            "groups": 42381,
+            "samples": 2493,
+            "p10": 950.272,
+            "p50": 1186.56,
+            "p90": 3181.568,
+            "avg": 1711.0331070998773,
+            "seconds": 72.51529411199989
+          }
+        }
+      },
+      "comparison": {
+        "common": 804,
+        "byte_changes": 0,
+        "disagree": 0,
+        "differences": [],
+        "comparison_sha": "ccf674c521d8e0eb9c5ab126eaacb25f7122ceff3ac2342e3aac33c17b077126",
+        "run": "4b4ed6e9d4c41f5afcc2b6705571f4878d04b824",
+        "reference": "e24df9dbe96471868325a30b0df6d7e15ce4a11d381b7c3ded034e669b6fcf0a",
+        "files": {
+          "actor-counts.json": "f7f9d5080653323c6c38a47ccde92a0236ffbf7539757abc7c2df5a9a794c59b",
+          "solo.json": "a4a52c583440d7dca4c438ac653e41cd9a1c3314982abfc8612876a44364d804",
+          "training.json": "36f6f2db96b36416f36362443287de03a56b11daad7367afda1d2c655ea3ccfe",
+          "inputs.json": "fb1bc4e67de1fc3b62ca2f01b34374563672edc50abc27a65cc32ec4124eaa13",
+          "restore.log": "f01bd4c9b86538229ca06e4e40bf43cd9deca5d2fa33fd140a80d0d063b97261",
+          "actor-probe-0.jsonl": "3aa0e49aeae56c57c4d03cc6580601b1a6135a1f74b18327b4f929958a740e69",
+          "actor-probe-1.jsonl": "6e42da5751a67dec87cbbabda25c3faa388f44df988de6ab3df25d21ed7c586b",
+          "actor-probe-2.jsonl": "6e99965eb07e47223a8911a2719c0eb43ba83a39d8acf91391724066ebed8d61",
+          "actor-probe-3.jsonl": "e528cc6ee9a1d0755a168c6c6e7867a59cb245c95d604744d06b9c402daa1c77"
+        },
+        "off_games": 804,
+        "active_games": 806,
+        "source": "0a9c4854bd7a33dc06827966584a7327222a89904a12d699de241ad08305279f",
+        "driver": "c6231d6186fe4606ec691d4244a1d1794f366ce712b1b196e6dac5a5a192be69",
+        "steps": 104,
+        "versions": [
+          0
+        ]
+      },
+      "negative_checks": [
+        "moved window",
+        "changed source",
+        "different control",
+        "missing trainer",
+        "unexpected scoring",
+        "wrong assignment",
+        "wrong restore",
+        "invalid game",
+        "missing learner step",
+        "wrong simulation count",
+        "mismatched run",
+        "missing shard",
+        "duplicate shard",
+        "invalid digest",
+        "seed",
+        "pid",
+        "sequence",
+        "name",
+        "width"
+      ],
+      "isolated_differences": [
+        "different network",
+        "different array"
+      ],
+      "matched": 496,
+      "unmatched": 0,
+      "windows": [
+        {
+          "period": "before",
+          "requested": 97,
+          "missing": [],
+          "other_work": [],
+          "elapsed_delta_by_actor": [
+            -0.25046774798829574,
+            -0.38176100103737554,
+            -0.49489240999901085,
+            -0.1385215760092251
+          ],
+          "games": 97,
+          "indices": [
+            [
+              18,
+              18,
+              17,
+              17
+            ],
+            [
+              41,
+              42,
+              41,
+              39
+            ]
+          ],
+          "longer": 46,
+          "median_delta_seconds": -0.008831850998831214,
+          "per_actor": [
+            24,
+            25,
+            25,
+            23
+          ],
+          "schedule": "af568a3798321c566649b5ce557e72fa1d9db04a182eb7fb1c8c005ec14f258b",
+          "seconds_from_start": [
+            -48,
+            -4
+          ],
+          "work": {
+            "calls": 11254,
+            "network_positions": 343803,
+            "plies": 2668,
+            "simulations": 374592,
+            "stored": 803
+          },
+          "with_call": {
+            "cpu": 162.963349,
+            "elapsed": 169.72590010600652,
+            "graph": 42.160150514988345,
+            "inference": 76.725810833992,
+            "inference_cpu": 73.8868245999995,
+            "outside": 93.00008927201452,
+            "outside_cpu": 89.0765244000005,
+            "phases": [
+              4.336247154966259,
+              2.1945812279573147,
+              24.467038431110268,
+              11.162283700954504
+            ]
+          },
+          "training_only": {
+            "cpu": 164.08365600000005,
+            "elapsed": 170.99154284101314,
+            "graph": 42.67959636461819,
+            "inference": 77.74928853375968,
+            "inference_cpu": 74.8183365999997,
+            "outside": 93.24225430725346,
+            "outside_cpu": 89.26531940000035,
+            "phases": [
+              4.387408763541316,
+              2.2080690852926637,
+              25.15757788990595,
+              10.92654062587826
+            ]
+          },
+          "delta_per_game": {
+            "elapsed": -0.013047863247490953,
+            "cpu": -0.011549556701031482,
+            "outside": -0.0024965467550406247,
+            "inference": -0.010551316492450327,
+            "inference_cpu": -0.00960321649484739,
+            "outside_cpu": -0.001946340206184091,
+            "graph": -0.005355111851854089
+          }
+        },
+        {
+          "period": "during",
+          "requested": 303,
+          "missing": [],
+          "other_work": [],
+          "elapsed_delta_by_actor": [
+            38.18107977501495,
+            38.72167522201926,
+            37.72119113100052,
+            38.18305622999833
+          ],
+          "games": 303,
+          "indices": [
+            [
+              47,
+              48,
+              47,
+              46
+            ],
+            [
+              123,
+              123,
+              121,
+              120
+            ]
+          ],
+          "longer": 303,
+          "median_delta_seconds": 0.5058574070026225,
+          "per_actor": [
+            77,
+            76,
+            75,
+            75
+          ],
+          "schedule": "7a11e2ceb4860fe33cf4dc3ee084b8b1bb8ea6cf928a47f4a5128b9350ce57bb",
+          "seconds_from_start": [
+            4,
+            179.60032460599905
+          ],
+          "work": {
+            "calls": 35837,
+            "network_positions": 1094346,
+            "plies": 8416,
+            "simulations": 1190656,
+            "stored": 2588
+          },
+          "with_call": {
+            "cpu": 664.053822,
+            "elapsed": 691.2465345249675,
+            "graph": 188.70620609903744,
+            "inference": 324.49386760203924,
+            "inference_cpu": 312.4800075999992,
+            "outside": 366.75266692292826,
+            "outside_cpu": 351.57381440000074,
+            "phases": [
+              16.376958165888936,
+              7.547546545090881,
+              121.92075678596848,
+              42.86094460208915
+            ]
+          },
+          "training_only": {
+            "cpu": 518.0064149999998,
+            "elapsed": 538.4395321669617,
+            "graph": 134.72911721110358,
+            "inference": 244.58385813483983,
+            "inference_cpu": 236.00394289999917,
+            "outside": 293.8556740321219,
+            "outside_cpu": 282.00247210000066,
+            "phases": [
+              13.695906253273279,
+              7.086639989312971,
+              79.23774835743825,
+              34.708822611079086
+            ]
+          },
+          "delta_per_game": {
+            "elapsed": 0.5043135391353326,
+            "cpu": 0.4820046435643569,
+            "outside": 0.2405841349531563,
+            "inference": 0.2637294041821763,
+            "inference_cpu": 0.2523962531353137,
+            "outside_cpu": 0.22960839042904319,
+            "graph": 0.17814220755093682
+          }
+        },
+        {
+          "period": "after",
+          "requested": 96,
+          "missing": [],
+          "other_work": [],
+          "elapsed_delta_by_actor": [
+            0.2272420789959142,
+            0.20971911901506246,
+            -0.3366362399974605,
+            0.6358328170208551
+          ],
+          "games": 96,
+          "indices": [
+            [
+              130,
+              129,
+              127,
+              126
+            ],
+            [
+              152,
+              153,
+              150,
+              149
+            ]
+          ],
+          "longer": 49,
+          "median_delta_seconds": 0.0027902445017389255,
+          "per_actor": [
+            23,
+            25,
+            24,
+            24
+          ],
+          "schedule": "6f2c44789009fce038f56cc8dd3a3a2b70ff0eaad4820848b8074eb8c42bdd4a",
+          "seconds_from_start": [
+            187.60032460599905,
+            231.60032460599905
+          ],
+          "work": {
+            "calls": 11231,
+            "network_positions": 342079,
+            "plies": 2642,
+            "simulations": 371264,
+            "stored": 797
+          },
+          "with_call": {
+            "cpu": 163.898129,
+            "elapsed": 170.51841302801404,
+            "graph": 42.11818092304566,
+            "inference": 77.09636166486416,
+            "inference_cpu": 74.31890850000335,
+            "outside": 93.42205136314988,
+            "outside_cpu": 89.57922049999667,
+            "phases": [
+              4.344370926983174,
+              2.217141853971043,
+              24.638123343991538,
+              10.918544798099902
+            ]
+          },
+          "training_only": {
+            "cpu": 163.1648089999999,
+            "elapsed": 169.78225525297603,
+            "graph": 42.11239639708947,
+            "inference": 77.0317579000075,
+            "inference_cpu": 74.26233299999967,
+            "outside": 92.75049735296852,
+            "outside_cpu": 88.90247600000023,
+            "phases": [
+              4.322955248993821,
+              2.20682248610683,
+              24.699625199147704,
+              10.882993462841114
+            ]
+          },
+          "delta_per_game": {
+            "elapsed": 0.00766831015664593,
+            "cpu": 0.0076387500000011,
+            "outside": 0.006995354272722428,
+            "inference": 0.000672955883923502,
+            "inference_cpu": 0.0005893281250382761,
+            "outside_cpu": 0.007049421874962825,
+            "graph": 0.00006025547871028417
+          }
+        }
+      ]
+    },
+    {
+      "active": {
+        "revision": "3c31a0ca780c40b56cfea0e858f56d1ee590f94c",
+        "checkpoint": "011056c6f0335de018a101445d7c7d036208b6a6db7d36056b0f69055efff935",
+        "restore": "ed22b62dc932b2c63c3f72c96d54e343592a19a289aff004dadc77f1590eb25d",
+        "wire": "native",
+        "options": "b0",
+        "workers": 3,
+        "lanes": 8,
+        "inputs": {
+          "actor-counts.json": "c142c9ca336430299fd8792c6be92c68a1781dc799597b3c929da66db3f3974a",
+          "actor-probe-0.jsonl": "c6743544ae5a9cf3ffa9f8521ec04403bb56742d8d30fdd3e54c005d983f8195",
+          "actor-probe-1.jsonl": "4be72f2a1df219baf07949d70257503517679741fa292037e3f4e7596e9b1a19",
+          "actor-probe-2.jsonl": "324cb4d0ddf56ec7871027f3947a7045aaf2d5af5d7d666c3170aaac7fc137f0",
+          "actor-probe-3.jsonl": "4fcaf258d6b563a01f79414b5dc4c1a9a7e6a7a155a85adce9267f89ffc2de72",
+          "resources.json": "944caaf4ee1ce31c3d5133f72e4aa53ac70521952f7ab682d9be2a4061914353",
+          "concurrent.json": "3fc1b69f2e32d599c064a0e3272b1463e5ab9bf022b6889f5901c35048bce120",
+          "driver.py": "b5d000a5a2b1dc2e368d137d79fb3b8f9e7e549aff638ef443b32611251113ed",
+          "inputs.json": "8ebf1aa048c518079be16478d7a6ab5f9e8e7b7874c753c581df10a631b1d795",
+          "observed.json": "a03b8e115e367330c8200f41fd44cf0891afb8af31f1636bba6ba7f560430af3",
+          "pairs.json": "3325edc265b2c8eace71b274cde50c00e102d8fc932c977d3219ce9925797a14",
+          "restore.log": "940daa09be8aa9899525b17f06dbe61ea211e8f4f1cff168d6c053cfe80db785",
+          "training.json": "395ff929dcbc372829c96a1900b39e91ddaf118e29622f59eb0902a514f4538e"
+        },
+        "actors": [
+          0
+        ],
+        "all_completed_games": 805,
+        "schedule_sha256": "2d760e88d89f869b8802a81430ec65f2a99a94545bc20aeb64d27c83554f3d53",
+        "observed_games_before": 150,
+        "observed_games_after": 458,
+        "game_events": [
+          154,
+          300,
+          351
+        ],
+        "learner_events": [
+          23,
+          35,
+          46
+        ],
+        "benchmark_seconds": 166.48788655300086,
+        "whole_seconds": 170.37365755000064,
+        "verified": {
+          "digest": "8db44b6b043cacdb2a046653abe8a4b535198c6d40bc0fbe6c7bfaee8c71e6dd",
+          "direct_groups": 1,
+          "direct_rows": 7,
+          "groups": 93900,
+          "padded": 23356,
+          "rate": 1816.3483617994752,
+          "received": 341863592,
+          "rows": 412177,
+          "searches": 979,
+          "sent": 4058463601,
+          "trace": "3ab77b153d3597d7e59d565666872734fbe8d2fe5b7931242608912c6146dc83",
+          "uct": 289,
+          "visits": 500269
+        },
+        "groups": {
+          "1": {
+            "groups": 23984,
+            "samples": 1410,
+            "p10": 357.376,
+            "p50": 426.816,
+            "p90": 643.072,
+            "avg": 467.32357446808544,
+            "seconds": 11.20828861004256
+          },
+          "2": {
+            "groups": 18975,
+            "samples": 1116,
+            "p10": 370.688,
+            "p50": 427.52,
+            "p90": 643.072,
+            "avg": 477.8908100358424,
+            "seconds": 9.06797812043011
+          },
+          "4": {
+            "groups": 8482,
+            "samples": 498,
+            "p10": 585.728,
+            "p50": 755.712,
+            "p90": 1676.288,
+            "avg": 968.3192289156628,
+            "seconds": 8.213283699662652
+          },
+          "8": {
+            "groups": 42458,
+            "samples": 2497,
+            "p10": 944.128,
+            "p50": 1188.864,
+            "p90": 3151.872,
+            "avg": 1687.7009915899075,
+            "seconds": 71.65640870092429
+          }
+        }
+      },
+      "comparison": {
+        "common": 804,
+        "byte_changes": 0,
+        "disagree": 0,
+        "differences": [],
+        "comparison_sha": "c3dc083d1e500d610f828c649291bc89640f8cdc62fa3db0f5e2e16b9b10e603",
+        "run": "3c31a0ca780c40b56cfea0e858f56d1ee590f94c",
+        "reference": "ed22b62dc932b2c63c3f72c96d54e343592a19a289aff004dadc77f1590eb25d",
+        "files": {
+          "actor-counts.json": "38bb02036250178472614e700e74ce9f32e0468cd7564d7564249d9120b4dc4f",
+          "solo.json": "5f9403d0454276b75fb6f78960b29c00af302b303848a1da7b0d2984b3a1f9bf",
+          "training.json": "b0b2697e98f1055ce1966885bf6e1a69fee1176e58fd6de919928162c4cc6ccb",
+          "inputs.json": "3440ebc6f9aa23e749c8198576ab94bb2f64a8839846e48fcb20b1d008031810",
+          "restore.log": "940daa09be8aa9899525b17f06dbe61ea211e8f4f1cff168d6c053cfe80db785",
+          "actor-probe-0.jsonl": "bbbe3e2d2bd9612bd9a5e23e00de6dd668de0aaa8196ceabf0047b133f3abeb5",
+          "actor-probe-1.jsonl": "a6f435a7f28f0fa319def19a9bbf2aeebee9947354a31baafcb6e522894a2359",
+          "actor-probe-2.jsonl": "3ab661e79dbc84f3e90aaa9a7edf5c2e721a4287de21f377b1e5da62100f0175",
+          "actor-probe-3.jsonl": "92eca2ed643eec3174133018148010bc21618c6b062f279cd22f3e81bf82fd8e"
+        },
+        "off_games": 806,
+        "active_games": 805,
+        "source": "b730f9a452933b322f41bfca5ed6808286eab267c934404f638191e767f7e1b6",
+        "driver": "7f0369f5f65b1a026cb674c85c2bac870f22b66159c59a10f36eee7b18264605",
+        "steps": 104,
+        "versions": [
+          0
+        ]
+      },
+      "negative_checks": [
+        "moved window",
+        "changed source",
+        "different control",
+        "missing trainer",
+        "unexpected scoring",
+        "wrong assignment",
+        "wrong restore",
+        "invalid game",
+        "missing learner step",
+        "wrong simulation count",
+        "mismatched run",
+        "missing shard",
+        "duplicate shard",
+        "invalid digest",
+        "seed",
+        "pid",
+        "sequence",
+        "name",
+        "width"
+      ],
+      "isolated_differences": [
+        "different network",
+        "different array"
+      ],
+      "matched": 473,
+      "unmatched": 0,
+      "windows": [
+        {
+          "period": "before",
+          "requested": 96,
+          "missing": [],
+          "other_work": [],
+          "elapsed_delta_by_actor": [
+            -0.05279759301265585,
+            -0.09956214399790042,
+            0.2504692640104622,
+            0.6944127989845583
+          ],
+          "games": 96,
+          "indices": [
+            [
+              16,
+              18,
+              15,
+              17
+            ],
+            [
+              39,
+              42,
+              38,
+              39
+            ]
+          ],
+          "longer": 48,
+          "median_delta_seconds": 0.000380706000214559,
+          "per_actor": [
+            24,
+            25,
+            24,
+            23
+          ],
+          "schedule": "8b7db53ce63967a314eedf8dd56c854beed3e95e52e86fa20c87feb8ac1279c2",
+          "seconds_from_start": [
+            -48,
+            -4
+          ],
+          "work": {
+            "calls": 11145,
+            "network_positions": 339661,
+            "plies": 2647,
+            "simulations": 370816,
+            "stored": 793
+          },
+          "with_call": {
+            "cpu": 164.016517,
+            "elapsed": 170.76951553200706,
+            "graph": 42.517859343177406,
+            "inference": 77.52765964842183,
+            "inference_cpu": 74.67571070000041,
+            "outside": 93.24185588358523,
+            "outside_cpu": 89.34080629999958,
+            "phases": [
+              4.3383377539030334,
+              2.2167043859808473,
+              24.992295629999717,
+              10.970521573293809
+            ]
+          },
+          "training_only": {
+            "cpu": 163.13523599999996,
+            "elapsed": 169.9769932060226,
+            "graph": 42.20407944018007,
+            "inference": 76.95707934012171,
+            "inference_cpu": 74.09123309999978,
+            "outside": 93.01991386590089,
+            "outside_cpu": 89.04400290000018,
+            "phases": [
+              4.342519651123439,
+              2.1991088380927977,
+              24.76631616917075,
+              10.89613478179308
+            ]
+          },
+          "delta_per_game": {
+            "elapsed": 0.008255440895671503,
+            "cpu": 0.009180010416666976,
+            "outside": 0.002311896017545223,
+            "inference": 0.005943544878126279,
+            "inference_cpu": 0.0060883083333398424,
+            "outside_cpu": 0.003091702083327134,
+            "graph": 0.003268540656222285
+          }
+        },
+        {
+          "period": "during",
+          "requested": 283,
+          "missing": [],
+          "other_work": [],
+          "elapsed_delta_by_actor": [
+            35.836044190986286,
+            33.844765486013785,
+            34.93089777800196,
+            35.89741686303023
+          ],
+          "games": 283,
+          "indices": [
+            [
+              45,
+              48,
+              44,
+              45
+            ],
+            [
+              115,
+              118,
+              113,
+              115
+            ]
+          ],
+          "longer": 283,
+          "median_delta_seconds": 0.49500090300352895,
+          "per_actor": [
+            71,
+            71,
+            70,
+            71
+          ],
+          "schedule": "dda7a60cb9c460231cc7d79c39000b9075a7077d3b2af477cc215a72a5156331",
+          "seconds_from_start": [
+            4,
+            166.37365755000064
+          ],
+          "work": {
+            "calls": 33491,
+            "network_positions": 1023257,
+            "plies": 7854,
+            "simulations": 1113536,
+            "stored": 2427
+          },
+          "with_call": {
+            "cpu": 618.3149810000001,
+            "elapsed": 643.8259162570175,
+            "graph": 179.41877308194307,
+            "inference": 305.1556878559095,
+            "inference_cpu": 293.76083460000143,
+            "outside": 338.67022840110803,
+            "outside_cpu": 324.5541463999987,
+            "phases": [
+              15.116984318668983,
+              6.9581061501958175,
+              117.77086434401645,
+              39.57281826906183
+            ]
+          },
+          "training_only": {
+            "cpu": 482.921138,
+            "elapsed": 503.31679193898526,
+            "graph": 125.98162606918413,
+            "inference": 228.27436290448532,
+            "inference_cpu": 219.64903330000027,
+            "outside": 275.04242903449995,
+            "outside_cpu": 263.2721046999997,
+            "phases": [
+              12.801705837107875,
+              6.607750337007019,
+              74.1216841501373,
+              32.45048574493194
+            ]
+          },
+          "delta_per_game": {
+            "elapsed": 0.4964986725018808,
+            "cpu": 0.4784234734982336,
+            "outside": 0.2248332133095692,
+            "inference": 0.27166545919231155,
+            "inference_cpu": 0.2618791565371066,
+            "outside_cpu": 0.21654431696112705,
+            "graph": 0.18882384103448388
+          }
+        },
+        {
+          "period": "after",
+          "requested": 94,
+          "missing": [],
+          "other_work": [],
+          "elapsed_delta_by_actor": [
+            0.0731527250027284,
+            0.0047827180023887195,
+            0.2234172050084453,
+            0.13359013000444975
+          ],
+          "games": 94,
+          "indices": [
+            [
+              121,
+              124,
+              120,
+              120
+            ],
+            [
+              144,
+              147,
+              142,
+              142
+            ]
+          ],
+          "longer": 48,
+          "median_delta_seconds": 0.0012117974983993918,
+          "per_actor": [
+            24,
+            24,
+            23,
+            23
+          ],
+          "schedule": "f1a52825707c27530771229fe008d1ee5d24b880d24f2b400d26b7bbd2df6597",
+          "seconds_from_start": [
+            174.37365755000064,
+            218.37365755000064
+          ],
+          "work": {
+            "calls": 11093,
+            "network_positions": 336320,
+            "plies": 2585,
+            "simulations": 366016,
+            "stored": 794
+          },
+          "with_call": {
+            "cpu": 161.03592399999985,
+            "elapsed": 167.67990077100694,
+            "graph": 41.19067671700759,
+            "inference": 75.8416862783015,
+            "inference_cpu": 73.05195620000282,
+            "outside": 91.83821449270545,
+            "outside_cpu": 87.98396779999703,
+            "phases": [
+              4.234268624026299,
+              2.1791367089645064,
+              23.9751696819294,
+              10.802101702087384
+            ]
+          },
+          "training_only": {
+            "cpu": 160.57646100000008,
+            "elapsed": 167.24495799298893,
+            "graph": 40.863342467764596,
+            "inference": 75.69180893490193,
+            "inference_cpu": 72.8765516000006,
+            "outside": 91.553149058087,
+            "outside_cpu": 87.69990939999948,
+            "phases": [
+              4.246769988891174,
+              2.1854282810563745,
+              23.730958067975735,
+              10.700186129841313
+            ]
+          },
+          "delta_per_game": {
+            "elapsed": 0.004627050829978853,
+            "cpu": 0.004887904255316725,
+            "outside": 0.0030326110065792083,
+            "inference": 0.0015944398233996447,
+            "inference_cpu": 0.0018660063830023856,
+            "outside_cpu": 0.003021897872314339,
+            "graph": 0.003482279247265901
+          }
+        }
+      ]
+    }
+  ],
+  "excluded": [
+    {
+      "games": 805,
+      "hashes": {
+        "actor-counts.json": "21fd2692de86af7f938d11f98774e848b20795d975939d6ad8dc91154554190f",
+        "actor-probe-0.jsonl": "9be169f61c9825fed1b0efaff0126e9a6e21dba00cd178e6141c33c3fe2e3b7f",
+        "actor-probe-1.jsonl": "8be8fe71e5060402246396919ea07d94cf59358926804426ded8160fcc5dc340",
+        "actor-probe-2.jsonl": "e342e6ca9482ea5f363d475c899e57e907599f511f6180f640cb6826d85104ee",
+        "actor-probe-3.jsonl": "d860cff9aea3e32acdf5605facb0095d4ec87346003c6ce6bc54129b8f1a8753",
+        "concurrent.json": "16002b4fb38228999c9cee6d592a36ebdef1cb824261db998faae6d07120b856",
+        "driver.py": "b5d000a5a2b1dc2e368d137d79fb3b8f9e7e549aff638ef443b32611251113ed",
+        "inputs.json": "8ebf1aa048c518079be16478d7a6ab5f9e8e7b7874c753c581df10a631b1d795",
+        "observed.json": "02cccb1944793c7991e1106036f4dbdedfa784da683e58570f0518a0b5935ca2",
+        "pairs.json": "eb2e9365a94e54e467b34a1df25a0ee25c4aa450fb26fe864894021618799cec",
+        "report.log": "97805a0a2045a7671837d1fb936198cac35c3035f9cf89e661cf8d36e86e03cf",
+        "resources.json": "d4437f8f2f13579d4a15cefc2a3a687b9074b01c23785fa3f52e0088041d3044",
+        "restore.log": "940daa09be8aa9899525b17f06dbe61ea211e8f4f1cff168d6c053cfe80db785",
+        "status.exit": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+        "training.json": "11160ba8548d4cb2b1d0aebc0a21bd7202bdfd4a5a142a34df34168f3b849d85"
+      },
+      "interval": [
+        1797722158.853576,
+        1797722326.6318805
+      ],
+      "issues": [
+        {
+          "after_end": 85.7304322719574,
+          "backward_ms": 18.465280532836914,
+          "clock_seconds": [
+            1797722412.380778,
+            1797722412.3623128
+          ],
+          "completed_after": 86.60065794299953,
+          "gap": 1.7384233919983672,
+          "previous_line": 168,
+          "stream": "actor-0"
+        },
+        {
+          "after_end": 85.1602189540863,
+          "backward_ms": 104.05254364013672,
+          "clock_seconds": [
+            1797722411.896152,
+            1797722411.7920995
+          ],
+          "completed_after": 86.10659513300197,
+          "gap": 1.652676812998834,
+          "previous_line": 169,
+          "stream": "actor-1"
+        },
+        {
+          "after_end": 85.3488404750824,
+          "backward_ms": 111.67144775390625,
+          "clock_seconds": [
+            1797722412.0923924,
+            1797722411.980721
+          ],
+          "completed_after": 86.15356122400044,
+          "gap": 1.6453412280025077,
+          "previous_line": 164,
+          "stream": "actor-2"
+        },
+        {
+          "after_end": 85.74084448814392,
+          "backward_ms": 30.844688415527344,
+          "clock_seconds": [
+            1797722412.4035697,
+            1797722412.372725
+          ],
+          "completed_after": 86.34109192300093,
+          "gap": 1.726000873000885,
+          "previous_line": 165,
+          "stream": "actor-3"
+        }
+      ],
+      "reason": "decreasing file-order timestamps",
+      "restore": "ed22b62dc932b2c63c3f72c96d54e343592a19a289aff004dadc77f1590eb25d",
+      "revision": "3c31a0ca780c40b56cfea0e858f56d1ee590f94c",
+      "status": "excluded",
+      "steps": 104,
+      "trace": {
+        "digest": "8db44b6b043cacdb2a046653abe8a4b535198c6d40bc0fbe6c7bfaee8c71e6dd",
+        "direct_groups": 1,
+        "direct_rows": 8,
+        "groups": 94824,
+        "padded": 23049,
+        "rate": 1779.108814020668,
+        "received": 341863592,
+        "rows": 412177,
+        "searches": 979,
+        "sent": 4058463601,
+        "trace": "3ab77b153d3597d7e59d565666872734fbe8d2fe5b7931242608912c6146dc83",
+        "uct": 289,
+        "visits": 500269
+      }
+    }
+  ]
+}
