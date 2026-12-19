@@ -198,3 +198,56 @@ learner progress inside each period, with the same measurement
 code in idle and active periods. Invalidate missing periods or
 incomplete training coverage. Keep the timed results separate
 from real scoring rates and from the paired launch decision.
+
+## Waiting for replies in a worker
+
+In the [matched training games](training-interference.md#matching-the-same-training-games),
+45.3% of the additional elapsed time with packet sockets was outside
+inference. Check whether changing how a worker waits for replies can
+free CPU time. Keep this experiment outside the installed worker.
+
+Use a single Python thread per worker to run the active games.
+When a game needs a network result, suspend that game and let the
+next ready channel run. Resume it only with the reply on its own
+channel. Each game retains its original board, opening filter, RNG,
+tree and pending request. Keep one outstanding request per game,
+a single owner of the models, at most eight requests per group
+and two transfer slots. Preserve the order of updates within
+each search. A synchronous opponent move can hold up the other
+games in that worker. Include this time.
+
+On the Mac, the same [fixed replies](#checks-on-the-mac) reproduced
+the complete trees and RNG states. With two worker processes,
+eight channels apiece and local pipes, we compared all 134,198
+request and reply pairs, all root decisions and all 14 mirrored
+pair records. They agreed. Time from readiness to the last
+record was 14.28 seconds with a thread per channel and 14.30 with
+one thread serving all eight. These calls included tracing and no
+GPU work. The parent also detected a setup error, a failure during
+play and a worker exiting with a pair in progress. We checked that
+the pool stopped its remaining workers.
+
+Use the installed Python worker as the control on the RTX 4060 Ti.
+Run the same 42-pair trace, then the 140-pair timing in both
+orders. Account for thread CPU only while that game is active.
+Include worker initialization, exit and monitoring in total process
+CPU time. Check the record digests before interpreting the timings.
+Keep the existing worker unless the complete calls improve.
+
+## Check the effect of the sample length
+
+Each historical checkpoint has only three active pairs in the
+short sample. Ten pairs allow it to fill groups of eight.
+Measure a complete 140-pair call on the installed Python worker
+during training, in addition to the required 42 pairs. Use the
+same restore as the paired test, the same CPUs, the selected
+worker setting and the original third checkpoint for scoring.
+Start after at least 150 training games. Allow 1,700 new training
+games and any work already in flight. Verify complete coverage
+and retain all results. If training ends too soon, extend the
+training allowance on a fresh restore and record both attempts.
+
+Compare every record with the 140-pair control. Report both time
+playing and the full call with setup. A larger sample can test
+how the projection changes. It cannot replace the training-loss
+comparison, a complete checkpoint or the reporting budget.
