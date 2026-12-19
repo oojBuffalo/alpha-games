@@ -52,7 +52,9 @@ def test_wide_search_matches_independent_full_scan_on_every_edge(monkeypatch, wi
     select, ranked = tree._select_edge, _SerialOrder.select
 
     def counted(order, node, c, sqrt_total):
-        calls.append(sum(node.N))
+        assert order.total == sum(node.N)
+        assert sqrt_total == math.sqrt(order.total)
+        calls.append(order.total)
         return ranked(order, node, c, sqrt_total)
 
     def checked(node):
@@ -65,6 +67,29 @@ def test_wide_search_matches_independent_full_scan_on_every_edge(monkeypatch, wi
     root = tree.run(512, board.initial_state())
     assert calls and sum(root.N) == 511
     assert tree.completed_simulations == 512
+    assert tree._serial_order is None
+
+
+def test_serial_count_follows_each_backup_even_on_revisited_edges(monkeypatch):
+    game = _wide_game(32)
+    tree = MCTS(game, evaluate=lambda *_: (0.0, None))
+    backup = tree._backup
+    updates = []
+
+    def check(path, ref_player, leaf_value):
+        backup(path, ref_player, leaf_value)
+        for node, i in path:
+            assert not any(node.vloss)
+            index = tree._serial_order.get(node)
+            if index is not None:
+                assert index.total == sum(node.N)
+                assert sorted(index.visited) == [k for k, n in enumerate(node.N) if n]
+                updates.append((node is tree.root, node.N[i]))
+
+    monkeypatch.setattr(tree, "_backup", check)
+    tree.run(512, game.initial_state())
+    assert any(is_root and visits > 1 for is_root, visits in updates)
+    assert any(not is_root for is_root, visits in updates)
     assert tree._serial_order is None
 
 

@@ -182,6 +182,25 @@ def test_invalid_unvisited_leaf_rolls_back_before_backup(problem, message):
     assert not child.in_flight and not child.is_expanded and not child.actions
 
 
+def test_grouped_priors_follow_the_reply_without_rebuilding_an_action_map(monkeypatch):
+    game = BlokusDuo(config=MICRO_CONFIG)
+    state = game.initial_state()
+    codec = LeafCodec(game)
+    actions, request = codec.pack(1, game, state)
+    packet = reply(game, request)
+    _, raw = unpack_reply(actions, packet)
+    expected = MCTS(game)._priors(actions, raw)
+
+    def unexpected(*args):
+        pytest.fail("grouped logits already follow the legal action order")
+
+    tree = _MoveSearch(game, GroupedEvaluator(codec, lambda _: packet, 1), False)
+    monkeypatch.setattr(tree, "_priors", unexpected)
+    root = tree.run(1, root_state=state)
+    assert root.actions == actions
+    assert root.P == expected
+
+
 def test_mixed_negative_infinity_remains_a_valid_mask():
     board = BlokusDuo()
 
