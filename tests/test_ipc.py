@@ -33,7 +33,7 @@ from types import SimpleNamespace
 import pytest
 import torch
 
-from core import ipc
+from core import actor_inference, ipc
 from core.actor import ActorDriver
 from core.amp import AmpMode
 from core.artifact_fingerprint import FingerprintMismatchError
@@ -381,6 +381,62 @@ def test_refresh_on_cuda_persists_a_live_amp_record(tmp_path):
     assert reduce_run(run_dir).gauges[SERIES_ACTOR_AMP_ACTIVE] == 1.0
 
 
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="requires CUDA graph capture")
+def test_refresh_counts_search_requests_and_replaces_the_graph_on_publish(tmp_path, monkeypatch):
+    def exact_bytes(state):
+        return bytearray(v for plane in TTT.encode_state(state) for row in plane for v in row)
+
+    monkeypatch.setattr(TTT, "encode_state_bytes", exact_bytes)
+    launches = []
+    original = actor_inference.SparseGraph.launch
+
+    def observe(graph):
+        launches.append(graph)
+        original(graph)
+
+    monkeypatch.setattr(actor_inference.SparseGraph, "launch", observe)
+    shards, checkpoints, root = tmp_path / "shards", tmp_path / "ckpt", tmp_path / "run"
+    _write_ttt_shard(shards, "run", "a", 0, 10)
+    training = _ttt_training_config(
+        publish_interval=1, checkpoint_count=3, replay_warmup_positions=1
+    )
+    learner = _make_learner(shards, checkpoints, root, training=training)
+    positions, batches = PositionCounter(), InferenceBatchCounter()
+    refresh = build_actor_refresh(
+        game=TTT,
+        ckpt_dir=checkpoints,
+        device="cuda",
+        network_config=TTT_NET_CONFIG,
+        position_counter=positions,
+        batch_counter=batches,
+        metrics_writer=EpochMetricsWriter(root, "actor-0"),
+    )
+    s = TTT.initial_state()
+    t = TTT.apply(s, 4)
+    one, version, batch = refresh()
+    assert version == 0
+    before = one(TTT, s)
+    assert batch(TTT, [s]) == [before]
+    pair = batch(TTT, [s, t])
+    assert batch(TTT, []) == []
+    assert refresh() == (one, version, batch)
+    learner._run_step()
+    newer, version, _ = refresh()
+    assert version == 1
+    newer(TTT, s)
+    assert batch(TTT, [t, s]) == pair[::-1]
+    assert [graph.width for graph in launches] == [1, 1, 2, 1, 2]
+    assert launches[0] is launches[1] and launches[0] is not launches[3]
+    assert launches[2] is launches[4]
+    assert positions.total == 7
+    assert batches.drain() == {
+        SERIES_INFERENCE_BATCHES: 5,
+        inference_batch_size_series(1): 3,
+        inference_batch_size_series(2): 2,
+    }
+    assert _amp_records(root) == [1.0]
+
+
 def test_refresh_builds_a_batched_evaluator_that_counts_leaves(tmp_path):
     shard_dir, ckpt_dir, run_dir = tmp_path / "shards", tmp_path / "ckpt", tmp_path / "run"
     _make_learner(shard_dir, ckpt_dir, run_dir)  # publishes v0
@@ -410,7 +466,7 @@ def _spy_on_batched_factory(monkeypatch):
         batch size of every forward the built networks actually ran.
     """
     sizes, forwards = [], []
-    real = ipc.make_batched_network_evaluator
+    real = actor_inference.make_batched_network_evaluator
 
     def factory(net, game, device="cpu"):
         """Build the real batched evaluator, logging its calls and the net's forwards."""
@@ -424,7 +480,7 @@ def _spy_on_batched_factory(monkeypatch):
 
         return spy
 
-    monkeypatch.setattr(ipc, "make_batched_network_evaluator", factory)
+    monkeypatch.setattr(actor_inference, "make_batched_network_evaluator", factory)
     return sizes, forwards
 
 

@@ -16,6 +16,7 @@ from typing import NamedTuple
 import numpy as np
 import torch
 
+from core.cuda_graph import SparseGraph
 from core.game import Action, Game, State
 from core.network import (
     Network,
@@ -99,43 +100,19 @@ def _independent_forward(net: Network, inputs: torch.Tensor) -> tuple[torch.Tens
     return policy, value
 
 
-class _Graph:
-    """A single buffer slot for one immutable checkpoint and one power-of-two width."""
+class _Graph(SparseGraph):
+    """One slot for independent FP32 requests, allowing a partial final group."""
 
-    def __init__(self, net: Network, device: torch.device, width: int, shape: tuple[int, ...]):
-        self.width = width
-        self.size = math.prod(shape)
-        capacity = min(_SPARSE_LIMIT, net.config.num_actions)
-        # Align the first int32 ID even if a board has an odd number of bytes.
-        offset = (width * self.size + 3) & ~3
-        self.host = torch.zeros(offset + 4 * width * capacity, dtype=torch.uint8, pin_memory=True)
-        self.pixels = self.host[: width * self.size].view(width, self.size).numpy()
-        self.ids = self.host[offset:].view(torch.int32).view(width, capacity).numpy()
-        self.input = torch.zeros_like(self.host, device=device)
-        self.output = torch.empty((width, capacity + 1), dtype=torch.float32, pin_memory=True)
-        self.done = torch.cuda.Event()
-        self.graph = torch.cuda.CUDAGraph()
-
-        def forward():
-            self.input.copy_(self.host, non_blocking=True)
-            board = self.input[: width * self.size].view(width, *shape).float()
-            indices = self.input[offset:].view(torch.int32).view(width, capacity).long()
-            policy, value = _independent_forward(net, board)
-            answer = torch.cat((value.view(width, 1), policy.gather(1, indices)), dim=1)
-            self.output.copy_(answer, non_blocking=True)
-
-        with torch.cuda.device(device), torch.autocast("cuda", enabled=False):
-            stream = torch.cuda.Stream()
-            current = torch.cuda.current_stream()
-            stream.wait_stream(current)
-            with torch.cuda.stream(stream):
-                for _ in range(3):
-                    forward()
-                # Warmup also writes the pinned reply buffer.
-                stream.synchronize()
-                with torch.cuda.graph(self.graph, stream=stream):
-                    forward()
-            current.wait_stream(stream)
+    def __init__(self, net: Network, device: torch.device, width: int):
+        super().__init__(
+            net,
+            device,
+            width,
+            min(_SPARSE_LIMIT, net.config.num_actions),
+            forward=_independent_forward,
+            amp=False,
+            blocking=False,
+        )
 
     def start(self, rows: list[_Row]) -> Callable[[], list[bytes]]:
         """Fill every graph lane before launch, including the unused tail of a partial group."""
@@ -147,12 +124,10 @@ class _Graph:
         if len(rows) < self.width:
             self.pixels[len(rows) :] = self.pixels[len(rows) - 1]
             self.ids[len(rows) :] = self.ids[len(rows) - 1]
-        self.graph.replay()
-        self.done.record()
+        self.launch()
 
         def read():
-            self.done.synchronize()
-            output = self.output.numpy()
+            output = self.read()
             return [output[i, : len(row.legal) + 1].tobytes() for i, row in enumerate(rows)]
 
         return read
@@ -228,7 +203,7 @@ class FrozenBatch:
             first = key not in self._graphs
             with torch.cuda.device(self.device):
                 if first:
-                    self._graphs[key] = _Graph(self.net, self.device, width, self.shape)
+                    self._graphs[key] = _Graph(self.net, self.device, width)
                 read = self._graphs[key].start(rows)
         else:
             replies = self._individual(rows)

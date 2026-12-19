@@ -87,14 +87,11 @@ is written only once no child is alive.
 constraint).** The D5 trunk is 8 residual blocks × 128 channels; the
 learner's training batch (256, AMP) peak-allocates 0.52 of 16.0 GiB (~3%) of
 the RTX 4060 Ti's device memory (``docs/bench/m2-train-step.md``). Each
-actor process built here runs only leaf inference -- batch-1 through
-``core.network.make_network_evaluator``, or one forward per within-search
-leaf batch of at most ``self_play.leaf_batch_size`` positions through
-``core.network.make_batched_network_evaluator`` (§12 M5; batching never
-crosses a game or an actor) -- a smaller resident footprint than the
-learner's own training step at any leaf batch below the learner's 256, and
-the learner's headroom above already leaves ample room for several such
-actors to share the device concurrently.
+actor process runs leaf inference through
+``core.actor_inference.make_actor_evaluators``. Batches never cross games
+or actors. An immutable CUDA version may retain a separate graph for
+each supported width it encounters. Check the combined memory footprint
+with the intended worker count and evaluation workload.
 No memory scheduler, cgroup, or MPS configuration is built here; §3's
 "single consumer GPU" framing is satisfied by this arithmetic, not by code.
 """
@@ -112,6 +109,7 @@ from pathlib import Path
 from typing import Any
 
 from core.actor import ActorDriver, PacingFn, RefreshFn, RefreshResult, StopFn, WaitFn
+from core.actor_inference import make_actor_evaluators
 from core.amp import AmpMode, amp_evaluator
 from core.checkpoint import (
     list_published_versions,
@@ -122,12 +120,7 @@ from core.checkpoint import (
 from core.game import Game
 from core.learner import PACING_HOLD, LearnerDriver, pacing_file_path, read_pacing_file
 from core.metrics import EpochMetricsWriter
-from core.network import (
-    Network,
-    NetworkConfig,
-    make_batched_network_evaluator,
-    make_network_evaluator,
-)
+from core.network import Network, NetworkConfig
 from core.observability import (
     KIND_CHILD_FAILED,
     KIND_SHUTDOWN_FORCED,
@@ -312,6 +305,7 @@ def build_actor_refresh(
     exact no-op elsewhere -- the train step's own rule, derived from the
     device, never a config field). ``core.amp.amp_evaluator`` is the outermost
     wrapper, so the counter and the forward both run inside the context.
+    Internal warmup and first-use comparisons add no search positions.
 
     Args:
         game: The adapter every loaded checkpoint's fingerprint is validated
@@ -389,8 +383,7 @@ def build_actor_refresh(
             bundle = load_checkpoint(published_checkpoint_path(directory, version), game)
             net = Network(net_config).to(device)
             net.load_state_dict(bundle.model_state_dict)
-            evaluator = make_network_evaluator(net, game, device=device)
-            evaluate_batch = make_batched_network_evaluator(net, game, device=device)
+            evaluator, evaluate_batch = make_actor_evaluators(net, game, device)
             for counter in (position_counter, batch_counter):
                 if counter is not None:
                     evaluator = count_positions(evaluator, counter)

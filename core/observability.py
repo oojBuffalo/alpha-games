@@ -443,7 +443,10 @@ def inference_batch_size_series(size: int) -> str:
 
 
 class InferenceBatchCounter:
-    """Counts network forward passes and how full each one was (§12 M5).
+    """Counts search inference requests and how full each one was (§12 M5).
+
+    CUDA graph warmup and internal parity checks are not additional leaves
+    or search requests.
 
     The companion of :class:`PositionCounter` for the same evaluator calls:
     that one sums the leaves, this one counts the calls and buckets their
