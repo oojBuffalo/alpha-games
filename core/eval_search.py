@@ -45,8 +45,10 @@ class _MoveSearch(MCTS):
         self._pending: dict[_Node, memoryview | None] = {}
 
     def _policy(self, node: _Node, logits: memoryview | None) -> list[float]:
-        raw = None if logits is None else dict(zip(node.actions, logits, strict=True))
-        return self._priors(node.actions, raw)
+        if logits is None:
+            return self._priors(node.actions, None)
+        # ordered_reply checked the length against this exact legal list.
+        return self._normalize_logits(list(logits))
 
     def _evaluate_leaves(self, leaves: Sequence[_Node]) -> list[tuple[float, list[float]]]:
         if not leaves:  # A terminal leaf requires no network call.

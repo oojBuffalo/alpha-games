@@ -108,9 +108,10 @@ class _Node:
 class _SerialOrder:
     """Prior order and visited indices for one wide node in a single serial run."""
 
-    __slots__ = ("order", "cursor", "visited", "uniform")
+    __slots__ = ("order", "cursor", "visited", "uniform", "total")
 
     def __init__(self, node: _Node) -> None:
+        self.total = sum(node.N)
         self.visited = [i for i, n in enumerate(node.N) if n]
         self.uniform = node.P.count(node.P[0]) == len(node.P)
         indices = range(len(node.P))
@@ -621,6 +622,11 @@ class MCTS:
             logits = list(raw.values())
         else:
             logits = [raw.get(a, 0.0) for a in actions]
+        return self._normalize_logits(logits)
+
+    @staticmethod
+    def _normalize_logits(logits: list[float]) -> list[float]:
+        """Normalize raw policy scores in legal action order."""
         m = max(logits)
         exps = [math.exp(z - m) for z in logits]
         s = sum(exps)
@@ -685,13 +691,15 @@ class MCTS:
         """
         visits, losses = node.N, node.vloss
         priors, values = node.P, node.Q
-        total = sum(visits) + sum(losses)
+        # A fresh serial run finishes each backup before selecting again.
+        # An indexed node therefore has no outstanding virtual loss here.
+        index = self._serial_order.get(node) if self._serial_order is not None else None
+        total = index.total if index is not None else sum(visits) + sum(losses)
         sqrt_total = math.sqrt(total)
         c = self.c_init + math.log((total + self.c_base + 1.0) / self.c_base)
         if self._serial_order is not None and len(visits) >= 32 and 0 < c < math.inf:
             if not total:
                 return 0  # all Q and U are zero
-            index = self._serial_order.get(node)
             if index is None:
                 index = self._serial_order[node] = _SerialOrder(node)
             return index.select(node, c, sqrt_total)
@@ -784,10 +792,12 @@ class MCTS:
         for node, i in path:
             node.vloss[i] -= self.virtual_loss
             node.N[i] += 1
-            if self._serial_order is not None and node.N[i] == 1:
+            if self._serial_order is not None:
                 index = self._serial_order.get(node)
                 if index is not None:
-                    index.visited.append(i)
+                    index.total += 1
+                    if node.N[i] == 1:
+                        index.visited.append(i)
             edge_value = leaf_value if node.to_play == ref_player else -leaf_value
             node.W[i] += edge_value
             node.Q[i] = node.W[i] / node.N[i]

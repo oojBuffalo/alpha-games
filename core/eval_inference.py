@@ -74,7 +74,12 @@ class LeafCodec:
             kind = _FLOATS
         else:
             kind = _BYTES
-        ids = np.asarray(legal, dtype=np.int32)
+        # The decoder reads native-order signed int32. Packing directly also
+        # rejects values that a numeric cast could truncate to a different ID.
+        try:
+            ids = struct.pack(f"={len(legal)}i", *legal)
+        except struct.error as exc:
+            raise ValueError("legal IDs must be signed 32-bit integers") from exc
         return legal, b"".join((_HEADER.pack(version, kind), data, ids))
 
 

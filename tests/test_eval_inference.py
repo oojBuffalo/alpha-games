@@ -2,6 +2,7 @@
 
 import random
 import struct
+import sys
 from dataclasses import replace
 
 import pytest
@@ -124,6 +125,24 @@ def test_wire_preserves_negative_planes_and_legal_action_order():
     answer = unpack_reply(ids, batch.submit([row], 1)()[0])
     assert list(answer[1]) == ids == board.legal_moves(state)
     assert answer == make_network_evaluator(net, board)(board, state)
+
+
+def test_packed_ids_are_signed_32_bit_in_the_given_order():
+    game = BlokusDuo()
+    state = game.initial_state()
+    legal = list(reversed(game.legal_moves(state)))
+    original = legal.copy()
+    ids, raw = LeafCodec(game).pack(3, game, state, legal=legal)
+    expected = b"".join(action.to_bytes(4, sys.byteorder, signed=True) for action in original)
+    assert ids == original
+    assert raw == struct.pack("=IB", 3, 1) + game.encode_state_bytes(state) + expected
+
+
+@pytest.mark.parametrize("action", [0.25, "1", -(2**31) - 1, 2**31])
+def test_packing_does_not_coerce_invalid_action_ids(action):
+    game = BlokusDuo(config=MICRO_CONFIG)
+    with pytest.raises(ValueError, match="32-bit"):
+        LeafCodec(game).pack(1, game, game.initial_state(), legal=[action])
 
 
 def test_cross_wiring_and_malformed_inputs_fail_before_inference(monkeypatch):
