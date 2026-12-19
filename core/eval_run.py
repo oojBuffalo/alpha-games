@@ -1510,10 +1510,38 @@ def write_eval_execution(
     return record
 
 
+def read_liveness_evidence(path: Path | str, *, optional: bool = False) -> dict[str, Any] | None:
+    """Read a saved launch or A/B object. Only an absent optional file means no evidence."""
+    path = Path(path)
+    try:
+        raw = path.read_text()
+    except OSError as exc:
+        if optional and isinstance(exc, FileNotFoundError) and not path.is_symlink():
+            return None
+        raise ValueError(f"cannot read {path.name}: {exc}") from exc
+
+    def unique_fields(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError(f"{path.name}: duplicate field {key!r}")
+            result[key] = value
+        return result
+
+    record = json.loads(raw, object_pairs_hook=unique_fields)
+    if not isinstance(record, dict):
+        raise ValueError(f"{path.name} requires a JSON object")
+    return record
+
+
 def read_eval_execution(run_dir: Path | str) -> dict[str, Any] | None:
     """Return the latest launch's execution record, or ``None`` before any launch."""
-    path = eval_execution_path(run_dir)
-    return json.loads(path.read_text()) if path.exists() else None
+    record = read_liveness_evidence(eval_execution_path(run_dir), optional=True)
+    # The watch loop writes the schedule before it starts playing. Once
+    # that exists, an absent execution cannot mean a standalone preflight.
+    if record is None and eval_schedule_path(run_dir).exists():
+        raise ValueError("missing execution.json for the recorded evaluation schedule")
+    return record
 
 
 def _pair_player(
@@ -2130,6 +2158,33 @@ def _check_eval_reference(reference) -> None:
                 raise ValueError("eval_checkpoint hash does not match the selected member")
 
 
+def _check_arm_identity(arm: Mapping, warmup: int) -> None:
+    """Check each arm independently. Equal mappings can conflate 1, 1.0 and True."""
+    for key in ("restored_checkpoint", "hardware_identity", "config_identity"):
+        if not isinstance(arm[key], (str, Mapping)):
+            raise ValueError(f"{key} must be an identifier or a structured record")
+
+    restore = arm["restored_checkpoint"]
+    if isinstance(restore, Mapping):
+        for key in ("restored_games", "restored_steps"):
+            if key in restore and (type(restore[key]) is not int or restore[key] < 0):
+                raise ValueError(f"{key} must be a non-negative integer")
+        if "restored_games" in restore:
+            if arm["start_completed_games"] != restore["restored_games"] + warmup:
+                raise ValueError("the warmup must begin at restored_games")
+        if "restored_steps" in restore and arm["start_learner_steps"] < restore["restored_steps"]:
+            raise ValueError("a learner counter precedes restored_steps")
+
+    hardware = arm["hardware_identity"]
+    if isinstance(hardware, Mapping):
+        if "is_cuda" in hardware and type(hardware["is_cuda"]) is not bool:
+            raise ValueError("hardware_identity.is_cuda must be a boolean")
+        if "gpu_memory_bytes" in hardware:
+            memory = hardware["gpu_memory_bytes"]
+            if type(memory) is not int or memory <= 0:
+                raise ValueError("hardware_identity.gpu_memory_bytes must be a positive integer")
+
+
 def _check_trial_boundaries(off: Mapping, on: Mapping, warmup: int) -> None:
     """Check the common restore, OFF then ON ordering and any recorded play interval."""
     if off["end_monotonic"] > on["start_monotonic"]:
@@ -2137,18 +2192,8 @@ def _check_trial_boundaries(off: Mapping, on: Mapping, warmup: int) -> None:
     if off["start_completed_games"] != on["start_completed_games"]:
         raise ValueError("both windows must begin at the same completed-game count")
 
-    restore = off["restored_checkpoint"]
-    if isinstance(restore, Mapping):
-        for key in ("restored_games", "restored_steps"):
-            if key in restore and (type(restore[key]) is not int or restore[key] < 0):
-                raise ValueError(f"{key} must be a non-negative integer")
-        if "restored_games" in restore:
-            if off["start_completed_games"] != restore["restored_games"] + warmup:
-                raise ValueError("the warmup must begin at restored_games")
-        if "restored_steps" in restore and any(
-            window["start_learner_steps"] < restore["restored_steps"] for window in (off, on)
-        ):
-            raise ValueError("a learner counter precedes restored_steps")
+    for arm in (off, on):
+        _check_arm_identity(arm, warmup)
 
     _check_observer_marks(off, on)
     if "eval_games" in on:
@@ -2382,7 +2427,8 @@ LIVENESS_OBSERVATION_RULE = {
         "evaluation game counts must cover whole mirrored pairs; degradation = 1 - "
         "ON_rate/OFF_rate, breach strictly above max_throughput_degradation; an ON "
         "arm whose device, workers, threads or pairs per worker differ from the latest launch "
-        "execution is insufficient data"
+        "execution is insufficient data. A recorded schedule requires execution.json. "
+        "Require unique JSON fields and check identities and restore counters in both arms."
     ),
     "in_run_series": (
         "games_per_hour and learner_steps_per_sec between adjacent members, for "
@@ -2687,7 +2733,7 @@ class _LivenessMonitor:
     def report(self, *, write=True):
         throughput_path = eval_dir(self.run_dir) / "liveness-throughput.json"
         try:
-            windows = json.loads(throughput_path.read_text()) if throughput_path.exists() else None
+            windows = read_liveness_evidence(throughput_path, optional=True)
             throughput = compare_liveness_throughput(
                 windows,
                 eval_device=self.eval_device,

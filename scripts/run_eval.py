@@ -71,6 +71,7 @@ from core.eval_run import (  # noqa: E402
     build_liveness_report,
     eval_lag,
     load_eval_config,
+    read_liveness_evidence,
     report_is_current,
     report_lock,
     run_watch_loop,
@@ -195,9 +196,7 @@ def cmd_liveness(config_path: Path | str, throughput_windows: Path | str | None 
     validate_eval_provenance(config.run_dir, config)
     windows = None
     if throughput_windows is not None:
-        windows = json.loads(Path(throughput_windows).read_text())
-        if not isinstance(windows, dict):
-            raise ValueError("--throughput-windows requires a JSON object")
+        windows = read_liveness_evidence(throughput_windows)
     return build_liveness_report(
         config.run_dir, throughput_windows=windows, eval_device=config.device
     )
