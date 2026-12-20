@@ -9,6 +9,10 @@ evaluation of the next member.
 
 ## Locating the crossing
 
+The procedure below describes the December 17 solver. The
+[new predictor](#predicting-a-rounded-score) uses the same
+comparison with a longer walk and a wider range of guesses.
+
 The solver uses up to five Newton steps to predict a rating. The
 prediction can be wrong. Score it with the ordinary sum and walk
 toward the crossing in steps of 1, 2, 4, 8, 16, 32 and 64 times the
@@ -270,3 +274,67 @@ All 576 fits and 6,480 ratings matched bit for bit on each of CPython
 with each other. On both builds, Python 3.11.12 differed from 3.12.10
 on 3,475 ratings by at most 7.498e-9 Elo. Keep the interpreter
 fixed when checking the exact binary results.
+
+## Predicting a rounded score
+
+A slow report uses time the live evaluator needs for the next
+checkpoint. The single-thread scoring experiment would use the
+serial reporting path. Improve both serial and parallel reports
+without changing a rating, the 1,999 resamples or how the evaluator
+publishes them.
+
+### What the prediction can change
+
+Use the fact that the score comparison puts a tie on the upper
+side. In real arithmetic the sum can reach the rounding boundary
+half a spacing below the target. Estimate that gap from the
+preceding representable score. Sum the negative target with the
+expected contributions to keep more of the residual. The size
+of the improvement depends on how the interpreter sums floats.
+Use the natural exponential for the prediction only. Neither the
+estimated gap nor the Newton stopping point determines a rating.
+
+For every comparison keep the original power of ten, reciprocal,
+multiplication by game count and ordered Python sum. Require
+both sides of the crossing to be verified. If the prediction
+fails, keep the original fallback including bracket expansion.
+
+### Extending the verified interval
+
+Try up to ten steps of doubling size for guesses with magnitude
+from 0.25 through 8,192. Keep the original limit on the current
+rating. The [midpoint argument](#why-the-final-midpoint-is-unchanged)
+still gives a width below 2⁻³⁸ after 60 halvings. Even at the
+largest allowed spacing, a walk of at most 1,023 spacings from
+the guess leaves the crossing above 0.125 in magnitude.
+
+At that point the smallest spacing `h` in the remaining interval
+is at least 2⁻⁵⁵ and the largest is at most `2h`. The width in
+units of `h` is below 2¹⁷. Each step at most halves that width
+and adds one unit, so 17 more steps leave fewer than three units.
+Two units are either one gap or two equal gaps. One more step
+suffices. Both searches therefore finish within 78 steps. Keep
+all 80 iterations available near zero, when a bound fails or
+when a crossing cannot be verified.
+
+### Comparison plan
+
+Compare the current [report implementation](https://github.com/oojBuffalo/alpha-games/commit/bf9179c6b3e657f73c8b25925e8ace8b27d00ebd)
+with the candidate on fresh copies of the same 30-member rehearsal.
+Check all 188,000 ratings against the original serial byte stream
+while building each report. Include acquiring the report lock,
+publishing the files and shutting down the workers. Exclude copying
+and hashing the inputs. Use one and three processes, once per
+build in each order. Verify all 4,490 files after each call.
+The earlier experiments choosing a predictor used short prefixes
+of these data. Keep those timings separate.
+
+Compare individual coordinates with the original 80 steps on
+CPython 3.11 through 3.14. Exercise both signs, powers of two,
+the new cutoffs, deliberately bad predictions, initial bracket
+expansion and tied scores. Compare complete fits and forced early
+stops in the same interpreter. Replay all three
+[synthetic schedules](#reproduce-one-scenario) on CPython 3.12
+and check the draw-heavy CLI example separately. This tests
+reporting cost and accuracy. It cannot establish scoring capacity during
+training.
