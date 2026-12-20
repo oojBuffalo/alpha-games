@@ -203,6 +203,21 @@ checkpoint before restoring it. Never choose which repeated value
 should count. A writer can recover a partial last line left by an
 interrupted append after it verifies the complete lines.
 
+### Keep one set of scores throughout a report
+
+Read each completed cell once per snapshot. Check its header and
+pairs and compute the content hash from the same bytes. Retain
+the scores, agent identities and search budget of the contiguous
+prefix in sorted cell order. Use that evidence for the point fit,
+resampling, production checks and plateau windows. An earlier
+window uses only its own members and their hashes.
+
+Completed files must remain unchanged. A file restored or replaced
+while a report runs cannot contribute scores or settings under an
+older fingerprint. A new snapshot must still read and validate the
+files on disk. If previously published evidence has changed, preserve
+the files and follow the recovery procedure below.
+
 ### Resume after a damaged report
 
 The watch can reuse a report when its evidence still matches, the
