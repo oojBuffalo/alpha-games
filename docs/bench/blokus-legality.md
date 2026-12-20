@@ -817,3 +817,56 @@ Require exact agreement and reductions in both extraction time
 and complete fixed-reply CPU time. Keep the registered RTX comparison
 on its original build. A change in CPU time on the Mac cannot qualify
 the M5.5 execution.
+
+### Results for aligned regions
+
+On the Mac, [aligned regions](https://github.com/oojBuffalo/alpha-games/commit/1790553af48fe6b45c0f14449928f407eb515b85)
+cut median extraction CPU time by **22.83%** and mean CPU time
+for the 14 fixed matchups by **4.16%**. Keep the change.
+The full schedule took less CPU time in all eight rounds.
+The [measurements](move-regions.json) include elapsed time and
+the checksums for both comparisons.
+
+We used an Apple M3 Pro with CPython 3.12.10 and PyTorch 2.9.0
+on one thread. Both experiments used the same alternating order.
+Each decoder started with empty tables. The first two columns of
+times cover all 206,063 lists. Each of the last two covers 28
+games, including UCT opponents. PUCT used 512 simulations.
+All times are process CPU seconds.
+
+| Round | First | Lists, blocks | Lists, regions | Games, blocks | Games, regions |
+| ---: | --- | ---: | ---: | ---: | ---: |
+| 1 | Blocks | 1.4903 | 1.1626 | 11.7628 | 10.8482 |
+| 2 | Regions | 1.5074 | 1.1603 | 11.1728 | 10.7899 |
+| 3 | Blocks | 1.4996 | 1.1602 | 11.3041 | 10.9722 |
+| 4 | Regions | 1.4678 | 1.1856 | 11.1709 | 10.7829 |
+| 5 | Blocks | 1.4646 | 1.1470 | 11.1539 | 10.7680 |
+| 6 | Regions | 1.5104 | 1.1736 | 11.1235 | 10.7823 |
+| 7 | Blocks | 1.5213 | 1.1541 | 11.6599 | 10.8755 |
+| 8 | Regions | 1.5200 | 1.1440 | 12.0255 | 11.7506 |
+| Median or mean | | 1.5035 | 1.1603 | 11.4217 | 10.9462 |
+
+The table uses medians for lists and means for games. The mean
+elapsed times for games were 11.4677 and 10.9783 seconds.
+The region table recorded 563,469 hits and 136,716 misses during
+one extraction pass. After warming the fixed block tables, clearing
+the regions released 80,220 bytes of traced allocations on
+the sample and 4,288,224 bytes with 128 nearly full regions.
+These figures exclude the interpreter and the rest of the worker.
+
+The original decoder, the new decoder and independent NumPy bit
+unpacking agreed on all 50,168,565 IDs in the sample and
+11,636,401 more across 45,231 boundary and stress cases.
+For the fixed replies, all 134,198 requests and replies, all
+14 mirrored pairs, 304 PUCT trees, 98 UCT trees and the random
+states matched.
+
+For a separate FP32 check, we initialized two D5 networks with
+seeds 17 and 4098. We ran 24 searches at the six positions,
+then played the [13 matchups](frozen-cuda-replay.json) at pair
+index zero with evaluation seed 271828. The 26 games agreed on
+all 715 moves and scores. The two checks together matched all
+122,648 requests and values, 27,249,409 legal logits and
+268 root decisions, including the visit counts. The networks
+were untrained. This checks preservation of CPU play only.
+The RTX training and capacity checks are still required.

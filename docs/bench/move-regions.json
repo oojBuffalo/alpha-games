@@ -1,0 +1,222 @@
+{
+  "adopt": true,
+  "candidate_commit": "1790553af48fe6b45c0f14449928f407eb515b85",
+  "candidate_file_sha256": "5659556eb4bfab235c810a44099dbf529a5f5e06f6e60bc4dfc2046cb861f54a",
+  "control_commit": "325bcd2053130f05ad2f2be021ec4fb55c2777e3",
+  "control_file_sha256": "1a58b3a3e489d984814135bed5f6a93496c38fe7576364ffc69103b3dfa55efc",
+  "cpu_fp32": {
+    "eval_seed": 271828,
+    "matches": {
+      "counts": {
+        "games": 26,
+        "ids": 40312854,
+        "learned": 140,
+        "legal_logits": 24660533,
+        "lists": 173077,
+        "masks": 173077,
+        "moves": 715,
+        "pairs": 13,
+        "policies": 112289,
+        "requests": 112289,
+        "uniform": 104,
+        "values": 112289,
+        "visits": 244
+      },
+      "sha": {
+        "games": "19dea66388ce0ca424b7a86013ff7c2b1c84958932f15c4d4d12a5999b95d0de",
+        "lists": "59be940012235512cf21a8a93b3801fc4ccdc4f3499b7912b2f1be98e909a583",
+        "masks": "c6c230c938623bbbe7bc8a7c704b9444fef9c94e5e7cf11f50103cae84e11245",
+        "moves": "f5399c727f775e05850aec81a541efb7963dfe2831a30e187fa38dd036af3644",
+        "pairs": "c2a94f525041cd160124353121b53005fdf479447aabc2fa8d8e0bc9b9846f12",
+        "policies": "d4cf283021310384fda45b3bbe1bd377be9a2368781d3046c98d59f0278491be",
+        "requests": "fd403228a3235591888d45bb90353877ff98dde63f05fb72bd5280a330cc5052",
+        "values": "ad007dfee7c2f46881f1b4bc7a54a1ff6a4724393b646374452a1b9f1a8be7fc",
+        "visits": "cbbf5387199b07cf5c37bce40386a192258a501cd81062b8b051250a31cbaf95"
+      },
+      "sha256": "3b44f8beb5a2dae4d0bc48faaabf0247c9dae8140cd9fbc17f3029524fe0fa3f"
+    },
+    "pair_index": 0,
+    "seeds": [
+      17,
+      4098
+    ],
+    "sims": 512,
+    "walk": {
+      "counts": {
+        "ids": 2593559,
+        "learned": 12,
+        "legal_logits": 2588876,
+        "lists": 10378,
+        "masks": 10378,
+        "policies": 10359,
+        "requests": 10359,
+        "uniform": 12,
+        "values": 10359,
+        "visits": 24
+      },
+      "sha": {
+        "lists": "c538c614b9ca656be15bc43f3ac7a75e4294be12694aec36653375a18880dbfd",
+        "masks": "f0f9b78ef2df2e0b963343bd677952cca13f6ac099c23e115f9eccb27e5713f1",
+        "policies": "47ebf51d2032db114b80f76916889a8071023ed2d1f8f5838a0121eb3468ed4c",
+        "requests": "270d8cac11375cd50be151c602c70ccbcd6e2b34ba39de361f1a35099fff7a71",
+        "values": "66a45f5b9231b21f8e81a96bdfadd80d0e28e45f262b8616c4c91b0ba99edc83",
+        "visits": "286eb3c6edc6657f26f16a7c5d8189a606fa4103dab8b30ed49035a414f15314"
+      },
+      "sha256": "2c7bdbddc28ace4687958fbb316e12144f9265d0ada499663824fd9eb0b046da"
+    },
+    "weights": {
+      "1": "f79331d5c3172f211d79253eaf9c88a2d58ce69a31954df71bf1e7ddc78c0e7c",
+      "2": "e870b70139fdacd72734740f5e97907ca372d863d775a2abd9e500fae6d0aa16"
+    }
+  },
+  "extraction": {
+    "extra": {
+      "ids": 11636401,
+      "largest": 17836,
+      "masks": 45231,
+      "sha": "efe62ab392edc37e9678a5774ad17d10411f6c0669832a7e6165e0ab06ee913c"
+    },
+    "mask_stream_sha256": "efa9ef0c9df1fe0d2048d4b42af6b9174c4045aa063b1c04246e3e92f0c7d3bd",
+    "median_cpu": {
+      "candidate_ns": [
+        1162591000,
+        1160329000,
+        1160190000,
+        1185618000,
+        1146956000,
+        1173565000,
+        1154121000,
+        1144040000
+      ],
+      "candidate_seconds": 1.1602595,
+      "candidate_wins": 8,
+      "control_ns": [
+        1490328000,
+        1507417000,
+        1499618000,
+        1467755000,
+        1464639000,
+        1510365000,
+        1521324000,
+        1520033000
+      ],
+      "control_seconds": 1.5035175,
+      "reduction_percent": 22.83033
+    },
+    "recorded": {
+      "ids": 50168565,
+      "largest": 926,
+      "masks": 206063,
+      "sha": "b28e24c7e65e62f3c9629d9e0f0121a2c316a990b7803dd751727fd06921017c"
+    },
+    "region_hits_misses_capacity_size": [
+      563469,
+      136716,
+      128,
+      128
+    ],
+    "tracemalloc": {
+      "dense": {
+        "candidate_retained_bytes": 4612776,
+        "clearing_regions_releases_bytes": 4288224,
+        "control_retained_bytes": 324760
+      },
+      "sample": {
+        "candidate_retained_bytes": 1700924,
+        "clearing_regions_releases_bytes": 80220,
+        "control_retained_bytes": 1620748
+      }
+    }
+  },
+  "first_in_even_rounds_from_zero": "control",
+  "fixed_replies": {
+    "mean_cpu": {
+      "candidate_ns": [
+        10848219000,
+        10789935000,
+        10972175000,
+        10782902000,
+        10768014000,
+        10782278000,
+        10875467000,
+        11750610000
+      ],
+      "candidate_seconds": 10.9462,
+      "candidate_wins": 8,
+      "control_ns": [
+        11762840000,
+        11172817000,
+        11304062000,
+        11170886000,
+        11153893000,
+        11123469000,
+        11659867000,
+        12025487000
+      ],
+      "control_seconds": 11.421665125,
+      "reduction_percent": 4.16284
+    },
+    "mean_elapsed": {
+      "candidate_ns": [
+        10851725250,
+        10793777250,
+        10976701500,
+        10791103583,
+        10771058334,
+        10783871708,
+        10881466458,
+        11976701291
+      ],
+      "candidate_seconds": 10.97830067175,
+      "candidate_wins": 8,
+      "control_ns": [
+        12010933125,
+        11177794250,
+        11309221625,
+        11188130750,
+        11157443042,
+        11124914750,
+        11681415167,
+        12091844166
+      ],
+      "control_seconds": 11.467712109375,
+      "reduction_percent": 4.26773
+    },
+    "pairs_sha256": "c8efa9287474afc138d2aae5f2307e1a92d2d292a7f90db989357306ead18872",
+    "requests": 134198,
+    "requests_by_cell": {
+      "rung5-v1-3|largest-piece": 26,
+      "rung5-v1-3|mobility": 8,
+      "rung5-v1-3|random": 29,
+      "rung5-v1-3|uct-rollout-v1": 22,
+      "rung6-v1-3|largest-piece": 13469,
+      "rung6-v1-3|mobility": 7738,
+      "rung6-v1-3|random": 12142,
+      "rung6-v1-3|uct-rollout-v1": 14664,
+      "rung7-v1-3|largest-piece": 11745,
+      "rung7-v1-3|mobility": 7259,
+      "rung7-v1-3|random": 11771,
+      "rung7-v1-3|rung7-v1-1": 20859,
+      "rung7-v1-3|rung7-v1-2": 22668,
+      "rung7-v1-3|uct-rollout-v1": 11798
+    },
+    "trees": {
+      "counts": {
+        "pu_ct_edges": 26949221,
+        "pu_ct_nodes": 135339,
+        "pu_ct_searches": 304,
+        "uct_edges": 4938190,
+        "uct_nodes": 82953,
+        "uct_searches": 98
+      },
+      "streams": {
+        "packets": "d0ef1d8d8eb361e81780b8b94525bb1ac1a8e19fe0f562b10934f51e70411ac4",
+        "pu_ct": "edaa04542d35a8014556588d3a4841d95cca5008909c98ddf85ebf43a45169a0",
+        "rng": "d4a80e0fbf971418b70ea1eb5d8f1688f71dce684a38d65aa0399a21100de0b6",
+        "uct": "dd7cf1022fd82e14de783ba362ed11144a728e1d07965c9a0282a242f6cca7ff",
+        "values": "9ad6955af05c333c844d735837668aea0d9e0c7c0f6e8ebe74f3a276fa1444b0"
+      }
+    }
+  },
+  "host": "Apple M3 Pro, arm64, CPython 3.12.10, PyTorch 2.9.0, one thread"
+}
