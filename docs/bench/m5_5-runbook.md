@@ -176,6 +176,15 @@ lags above four still establish a breach. Keep the original files for
 diagnosis. Only the writer can discard an unterminated final fragment
 on restart.
 
+The two live rates are descriptive. If a game count is missing,
+nonintegral or negative, report its interval's rate as `null`. If
+a damaged game record has no usable time, it cannot be assigned to
+one interval. The same applies to an unreadable actor log line.
+Leave game rates unknown for the log. Keep a valid
+learner rate, lag readings and the independent A/B result. Unusable
+learner steps or nonfinite calculations likewise give `null` for
+the affected measurement.
+
 ### Recover a missing or invalid execution record
 
 The watch loop writes the schedule before playing the first pair.
