@@ -224,6 +224,28 @@ def check_actor_amp(root: Path, actors: set[str], window: obs.WindowedRun) -> Ch
     )
 
 
+def _event_time(proc: str, row: dict) -> float:
+    stamp = row.get("timestamp")
+    if type(stamp) not in (int, float) or not math.isfinite(stamp):
+        raise ValueError(f"{proc} event needs a finite numeric timestamp")
+    return stamp
+
+
+def _progress_records(root: Path, proc: str) -> Iterator[dict]:
+    """Check progress in writer order before relying on the merged timeline."""
+    series = SERIES_LEARNER_STEP if proc == "learner" else SERIES_GAMES_COMPLETED
+    previous = None
+    count = 0
+    for row in iter_epoch_records(root, proc):
+        if row.get("series") == series:
+            count += 1
+            stamp = _event_time(proc, row)
+            if previous is not None and stamp < previous:
+                raise ValueError(f"{proc} {series} record {count} at {stamp} precedes {previous}")
+            previous = stamp
+        yield row
+
+
 def check_spike_stop(root: Path, games: int | float, *, minimum_target: int = 1) -> CheckResult:
     """Check the bounded stop against all child timestamps, including in-flight work."""
     markers = list(iter_epoch_records(root, "orchestrator"))
@@ -231,29 +253,34 @@ def check_spike_stop(root: Path, games: int | float, *, minimum_target: int = 1)
     complete = kinds == [obs.KIND_SEGMENT_START, obs.KIND_SPIKE_STOP, obs.KIND_SEGMENT_END]
     detail = f"orchestrator records={kinds}"
     if complete:
-        start, stop, end = markers
+        lower, stopped, upper = (_event_time("orchestrator", row) for row in markers)
+        stop = markers[1]
         target = stop.get("target")
         seen = stop.get("games_completed")
         complete = (
             type(target) is int
             and type(seen) is int
             and minimum_target <= target <= seen <= games
-            and start["timestamp"] <= stop["timestamp"] <= end["timestamp"]
+            and lower <= stopped <= upper
         )
         # The observer can miss another simultaneous completion. Every game
         # it did count must already exist at the stop, up to timestamp ties.
         at_stop = 0
-        for proc in list_procs(root):
+        for proc in sorted(list_procs(root)):
             if proc != "learner" and not proc.startswith("actor-"):
                 continue
-            for row in iter_epoch_records(root, proc):
-                if not start["timestamp"] <= row["timestamp"] <= end["timestamp"]:
+            outside = False
+            for row in _progress_records(root, proc):
+                stamp = _event_time(proc, row)
+                if not outside and not lower <= stamp <= upper:
+                    detail += f", {proc} event at {stamp} outside segment [{lower}, {upper}]"
+                    outside = True
                     complete = False
                 if (
                     proc.startswith("actor-")
                     and row.get("kind") == obs.KIND_DELTA
                     and row.get("series") == SERIES_GAMES_COMPLETED
-                    and row["timestamp"] <= stop["timestamp"]
+                    and stamp <= stopped
                 ):
                     at_stop += 1
         complete = complete and at_stop >= seen
@@ -272,7 +299,7 @@ def _actor_games(root: Path, proc: str) -> Iterator[dict[str, int]]:
     """Read one actor's game boundaries in writer order, including earlier epochs."""
     counters: dict[str, int] = {}
     timestamp = None
-    for row in iter_epoch_records(root, proc):
+    for row in _progress_records(root, proc):
         name = row.get("series")
         if name not in obs.ACTOR_GAME_SERIES:
             if isinstance(name, str) and name.startswith("inference_batch_size_"):
