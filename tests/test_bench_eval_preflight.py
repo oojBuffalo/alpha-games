@@ -8,6 +8,7 @@ from types import SimpleNamespace
 import pytest
 
 from core.metrics import EpochMetricsWriter, epoch_metrics_path
+from core.observability import delta_record, total_record
 from core.replay_window import ReplayWindow
 from core.run_identity import compute_config_hash
 from scripts import bench_eval_preflight as bench
@@ -26,8 +27,8 @@ def _metrics(root, stamps=(4.0, 5.0, 6.0, 7.0)):
     actors = [EpochMetricsWriter(root, f"actor-{i}") for i in range(2)]
     learner = EpochMetricsWriter(root, "learner")
     for i, stamp in enumerate(stamps):
-        actors[i % 2].append_many([{"series": "games_completed", "value": 1, "timestamp": stamp}])
-        learner.append({"series": "learner_step", "value": 20 + i, "timestamp": 3.5 + i})
+        actors[i % 2].append_many([delta_record("games_completed", 1, timestamp=stamp)])
+        learner.append(total_record("learner_step", 20 + i, timestamp=3.5 + i))
     return [epoch_metrics_path(root, name, 0) for name in ("actor-0", "actor-1", "learner")]
 
 
@@ -36,10 +37,10 @@ def test_observer_retries_a_partial_line_and_captures_the_step_at_detection(tmp_
     learner = EpochMetricsWriter(tmp_path, "learner")
     actor = epoch_metrics_path(tmp_path, "actor-0", 0)
     steps = epoch_metrics_path(tmp_path, "learner", 0)
-    actors[0].append_many([{"series": "games_completed", "timestamp": 10, "value": 1}])
-    learner.append({"series": "learner_step", "timestamp": 9, "value": 14})
+    actors[0].append_many([delta_record("games_completed", 1, timestamp=10)])
+    learner.append(total_record("learner_step", 14, timestamp=9))
     with actor.open("ab") as f:
-        f.write(b'[{"series":"games_completed","value":1')
+        f.write(b'[{"kind":"delta","series":"games_completed","value":1')
     times = iter((100.5, 106.0))
     walls = iter((10.004, 15.001))
     monkeypatch.setattr(bench, "monotonic", lambda: next(times))
@@ -47,7 +48,7 @@ def test_observer_retries_a_partial_line_and_captures_the_step_at_detection(tmp_
 
     class Finish:
         def wait(self, _timeout):
-            learner.append({"series": "learner_step", "timestamp": 14, "value": 15})
+            learner.append(total_record("learner_step", 15, timestamp=14))
             with actor.open("ab") as f:
                 f.write(b',"timestamp":15}]\n')
             return False
@@ -199,6 +200,7 @@ def pair(tmp_path, monkeypatch):
         change=None,
         concurrency=None,
         last_update=None,
+        stop_stamp=251,
         late_game=None,
         observed_start=50,
         game_stamps={},
@@ -218,27 +220,23 @@ def pair(tmp_path, monkeypatch):
         learner.append({"series": "learner_amp_active", "value": 1, "timestamp": 1})
         for step in range(6, 31):
             stamp = settings.step_stamps.get(step, (step - 5) * 10 - 1)
-            learner.append({"series": "learner_step", "value": step, "timestamp": stamp})
+            learner.append(total_record("learner_step", step, timestamp=stamp))
         if root.parent.name == "harness_on" and settings.last_update is not None:
-            learner.append(
-                {"series": "learner_step", "value": 31, "timestamp": settings.last_update}
-            )
+            learner.append(total_record("learner_step", 31, timestamp=settings.last_update))
         actors = [EpochMetricsWriter(root, f"actor-{i}") for i in range(4)]
         for writer in actors:
             writer.append({"series": "actor_amp_active", "value": settings.amp, "timestamp": 1})
         for i in range(250):
             stamp = settings.game_stamps.get(i + 1, i + 1)
-            actors[i % 4].append_many(
-                [{"series": "games_completed", "value": 1, "timestamp": stamp}]
-            )
+            actors[i % 4].append_many([delta_record("games_completed", 1, timestamp=stamp)])
         if root.parent.name == "harness_on" and settings.late_game is not None:
             actors[2].append_many(
-                [{"series": "games_completed", "value": 1, "timestamp": settings.late_game}]
+                [delta_record("games_completed", 1, timestamp=settings.late_game)]
             )
         driver.append(
             {
                 "kind": "spike_stop",
-                "timestamp": 251,
+                "timestamp": settings.stop_stamp,
                 "target": spike_games,
                 "games_completed": spike_games,
             }
@@ -385,6 +383,50 @@ def test_final_step_at_segment_end_keeps_the_observed_counter(pair):
     assert result["throughput_windows"]["harness_on"]["end_learner_steps"] == 30
 
 
+@pytest.mark.parametrize(
+    "proc,series,patch,reason",
+    [
+        ("actor-0", "games_completed", {"kind": "gauge"}, "game 1"),
+        ("actor-0", "games_completed", {"value": 2}, "game 1"),
+        ("actor-0", "games_completed", {"value": True}, "game 1"),
+        ("actor-0", "games_completed", {"timestamp": True}, "actor-0.*timestamp"),
+        ("learner", "learner_step", {"kind": "delta"}, "step 6"),
+        ("learner", "learner_step", {"timestamp": False}, "learner.*timestamp"),
+        ("orchestrator", "spike_stop", {"timestamp": 249.9}, "262.*261.*stop"),
+        ("orchestrator", "spike_stop", {"games_completed": 262.0}, "bounded stop"),
+        ("orchestrator", "segment_start", {"timestamp": False}, "segment_start.*timestamp"),
+        ("orchestrator", "segment_end", {"timestamp": float("inf")}, "segment_end.*timestamp"),
+    ],
+)
+def test_impossible_resumed_progress_cannot_publish_a_pass(pair, proc, series, patch, reason):
+    def change(root):
+        path = epoch_metrics_path(root, proc, 1)
+        lines = [json.loads(line) for line in path.read_bytes().splitlines()]
+        for line in lines:
+            row = line[0] if isinstance(line, list) else line
+            if row.get("series", row.get("kind")) == series:
+                row.update(patch)
+                break
+        else:
+            pytest.fail(f"missing {series} in {proc}")
+        path.write_text("".join(json.dumps(line) + "\n" for line in lines))
+
+    pair.settings.change = change
+    with pytest.raises(ValueError, match=rf"harness_off.*{reason}"):
+        pair.run()
+    assert len(pair.calls) == 1
+    assert (pair.output / "harness_off" / "observed.json").is_file()
+    assert not (pair.output / "windows.json").exists()
+    assert not (pair.output / "verdict.json").exists()
+
+
+def test_stop_can_include_ties_and_omit_games_in_flight(pair):
+    pair.settings.stop_stamp = 250
+    pair.settings.late_game = 251.25
+    pair.settings.last_update = 251.5
+    assert not pair.run()["throughput_breached"]
+
+
 def test_changed_reference_blocks_on_and_preserves_completed_off(pair):
     pair.settings.change = lambda root: (pair.reference / "checkpoints" / "ckpt-3.pt").touch()
     with pytest.raises(ValueError, match="inputs changed"):
@@ -420,15 +462,15 @@ def test_trial_never_follows_a_dangling_output_link_or_writes_inside_inputs(pair
 def test_final_flush_can_arrive_between_poll_and_clean_stop(tmp_path, monkeypatch):
     actor = EpochMetricsWriter(tmp_path, "actor-0")
     learner = EpochMetricsWriter(tmp_path, "learner")
-    actor.append({"series": "games_completed", "value": 1, "timestamp": 3})
-    learner.append({"series": "learner_step", "value": 11, "timestamp": 2})
+    actor.append(delta_record("games_completed", 1, timestamp=3))
+    learner.append(total_record("learner_step", 11, timestamp=2))
     wall = iter((3.001, 4.003))
     monkeypatch.setattr(bench, "time", lambda: next(wall))
 
     class Stopped:
         def wait(self, timeout):
-            learner.append({"series": "learner_step", "value": 12, "timestamp": 3.5})
-            actor.append({"series": "games_completed", "value": 1, "timestamp": 4})
+            learner.append(total_record("learner_step", 12, timestamp=3.5))
+            actor.append(delta_record("games_completed", 1, timestamp=4))
             return True
 
     observed = bench.observe(
