@@ -203,6 +203,28 @@ checkpoint before restoring it. Never choose which repeated value
 should count. A writer can recover a partial last line left by an
 interrupted append after it verifies the complete lines.
 
+### Resume after a damaged report
+
+The watch can reuse a report when its evidence still matches, the
+shared curve and the archived copy named by the verdict agree, and
+the point results and publication status are consistent. Check the
+archived filename against the expected SHA-256 before opening it.
+
+Keep the original files for diagnosis. A missing curve copy, a stale
+verdict or ambiguous fields in a report require a fresh report.
+Resume the watch to rebuild from verified records. Completed cells
+need no new games. A repeated field in the launch configuration,
+recorded configuration or schedule is an input error. Restore the
+verified original before relaunching.
+
+The reuse check compares the point estimates and the decision with
+the saved intervals. It cannot independently verify the bootstrap
+endpoints. To recompute those as well, run the full report.
+
+```sh
+python3 scripts/run_eval.py "$EVAL_CONFIG" --report
+```
+
 ### Recover a missing or invalid execution record
 
 The watch loop writes the schedule before playing the first pair.
