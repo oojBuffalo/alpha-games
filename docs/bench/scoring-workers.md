@@ -440,7 +440,8 @@ on the short test and 49.47% did so over the full schedule.
 
 Three turns brought the estimate within 1% of uninterrupted play
 at 24 lanes. One and two turns both exceeded that margin.
-This is an exploratory choice for the next test. Halving and doubling simulated game costs preserved the dispatch
+This is an exploratory choice for the next test.
+Halving and doubling simulated game costs preserved the dispatch
 sequence for each of the four limits. So did adding 40 microseconds
 per submission and 6 per game resume, then doubling both additions.
 These are sensitivity checks with assumed costs.
@@ -458,6 +459,73 @@ uninterrupted play. `installed` and `limited` identify the two queue
 rules within this single-process experiment. `tail_rows` counts
 requests submitted with fewer than eight unfinished pairs.
 The sensitivity rows use 24 lanes and the original queue rule.
+
+### Check the last member separately
+
+The third member used above has two historical opponents. Members
+10 through 30 have three. At member 30 they are members 1, 22 and
+29. Test whether the choice of three turns holds for the last
+member's full 15 matchups and 720 games.
+
+Use the same seed, fixed replies, four-simulation pauses, 24 lanes,
+two slots and group costs. Recompute the cells from the evaluator
+and check the first pair of every cell with ordinary synchronous
+play. Compare the uninterrupted and paused games for all 360 pairs.
+Require identical pair results and ordered request and reply bytes
+within each pair. Keep any group over the graph limit separate from
+the device estimate.
+
+The live evaluator submits by cell, then pair index. The previous
+replay submitted by pair index, then cell. Before play the pool
+sorts its pending tasks. Check that both submission orders lead to
+the same dispatch sequence. Compare zero, one, two, three and four
+turns. Use the same 1% margin on estimated device work relative to
+uninterrupted play. Finally run the actual game code with three
+turns in live submission order against the simulated clock. Check
+every batch and result. Reserve throughput and training conclusions
+for the hardware test.
+
+### Results for member 30
+
+Three turns also met the 1% margin at member 30. Continue with
+that limit in the single-thread GPU test. Two turns exceeded the
+margin by 0.39 percentage points. Allowing a fourth turn saved
+0.24 seconds of estimated device work over 720 games.
+
+The synchronous control covered all 360 pairs. The uninterrupted
+and paused runs agreed with it on every result and all 3,742,798
+request and reply byte sequences in order within each pair. There
+were 568,218 pauses. The largest list contained 958 actions.
+No request exceeded the graph limit.
+
+| Turns per launch | Most games paused | In groups of eight | Padded rows | Estimated device seconds |
+| ---: | ---: | ---: | ---: | ---: |
+| 0 | 0 | 99.82% | 821 | 440.387 |
+| 1 | 23 | 57.16% | 388,486 | 530.811 |
+| 2 | 18 | 97.06% | 19,797 | 446.518 |
+| 3 | 8 | 99.60% | 2,937 | 440.787 |
+| 4 | 7 | 99.69% | 2,560 | 440.546 |
+
+At three turns, all 813,960 requests to the three historical models
+ran in groups of eight. The two submission orders gave the same
+dispatch sequence at each limit. For zero and three turns we
+halved and doubled game time, then tested both sets of submission
+and resume costs above. All eight checks kept the same order as
+their controls. Running the game code with three turns in live
+order reproduced all 470,169 submissions, all ordered request
+and reply bytes and all 360 pair results.
+
+The last member required 20.77% more requests and an estimated
+20.48% more device work at three turns than member 3. The pair
+seeds and opponent list both changed. These two samples cannot
+isolate the cost of one more historical opponent. Use the full
+15-matchup schedule when checking the room left for reporting.
+This [replay](scoring-late.json) uses fixed responses and the
+same simulated device costs as above. It gives no measurement
+of live scoring speed or training loss.
+
+In the data, each list in `groups_by_model` gives counts by group
+size from one through eight. Turn zero means uninterrupted play.
 
 ## Test build and restore
 

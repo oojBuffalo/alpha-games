@@ -1,0 +1,415 @@
+{
+  "cases": [
+    {
+      "direct_groups": {},
+      "direct_rows": 0,
+      "dispatch_sha256": "ea72d39de21d9de11cbe736a5a8eb0fd19c96fc55eb76485db0191cfb4aa2def",
+      "full_rows": 3736104,
+      "graph_ns": 440386935383,
+      "groups": 469190,
+      "groups_by_model": {
+        "1": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          32823
+        ],
+        "22": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          38061
+        ],
+        "29": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          30861
+        ],
+        "30": [
+          797,
+          139,
+          14,
+          858,
+          140,
+          158,
+          71,
+          365268
+        ]
+      },
+      "padded": 821,
+      "peak_paused": 0,
+      "turns": 0
+    },
+    {
+      "direct_groups": {},
+      "direct_rows": 0,
+      "dispatch_sha256": "a005000c0e85194fb4e9405f6e4109e9551da9ed93c4b9f5901f51d67ee3e54f",
+      "full_rows": 2139496,
+      "graph_ns": 530811332330,
+      "groups": 731669,
+      "groups_by_model": {
+        "1": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          32823
+        ],
+        "22": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          38061
+        ],
+        "29": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          30861
+        ],
+        "30": [
+          46776,
+          89132,
+          112452,
+          102509,
+          65406,
+          31859,
+          16098,
+          165692
+        ]
+      },
+      "padded": 388486,
+      "peak_paused": 23,
+      "turns": 1
+    },
+    {
+      "direct_groups": {},
+      "direct_rows": 0,
+      "dispatch_sha256": "ce9d90dfe5ef6a5e2cfd114ac06450b378979802e98b41d321c889678935102c",
+      "full_rows": 3632936,
+      "graph_ns": 446517903781,
+      "groups": 489406,
+      "groups_by_model": {
+        "1": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          32823
+        ],
+        "22": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          38061
+        ],
+        "29": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          30861
+        ],
+        "30": [
+          9529,
+          7745,
+          5443,
+          4427,
+          2407,
+          1395,
+          4343,
+          352372
+        ]
+      },
+      "padded": 19797,
+      "peak_paused": 18,
+      "turns": 2
+    },
+    {
+      "direct_groups": {},
+      "direct_rows": 0,
+      "dispatch_sha256": "e814c15385512108e8c93cff48bc80521ee06838fca8a425c3113f6a125cea6f",
+      "full_rows": 3727992,
+      "graph_ns": 440787467137,
+      "groups": 470169,
+      "groups_by_model": {
+        "1": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          32823
+        ],
+        "22": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          38061
+        ],
+        "29": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          30861
+        ],
+        "30": [
+          1109,
+          523,
+          557,
+          622,
+          347,
+          327,
+          685,
+          364254
+        ]
+      },
+      "padded": 2937,
+      "peak_paused": 8,
+      "turns": 3
+    },
+    {
+      "direct_groups": {},
+      "direct_rows": 0,
+      "dispatch_sha256": "d3d7ce73a2229f0b7e07fed9e12b73f048b6455bf1b46d637b14ee4618ca0798",
+      "full_rows": 3731200,
+      "graph_ns": 440546126014,
+      "groups": 469352,
+      "groups_by_model": {
+        "1": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          32823
+        ],
+        "22": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          38061
+        ],
+        "29": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          30861
+        ],
+        "30": [
+          446,
+          680,
+          200,
+          364,
+          272,
+          554,
+          436,
+          364655
+        ]
+      },
+      "padded": 2560,
+      "peak_paused": 7,
+      "turns": 4
+    }
+  ],
+  "checked_game_replay_turns": 3,
+  "checked_submission_orders": [
+    "by cell",
+    "by pair index"
+  ],
+  "driver_sha256": {
+    "late-actual-1": "ee954a560a04ebfa7190021eec51772a51322aaf88c12ec86cc69c0544a3bde3",
+    "late-control-1": "7a99210061173afcdfa6d556f3601b272ad8219b45820b4d407a2c47cafbbc3c",
+    "late-matrix-1": "550c909b977323c27a98074b025d241321b3d0d19d70cccb32b3758fc297dc1b",
+    "late-paused-1": "a5490fefcac20d752573cb46ac6d40924bcc393eb8b66b0df501d545e3cde076",
+    "late-plain-1": "b8d628a1e890bb50d5bb19cdb7589a3e6bfdb702b5188a4f679e24fe4ffeab77"
+  },
+  "eval_seed": 271828,
+  "group_ns": {
+    "1": 342972,
+    "2": 359911,
+    "4": 579446,
+    "8": 940469
+  },
+  "host": "macOS arm64",
+  "lanes": 24,
+  "max_actions": 958,
+  "measured": "b541ef4281d2d1f752d214dcbaed6aec7e1a3436",
+  "member": 30,
+  "opponents": [
+    1,
+    22,
+    29
+  ],
+  "order_sha256": "5e7e381d354c174b64eb683e054a011a673e6bf86b110c20db36f47cd9b7cb5b",
+  "pairs": 360,
+  "pauses": 568218,
+  "records_sha256": "169c62e39d4d147f9cd897938c591af9c77a607657f8790e52f8cd04e2c4fd07",
+  "rejected_checks": 41,
+  "requests": 3742798,
+  "requests_by_model": {
+    "1": 262584,
+    "22": 304488,
+    "29": 246888,
+    "30": 2928838
+  },
+  "sensitivity": [
+    [
+      0,
+      1,
+      2,
+      0,
+      0,
+      0,
+      440386935383,
+      0,
+      true
+    ],
+    [
+      0,
+      2,
+      1,
+      0,
+      0,
+      0,
+      440386935383,
+      0,
+      true
+    ],
+    [
+      0,
+      1,
+      1,
+      40000,
+      6000,
+      0,
+      440386935383,
+      0,
+      true
+    ],
+    [
+      0,
+      1,
+      1,
+      80000,
+      12000,
+      0,
+      440386935383,
+      0,
+      true
+    ],
+    [
+      3,
+      1,
+      2,
+      0,
+      0,
+      0,
+      440787467137,
+      0,
+      true
+    ],
+    [
+      3,
+      2,
+      1,
+      0,
+      0,
+      0,
+      440787467137,
+      0,
+      true
+    ],
+    [
+      3,
+      1,
+      1,
+      40000,
+      6000,
+      0,
+      440787467137,
+      0,
+      true
+    ],
+    [
+      3,
+      1,
+      1,
+      80000,
+      12000,
+      0,
+      440787467137,
+      0,
+      true
+    ]
+  ],
+  "sensitivity_columns": [
+    "turns",
+    "game_time_multiplier",
+    "game_time_divisor",
+    "dispatch_ns",
+    "resume_ns",
+    "direct_request_ns",
+    "graph_ns",
+    "direct_rows",
+    "matched_default_dispatch"
+  ],
+  "sims": 512,
+  "slots": 2,
+  "stream_sha256": "d15eb68c399258a585e4b0042e30171ae334be0b5f92566a8a8c60eb73f1981d",
+  "workload": "fixed replies with simulated CUDA service"
+}
