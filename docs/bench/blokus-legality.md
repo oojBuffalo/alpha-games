@@ -727,3 +727,20 @@ in each sample. These are seconds for all 13 mirrored pairs on the Mac.
 Median elapsed time fell 13.69%. The comparison measures CPU work
 in a sequence of complete games. It does not measure concurrent
 training, CUDA throughput or live report lag.
+
+## Stopping a rollout lookup at a partition boundary
+
+When selecting a rank in the action mask, count the set bits in the
+lower half as usual. If the target is the last of these, the highest
+bit in that half gives the answer. If the target is the next rank,
+use the lowest set bit in the upper half. In both cases include the
+offset from all earlier splits. Neither case needs another count.
+
+Check against ascending action lists, the grid oracle, the full
+sequence of draws and the terminal state. Compare the same 14
+[fixed-reply matchups](scoring-workers.md#cpu-time-for-fixed-games)
+in alternating order at 512 simulations per search. Include the
+three matchups with the rollout opponent in the full timing and
+report their CPU time separately. Keep the registered GPU comparison
+on its original build. A local CPU timing cannot qualify a new build
+for production.
