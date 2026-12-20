@@ -1321,3 +1321,29 @@ def test_completed_cell_cannot_be_relabelled_under_another_form(tmp_path, identi
     path.write_bytes(b"".join(lines))
     with pytest.raises(ManifestError, match="identity"):
         load_snapshot(tmp_path)
+
+
+@pytest.mark.parametrize(
+    "prefix",
+    [
+        b'{"cells":{},',
+        b'{"members":{},',
+        b'{"extra":{"stamp":1,"stamp":2},',
+        b'{"extra":"\xff",',
+        b'{"extra":not_a_value,',
+        b'{"extra":' + b"[" * 5000 + b'{"a":1,"a":2}' + b"]" * 5000 + b",",
+    ],
+    ids=["cells", "members", "nested", "encoding", "syntax", "depth"],
+)
+def test_unreadable_manifest_cannot_be_replaced_by_schedule_changes(tmp_path, prefix):
+    cid = _write_and_complete_cell(tmp_path, _make_header(candidate_version=1))
+    path = manifest_path(tmp_path)
+    raw = prefix + path.read_bytes().lstrip()[1:]
+    path.write_bytes(raw)
+    with pytest.raises(ManifestError, match="manifest.json"):
+        load_snapshot(tmp_path)
+    with pytest.raises(ManifestError, match="manifest.json"):
+        register_member(tmp_path, 2, [build_cell_id(2, 6, "random")])
+    with pytest.raises(ManifestError, match="manifest.json"):
+        complete_cell(tmp_path, cid)
+    assert path.read_bytes() == raw
