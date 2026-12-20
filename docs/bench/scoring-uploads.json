@@ -1,0 +1,174 @@
+{
+  "adapter": "57d3e284a52094693816845b4f028eaab72db8b7302c492a60b522a1c96195b9",
+  "boundaries": {
+    "bad_ids": 5,
+    "constant_bytes": 256,
+    "direct": 1,
+    "invalid_packet": 6,
+    "nonconstant": 8624,
+    "occupancies": 392,
+    "sparse": 2
+  },
+  "decoder": "c026015f7363073e649e73bab8e123f64bd333ed8f955035de7d842398baee39",
+  "fixed": {
+    "counts": {
+      "compact_pixels": 58510328,
+      "ids": 26969528,
+      "pixels": 1209929168,
+      "raw": 1318478270,
+      "rows": 134198
+    },
+    "largest": 926,
+    "member": {
+      "1": 10575,
+      "2": 11355,
+      "3": 112268
+    },
+    "packets": "d0ef1d8d8eb361e81780b8b94525bb1ac1a8e19fe0f562b10934f51e70411ac4",
+    "pairs": "c8efa9287474afc138d2aae5f2307e1a92d2d292a7f90db989357306ead18872",
+    "recovered": "d0ef1d8d8eb361e81780b8b94525bb1ac1a8e19fe0f562b10934f51e70411ac4",
+    "replies": "9ad6955af05c333c844d735837668aea0d9e0c7c0f6e8ebe74f3a276fa1444b0"
+  },
+  "groups_per_trial": 1536,
+  "incremental_cpu_us": 21.4560546875,
+  "models": [
+    {
+      "board": "f2675c17b0914fad5a7d32a108aaf13686b29730348d67f79e53f4532e6557b9",
+      "counts": {
+        "gather": 581632,
+        "groups": 92,
+        "logits": 10130848,
+        "padding": 56,
+        "rows": 512,
+        "values": 568
+      },
+      "indices": "572d36450fdac88fdce3bbffbe06e0ac430f627355759ad4faea099927cb92f7",
+      "padded": "cd1f2060dc7191e6bdfa6f8c8639daa66a8254af9d497a41d449382810ec074c",
+      "policy": "da3d4f27104f009cb2bae5e49f60f98fcf6f5bc2be1775bd583589aaaab8c915",
+      "replies": "51ee9f32cbd2d69288b2807075c74689da8c39e298e25b2049611cf48445b01d",
+      "schedule": "ef0aed496684396521a3acc7669d333ac29d1771a0cd78d8d5ada57a6da36957",
+      "seed": 17,
+      "values": "e6e974c9ebcb5b62f8b35217c38096f2598edb0be7f2197c1a98a1d4227eb5a1",
+      "weights": "f79331d5c3172f211d79253eaf9c88a2d58ce69a31954df71bf1e7ddc78c0e7c"
+    },
+    {
+      "board": "f2675c17b0914fad5a7d32a108aaf13686b29730348d67f79e53f4532e6557b9",
+      "counts": {
+        "gather": 581632,
+        "groups": 92,
+        "logits": 10130848,
+        "padding": 56,
+        "rows": 512,
+        "values": 568
+      },
+      "indices": "572d36450fdac88fdce3bbffbe06e0ac430f627355759ad4faea099927cb92f7",
+      "padded": "d6099f6540785d541698e7c3f26a2ac89ddf794e6a13dbc1a5789c483a1b344a",
+      "policy": "e1c83dcbde049eb32269867985043bf3ac64b3076c1b8c64e1d14cb13265a903",
+      "replies": "3e5e3209d917d432ad84ac255ddb4979f17cd3fabb9c9f5dea9c380322b98680",
+      "schedule": "ef0aed496684396521a3acc7669d333ac29d1771a0cd78d8d5ada57a6da36957",
+      "seed": 4098,
+      "values": "6f07744074b5b4f3038581647fe1bbf6dccc7d764d8dc6c480cb504dfc226641",
+      "weights": "e870b70139fdacd72734740f5e97907ca372d863d775a2abd9e500fae6d0aa16"
+    }
+  ],
+  "modes": {
+    "both": {
+      "cpu_ns": [
+        90402000,
+        86722000,
+        85095000,
+        89645000,
+        87158000,
+        85501000
+      ],
+      "cpu_us": 56.6015625,
+      "device_us": 875.3394609470888,
+      "elapsed_ns": [
+        90445208,
+        86730041,
+        85096625,
+        89741583,
+        87215500,
+        85504209
+      ],
+      "upload_bytes": 19872
+    },
+    "ids": {
+      "cpu_ns": [
+        55596000,
+        53755000,
+        53596000,
+        53851000,
+        54363000,
+        54116000
+      ],
+      "cpu_us": 35.1455078125,
+      "device_us": 883.9282265853399,
+      "elapsed_ns": [
+        55604209,
+        53760292,
+        53599042,
+        53853750,
+        54370333,
+        54119125
+      ],
+      "upload_bytes": 88512
+    },
+    "native": {
+      "cpu_ns": [
+        53783000,
+        54299000,
+        52201000,
+        52293000,
+        53757000,
+        52194000
+      ],
+      "cpu_us": 34.521484375,
+      "device_us": 935.4915546850862,
+      "elapsed_ns": [
+        53787250,
+        54303917,
+        52203166,
+        52296625,
+        53806292,
+        52196708
+      ],
+      "upload_bytes": 104896
+    }
+  },
+  "orders": [
+    [
+      "native",
+      "ids",
+      "both"
+    ],
+    [
+      "native",
+      "both",
+      "ids"
+    ],
+    [
+      "ids",
+      "native",
+      "both"
+    ],
+    [
+      "ids",
+      "both",
+      "native"
+    ],
+    [
+      "both",
+      "native",
+      "ids"
+    ],
+    [
+      "both",
+      "ids",
+      "native"
+    ]
+  ],
+  "previous_incremental_device_saving_us": 8.588765638251061,
+  "source": "ae85b01415720fa64dc51c99c610c8e260f29ed6",
+  "walk": "520651c1649ef02723ae3ffc531eeb3d7230c33634efc5d0ce2ce24e35da5b73"
+}
