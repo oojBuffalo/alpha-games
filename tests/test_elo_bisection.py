@@ -159,3 +159,35 @@ def test_verified_adjacent_scores_need_only_two_comparisons(monkeypatch, directi
     monkeypatch.setattr(elo, "_expected_score", record)
     assert elo._coordinate_rating(*args).hex() == expected.hex()
     assert sorted(probed) == [lower, upper]
+
+
+def test_game_weight_is_prepared_after_combining_both_directions_and_the_draw(monkeypatch):
+    # Rounding after the first extra game would lose it. Once the virtual
+    # draw is included the final count is exactly representable again.
+    games = 2**53
+    matches = [("a", "b", games / 2, games), ("b", "a", 0.0, 1)]
+    seen = []
+    update = elo._coordinate_rating
+
+    def capture(current, actual, opponents):
+        seen.append(opponents)
+        return update(current, actual, opponents)
+
+    monkeypatch.setattr(elo, "_coordinate_rating", capture)
+    elo.fit_elo(matches, "a", max_iter=2, tol=0.0)
+    assert seen == [[(0.0, games + 2)]] * 2
+    assert all(isinstance(row[0][1], float) for row in seen)
+
+
+@pytest.mark.parametrize("games", [1, 49, 2**53 - 1, 2**53, 2**53 + 1, 2**53 + 3])
+def test_prepared_weight_matches_integer_multiplication_at_the_score_boundary(games):
+    for rating in (-800.0, -0.0, 0.0, 0.25, 350.0, 8192.0):
+        for other in (
+            rating,
+            -rating,
+            math.nextafter(rating, -math.inf),
+            math.nextafter(rating, math.inf),
+        ):
+            expected = games * (1.0 / (1.0 + 10.0 ** (-(rating - other) / 400.0)))
+            result = elo._expected_score(rating, [(other, float(games))])
+            assert result.hex() == expected.hex()

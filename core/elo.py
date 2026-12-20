@@ -35,11 +35,11 @@ def matches_from_pairs(name_a: str, name_b: str, pairs: Sequence[PairResult]) ->
     return [(name_a, name_b, sum(p.score_a for p in pairs), 2 * len(pairs))]
 
 
-def _expected_score(rating: float, opponents: list[tuple[float, int]]) -> float:
+def _expected_score(rating: float, opponents: list[tuple[float, float]]) -> float:
     """Evaluate the original ordered score for every bracket comparison."""
     # Multiply after the reciprocal. Dividing the game count directly can
     # round differently. Keep Python's sum and the original matchup order.
-    return sum([n * (1.0 / (1.0 + 10.0 ** (-(rating - other) / 400.0))) for other, n in opponents])
+    return sum([n * (1.0 / (1.0 + 10.0 ** ((other - rating) / 400.0))) for other, n in opponents])
 
 
 _BISECTIONS = 80
@@ -47,7 +47,7 @@ _ELO_SCALE = 400.0 / math.log(10.0)
 
 
 def _predict_rating(
-    current: float, actual: float, opponents: list[tuple[float, int]], lo: float, hi: float
+    current: float, actual: float, opponents: list[tuple[float, float]], lo: float, hi: float
 ) -> float:
     """Guess where the rounded expected score first reaches the target."""
     # A tie belongs on the high side. Aim half a spacing below actual,
@@ -77,7 +77,9 @@ def _predict_rating(
     return current
 
 
-def _coordinate_rating(current: float, actual: float, opponents: list[tuple[float, int]]) -> float:
+def _coordinate_rating(
+    current: float, actual: float, opponents: list[tuple[float, float]]
+) -> float:
     """Find the same final midpoint as 80 bisections of the original bracket."""
     lo, hi = current - 800.0, current + 800.0
     guess = _predict_rating(current, actual, opponents, lo, hi)
@@ -217,14 +219,15 @@ def fit_elo(
             ratings[name] = float(value)
         ratings[anchor] = 0.0  # the anchor is always pinned at 0, warm start or cold
 
-    # Scores and game counts are constant for this fit. Resolve opponent
+    # Aggregate counts as integers, then do the conversion that each
+    # multiplication by a probability would otherwise repeat. Resolve
     # ratings at each update so earlier moves in this sweep are visible.
     coordinates = []
     for name in agents:
         if name != anchor:
             rows = opponents[name]
             actual = sum(score for _, score, _ in rows)
-            coordinates.append((name, actual, [(j, n) for j, _, n in rows]))
+            coordinates.append((name, actual, [(j, float(n)) for j, _, n in rows]))
 
     for _ in range(max_iter):
         biggest_move = 0.0
