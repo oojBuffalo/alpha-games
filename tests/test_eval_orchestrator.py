@@ -48,6 +48,7 @@ import sys
 import threading
 import weakref
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 import torch
@@ -1774,6 +1775,73 @@ def test_bench_candidate_measures_the_newest_published_member(tmp_path):
     # never a fabricated 0.0, and therefore an undefined feasibility verdict.
     assert result.publish_cadence_hours is None
     assert result.feasible is None
+
+
+def test_bench_sizes_every_production_member_without_loading_unpublished_models():
+    config = load_eval_config(M4_EVAL_CONFIG_PATH)
+    profile = build_eval_profile("blokus_duo")
+
+    games = eval_run._scheduled_game_counts(30, config, profile)
+
+    assert games == (576, 624) + (672,) * 7 + (720,) * 21
+    assert sum(games) == 21_024
+
+
+def test_bench_schedule_uses_configured_history_even_when_the_last_member_is_smaller(tmp_path):
+    config = _eval_config(
+        tmp_path, forms=(7,), pairs_per_cell=3, rung8_lag_divisor=2, rung8_earliest_version=3
+    )
+
+    # At member 6 the lagged opponent and the fixed opponent both name member 3.
+    games = eval_run._scheduled_game_counts(6, config, FAST_PROFILE)
+
+    assert games == (18, 24, 24, 30, 36, 30)
+
+
+@pytest.mark.parametrize("interval", [533, 576, 600, None])
+def test_bench_distinguishes_sampled_member_from_full_schedule(tmp_path, monkeypatch, interval):
+    _build_watched_run(tmp_path, k_total=30, versions=(1, 2, 3))
+    config = _eval_config(tmp_path, pairs_per_cell=24)
+    writer = EpochMetricsWriter(tmp_path, "learner")
+    for version in (1, 2, 3):
+        if version == 2 and interval is None:
+            continue  # A gap must not turn into an extra-long reporting budget.
+        writer.append(
+            {
+                "kind": CHECKPOINT_PUBLISHED_KIND,
+                "model_version": version,
+                "timestamp": version * (interval or 533),
+            }
+        )
+    # One second per game across the 11 sampled cells of this three-rung profile.
+    monkeypatch.setattr(eval_run, "time", SimpleNamespace(perf_counter=iter((7.0, 29.0)).__next__))
+
+    result = bench_candidate(tmp_path, config, FAST_PROFILE, GAME, n_pairs=1)
+
+    assert result.games_played == 22
+    assert result.games_per_checkpoint == 528
+    assert result.feasible is (True if interval is not None else None)
+    assert result.schedule_games == 21_024 - 30 * 3 * 48
+    assert result.peak_checkpoint_version == 10
+    assert result.peak_games_per_checkpoint == 576
+    assert result.projected_peak_hours == pytest.approx(576 / 3600)
+    if interval is None:
+        assert result.peak_margin_seconds is None
+    else:
+        assert result.peak_margin_seconds == pytest.approx(interval - 576)
+    payload = json.loads(json.dumps(result.to_dict(), allow_nan=False))
+    rendered = run_eval._render_bench(result)
+    for field in (
+        "schedule_games",
+        "peak_checkpoint_version",
+        "peak_games_per_checkpoint",
+        "projected_peak_hours",
+        "peak_margin_seconds",
+    ):
+        assert payload[field] == getattr(result, field)
+        assert f"{field}: {payload[field]}" in rendered
+    assert f"feasible: {result.feasible}" in rendered
+    assert not (tmp_path / "eval").exists()
 
 
 def test_bench_candidate_rejects_with_no_published_member_yet(tmp_path):
