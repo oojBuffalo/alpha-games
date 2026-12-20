@@ -271,6 +271,33 @@ def pair(tmp_path, monkeypatch):
     )
 
 
+@pytest.mark.parametrize("proc", ["actor-0", "learner"])
+def test_seed_identifies_child_outside_segment_before_starting_either_arm(pair, proc):
+    from core.observability import gauge_record
+
+    EpochMetricsWriter(pair.seed, proc).append(gauge_record("diagnostic", 1, timestamp=108.625))
+    with pytest.raises(ValueError, match=rf"{proc}.*108\.625 outside segment \[0, 108\]"):
+        pair.run()
+    assert not pair.calls and not pair.output.exists()
+
+
+def test_seed_rejects_decreasing_game_times_but_allows_ties(pair):
+    path = epoch_metrics_path(pair.seed, "actor-0", 0)
+    rows = [json.loads(line) for line in path.read_bytes().splitlines()]
+    for stamp in (10, 9):
+        for record in rows[2]:
+            record["timestamp"] = stamp
+        path.write_text("".join(json.dumps(row) + "\n" for row in rows))
+        if stamp == 10:
+            assert bench.identify_seed(pair.seed)[2]["restored_games"] == 12
+        else:
+            with pytest.raises(
+                ValueError, match="actor-0 games_completed record 2 at 9 precedes 10"
+            ):
+                pair.run()
+    assert not pair.calls and not pair.output.exists()
+
+
 @pytest.mark.parametrize("seconds,breached", [(100, False), (125, True)])
 def test_both_arms_restore_the_seed_and_preserve_valid_breaches(pair, seconds, breached):
     original = bench.fingerprint(pair.seed), bench.fingerprint(pair.reference)

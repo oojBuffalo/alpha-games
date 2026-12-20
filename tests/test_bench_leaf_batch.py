@@ -97,9 +97,26 @@ def test_report_uses_measured_window_and_handles_no_paced_steps(tmp_path):
 def _sweep_run(tmp_path, *, learner_time=1, end_time=401):
     from core.metrics import EpochMetricsWriter
     from core.observability import delta_record, gauge_record, segment_end_record, spike_stop_record
+    from core.replay_shard import shard_filename, write_shard
     from core.run_identity import RunRecord, write_provenance
+    from games.registry import build_game_factory
+    from tests.test_acceptance_checker import _game_records, _write_checkpoints
 
+    # Exercise the real writer, fingerprint and replay reader on small planes.
     cfg = bench.candidate_config(load_launch_config(bench.CONFIG), 8)
+    cfg = replace(cfg, run=replace(cfg.run, game_config="MICRO_CONFIG"))
+    game = build_game_factory(cfg.run)()
+    for actor in range(cfg.num_actors):
+        records = [
+            row
+            for i in range(actor, 350, cfg.num_actors)
+            for row in _game_records(
+                "sweep-8", str(actor), i // cfg.num_actors, [0, 1] * 5, 0, game
+            )
+        ]
+        path = tmp_path / "shards" / shard_filename("sweep-8", str(actor), 0)
+        write_shard(path, game, records, run_id="sweep-8", actor_id=str(actor), seq=0)
+    _write_checkpoints(tmp_path / "checkpoints", (0,))
     write_provenance(tmp_path, cfg, RunRecord("sweep-8", "2026-01-01T00:00:00Z", {}))
     writer = EpochMetricsWriter(tmp_path, "orchestrator")
     writer.append(
@@ -127,6 +144,11 @@ def _sweep_run(tmp_path, *, learner_time=1, end_time=401):
             for k, v in [
                 ("games_completed", 1),
                 ("positions_stored", 10),
+                ("positions_played", 30),
+                ("moves_full_512", 2),
+                ("moves_mid_256", 8),
+                ("moves_fast_64", 20),
+                ("sims_run", 4352),
                 ("positions_evaluated", 80),
                 ("inference_batches", 10),
                 ("inference_batch_size_8_15", 10),
@@ -206,6 +228,14 @@ def test_evidence_table_replays_rule_and_separates_acceptance_from_sweep(tmp_pat
         validate_acceptance_run(tmp_path, bench.candidate_config(cfg, 32), report)
     with pytest.raises(ValueError, match="every registered"):
         bench.recorded_selection(report.partition(bench.RESULTS)[0], cfg)
+    with pytest.raises(ValueError, match="95%"):
+        bench.recorded_selection(report + "\n**Selected leaf batch size = 32**\n", cfg)
+    with pytest.raises(ValueError, match="evidence"):
+        bench.recorded_selection(report + "| 64 | `extra` | `bad` | 9999.0 |\n", cfg)
+    with pytest.raises(ValueError, match="evidence"):
+        bench.recorded_selection(report + "\n" + bench.RESULTS + "\n", cfg)
+    with pytest.raises(ValueError, match="rounded"):
+        bench.recorded_selection(report.replace("| 8 | 95.000000 |", "| 8 | 96.000000 |"), cfg)
     fresh = tmp_path / "renamed-directory"
     write_provenance(fresh, cfg, RunRecord("acceptance", "2026-01-02T00:00:00Z", {}))
     assert validate_acceptance_run(fresh, cfg, report) == "acceptance"
@@ -255,3 +285,119 @@ def test_cpu_cli_never_overwrites_an_existing_report(tmp_path, monkeypatch, repo
     with pytest.raises(SystemExit, match="CUDA"):
         module.main()
     assert out.read_text() == "kept"
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"positions_evaluated": 81},
+        {"positions_evaluated": 79},
+        {"inference_batch_size_8_15": 9, "inference_batch_size_16_31": 1},
+        {"inference_batch_size_8_15": 9.5, "inference_batch_size_4_7": 0.5},
+    ],
+)
+def test_sweep_rejects_impossible_game_fill_even_when_bucket_totals_match(tmp_path, change):
+    import json
+
+    cfg, _, actors = _sweep_run(tmp_path)
+    path = actors[0].path
+    lines = path.read_text().splitlines()
+    rows = json.loads(lines[40])
+    values = {r["series"]: r for r in rows}
+    for name, count in change.items():
+        values[name] = dict(rows[-1], series=name, value=count)
+    lines[40] = json.dumps(list(values.values()))
+    path.write_text("\n".join(lines) + "\n")
+    with pytest.raises(ValueError, match="actor-0"):
+        bench.read_point(tmp_path, cfg)
+
+
+@pytest.mark.parametrize("cap", [1, 3, 7, 8, 48, 64, 65, 113, 128])
+def test_bucket_bounds_include_only_feasible_leaf_counts(cap):
+    from core import observability as obs
+
+    counter = obs.InferenceBatchCounter()
+    for width in range(1, cap + 1):
+        counter.add(width)
+    counts = counter.drain()
+    buckets = [obs.inference_batch_size_series(i) for i in range(1, cap + 1)]
+    low = sum(buckets.index(name) + 1 for name in buckets)
+    high = sum(cap - buckets[::-1].index(name) for name in buckets)
+    for leaves, allowed in [(low - 1, False), (low, True), (high, True), (high + 1, False)]:
+        counts["positions_evaluated"] = leaves
+        assert obs.inference_counts_match(counts, cap) is allowed
+
+
+def test_sweep_rejects_completions_from_an_unregistered_actor(tmp_path):
+    cfg, _, actors = _sweep_run(tmp_path)
+    # Keep a valid gauge under each expected name, but move all of actor 0's games.
+    old = actors[0].path
+    lines = old.read_text().splitlines()
+    old.rename(old.with_name("actor-5-0.jsonl"))
+    old.write_text(lines[0] + "\n")
+    with pytest.raises(ValueError, match="actor-5"):
+        bench.read_point(tmp_path, cfg)
+
+
+@pytest.mark.parametrize("damage", ["missing", "redistributed", "renamed"])
+def test_reuse_needs_the_same_durable_games_and_stored_counts(tmp_path, damage):
+    import json
+
+    cfg, _, actors = _sweep_run(tmp_path)
+    if damage == "missing":
+        next((tmp_path / "shards").glob("shard-*.npz")).unlink()
+    elif damage == "renamed":
+        record = tmp_path / "run_record.json"
+        record.write_text(json.dumps(dict(json.loads(record.read_text()), run_id="different")))
+    else:
+        path = actors[0].path
+        lines = path.read_text().splitlines()
+        for index, direction in [(1, 1), (60, -1)]:
+            rows = json.loads(lines[index])
+            for row in rows:
+                row["value"] += direction * {
+                    "positions_stored": 1,
+                    "moves_mid_256": 1,
+                    "moves_fast_64": -1,
+                    "sims_run": 256 - 64,
+                }.get(row["series"], 0)
+            lines[index] = json.dumps(rows)
+        path.write_text("\n".join(lines) + "\n")
+    with pytest.raises(ValueError, match="replay"):
+        bench.read_point(tmp_path, cfg)
+
+
+def test_sweep_rejects_decreasing_times_within_one_actor(tmp_path):
+    import json
+
+    cfg, _, _ = _sweep_run(tmp_path)
+    path = tmp_path / "metrics/actor-2-0.jsonl"
+    rows = [json.loads(line) for line in path.read_bytes().splitlines()]
+    for record in rows[2]:
+        record["timestamp"] = 3
+    path.write_text("".join(json.dumps(row) + "\n" for row in rows))
+    with pytest.raises(ValueError, match="actor-2 games_completed record 2 at 3 precedes 4"):
+        bench.read_point(tmp_path, cfg)
+
+
+@pytest.mark.parametrize(
+    "field,offset,value,expected",
+    [
+        ("model_versions", 1, 1, "changed model_version"),
+        ("plies", 1, 0, "duplicate stored ply"),
+        ("plies", 9, 30, "outside the played game"),
+    ],
+)
+def test_sweep_checks_replay_identities_with_unchanged_totals(
+    tmp_path, field, offset, value, expected
+):
+    import numpy as np
+
+    cfg, _, _ = _sweep_run(tmp_path)
+    path = tmp_path / "shards/shard-sweep-8-0-0.npz"
+    with np.load(path, allow_pickle=False) as raw:
+        arrays = dict(raw)
+    arrays[field][offset] = value
+    np.savez(path, **arrays)
+    with pytest.raises(ValueError, match=expected):
+        bench.read_point(tmp_path, cfg)

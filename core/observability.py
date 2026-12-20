@@ -442,6 +442,25 @@ def inference_batch_size_series(size: int) -> str:
     return _INFERENCE_BATCH_SIZE_SERIES[min(size.bit_length() - 1, last)]
 
 
+def inference_counts_match(counts: dict[str, int], cap: int) -> bool:
+    """Can these batch sizes account for the leaves of one recorded game?"""
+    batches = counts.get(SERIES_INFERENCE_BATCHES)
+    leaves = counts.get(SERIES_POSITIONS_EVALUATED)
+    if not batches or not leaves:
+        return False
+    total = smallest = largest = 0
+    for i, key in enumerate(_INFERENCE_BATCH_SIZE_SERIES):
+        n = counts.get(key, 0)
+        lower = 1 << i
+        if n and lower > cap:
+            return False
+        upper = cap if i == len(_INFERENCE_BATCH_SIZE_SERIES) - 1 else min(cap, 2 * lower - 1)
+        total += n
+        smallest += n * lower
+        largest += n * upper
+    return total == batches and smallest <= leaves <= largest
+
+
 class InferenceBatchCounter:
     """Counts network forward passes and how full each one was (§12 M5).
 
@@ -827,6 +846,18 @@ _ALWAYS_FLUSHED_SERIES = (
     SERIES_CONSECUTIVE_MOVER_TRANSITIONS,
 )
 _TIER_SERIES = (SERIES_MOVES_FULL_512, SERIES_MOVES_MID_256, SERIES_MOVES_FAST_64)
+# Durable per-game deltas owned by actors. Ignore independent diagnostics in
+# the same epoch file when reconciling a completed game against its replay.
+ACTOR_GAME_SERIES = frozenset(
+    (
+        SERIES_GAMES_COMPLETED,
+        *_ALWAYS_FLUSHED_SERIES,
+        *_TIER_SERIES,
+        SERIES_POSITIONS_EVALUATED,
+        SERIES_INFERENCE_BATCHES,
+        *_INFERENCE_BATCH_SIZE_SERIES,
+    )
+)
 _TIER_FIELDS = ("moves_full_512", "moves_mid_256", "moves_fast_64", "mid_tier_fraction")
 _BATCH_FIELDS = (
     "inference_batches",
