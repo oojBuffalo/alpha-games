@@ -527,6 +527,41 @@ of live scoring speed or training loss.
 In the data, each list in `groups_by_model` gives counts by group
 size from one through eight. Turn zero means uninterrupted play.
 
+### Can a single queue keep up with the last member?
+
+Use the whole member 30 workload to size the next hardware test.
+First count the requests per second needed in the two
+[measured publication intervals](transfer-pace.json). Leave the
+two clocks separate. Check how much time remains if the measured
+[two-slot call costs](training-replay-costs.json) add without
+overlap. Use the actor replay counts per game and the actual
+number of training games between publications. Show the effect
+of reserving 30 and 60 seconds for setup and reports.
+
+Then test the timing assumption on the two 12-second
+[recordings](training-arrivals.json). Use each actor's first
+submission, call sizes and gaps after its own completions.
+Keep the original duration for eager calls and assign them no
+device cost. Compare a serial calculation with the measured
+actor-only and full-group controls before using it for planning.
+
+Replay all 720 fixed-response games with a single serial device
+queue. Start the four actor traces together, preserving their
+relative offsets. Repeat each trace after its last completion,
+including its measured time outside the first and last requests.
+Keep each recording separate. Measure time to finish scoring and
+compare actor time for the same completed calls with no scoring.
+Compare arrival order with giving ready actor calls priority
+before each new group. Never interrupt a running group.
+
+Check uninterrupted play and three turns, with two scoring slots.
+Halve and double game CPU costs as a sensitivity check. Compare
+with no actor work and match the dispatch log from the earlier
+replay. Count every actor and scoring call. If the actor control
+differs from the hardware, give the discrepancy along with the
+simulated results. The calculation omits the learner, operating
+system scheduling and GPU overlap. It cannot qualify a launch.
+
 ## Test build and restore
 
 On the [tested code](https://github.com/oojBuffalo/alpha-games/commit/cb1534b125031452c4c20f1ddf6dacb39dd1f5f9)
