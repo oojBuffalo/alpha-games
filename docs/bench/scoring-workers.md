@@ -562,6 +562,71 @@ differs from the hardware, give the discrepancy along with the
 simulated results. The calculation omits the learner, operating
 system scheduling and GPU overlap. It cannot qualify a launch.
 
+### Time available at member 30
+
+Use **5,529 requests per second** as the next full-group device
+load. Retain the 4,871 requests/s control and its half-load case.
+At the measured cadence even a 30-second allowance for startup
+and reports raises the first target to 5,785. Size the actual run
+with real model replies and include the learner and reporting.
+
+The two clocks covered the same 2,900 training games and two
+publication intervals. At 153.57 ms of graph time per game,
+1,450 games need about 222.67 seconds. The three-turn replay
+needs another 440.79 seconds for scoring graphs. The last column
+subtracts both estimates and the allowance from one interval.
+These estimates exclude training calls outside the captured
+graphs and assume the device cannot overlap the two jobs.
+
+| Clock | Interval, s | Allowance, s | Requests/s needed | Seconds left |
+| --- | ---: | ---: | ---: | ---: |
+| Actor | 676.97 | 0 | 5528.8 | 13.51 |
+| Actor | 676.97 | 30 | 5785.2 | -16.49 |
+| Actor | 676.97 | 60 | 6066.5 | -46.49 |
+| Observer | 700.13 | 0 | 5345.9 | 36.67 |
+| Observer | 700.13 | 30 | 5585.2 | 6.67 |
+| Observer | 700.13 | 60 | 5846.9 | -23.33 |
+
+On the two 12-second recordings, the serial simulation of the
+[hardware controls](training-interference.md#one-process-serving-both-streams)
+underestimated summed actor time by 1.30–1.52% alone and by
+0.97–0.98% with scoring. It gave 2.79% pooled actor rate loss with
+full groups compared with 2.36% measured. This control uses
+single-slot times and the original scoring demand. Treat small
+differences between the simulated times with caution.
+
+The next table uses two-slot call times and plays all 720 games
+on the simulated clock. For each of the four actors, compare
+the same number of completed calls alone and with scoring.
+Rate loss is one minus the ratio of the summed actor durations.
+We replayed each recording separately for a whole schedule.
+
+| Turns | Queue rule | First, s | Second, s | First loss | Second loss |
+| ---: | --- | ---: | ---: | ---: | ---: |
+| 0 | Arrival order | 775.30 | 783.80 | 8.82% | 9.30% |
+| 0 | Actors first | 803.56 | 814.87 | 2.38% | 2.51% |
+| 3 | Arrival order | 669.31 | 677.70 | 9.57% | 10.09% |
+| 3 | Actors first | 696.23 | 708.28 | 2.74% | 2.86% |
+
+Three turns reduced idle time to 13–15 seconds from 82–85 seconds
+at the original CPU costs. Prioritizing the actors with three
+turns kept both simulated actor losses under 3%, but scoring took
+longer than the 676.97-second interval in both cases. Even halving
+game CPU time left 677.77 and 689.90 seconds of elapsed work.
+The 700.13-second clock would leave 3.90 seconds for other work
+on the first trace and fall 8.14 seconds short on the second.
+
+An independent replay reconstructed all 30 cases from six ordered
+logs of submissions, waits and game time. It matched all 4,813,379
+simulated actor calls in aggregate, the completion times and the
+count of each group size. The [data](scoring-traffic.json) use
+recordings 0 and 1 in the order above. The input clocks and
+calibration durations use nanoseconds where marked.
+
+Keep the three-turn experiment. Measure actual GPU cost at the
+higher load before drawing conclusions about the training limit.
+The queue model cannot establish the live training loss.
+
 ## Test build and restore
 
 On the [tested code](https://github.com/oojBuffalo/alpha-games/commit/cb1534b125031452c4c20f1ddf6dacb39dd1f5f9)
