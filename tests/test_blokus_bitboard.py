@@ -20,6 +20,7 @@ engines in lockstep over *every* reachable micro position — lives in
 from __future__ import annotations
 
 import random
+import sys
 
 import pytest
 
@@ -316,5 +317,54 @@ def test_decoded_blocks_are_bounded_and_rebuild_after_eviction():
         assert previous.currsize == 4096
         assert masks._action_ids(5 << 512) == [512, 514]
         assert decode.cache_info().misses == previous.misses + 1
+    finally:
+        decode.cache_clear()
+
+
+def test_aligned_regions_preserve_boundaries_and_return_independent_lists():
+    ids = [0, 255, 256, 4095, 4096, 8191, 8192, 12287, 12288, 16383, 16384, 17835]
+    value = sum(1 << i for i in ids)
+    first = masks._action_ids(value)
+    assert first == ids
+    first.clear()
+    assert masks._action_ids(value) == ids
+    # Change the middle region and keep the identical upper and lower regions.
+    assert masks._action_ids(value ^ (1 << 8192)) == [i for i in ids if i != 8192]
+    assert masks._action_ids(value) == ids
+
+
+def test_region_keys_require_the_exact_pattern_and_block_offset():
+    a = 5
+    b = a + sys.hash_info.modulus
+    assert a != b and hash(a) == hash(b)
+    for pattern in (a, b, a):
+        bits = [i for i in range(pattern.bit_length()) if pattern & (1 << i)]
+        positions = (4096, 8192, 16384)
+        value = sum(pattern << start for start in positions)
+        assert masks._action_ids(value) == [start + i for start in positions for i in bits]
+
+
+def test_first_region_alone_does_not_populate_the_extra_table():
+    decode = masks._descending_region
+    decode.cache_clear()
+    assert masks._action_ids((1 << 4096) - 1) == list(range(4096))
+    assert decode.cache_info().currsize == 0
+
+
+def test_region_table_is_bounded_and_rebuilds_evicted_results():
+    decode = masks._descending_region
+    decode.cache_clear()
+    try:
+        assert decode.cache_info().maxsize == 128
+        assert masks._action_ids(5 << 4096) == [4096, 4098]
+        assert decode(16, 5) == (4098, 4096)
+        assert decode.cache_info().hits == 1
+        for value in range(6, 6 + 128):
+            expected = [4096 + i for i in range(value.bit_length()) if value & (1 << i)]
+            assert masks._action_ids(value << 4096) == expected
+        before = decode.cache_info()
+        assert before.currsize == 128
+        assert masks._action_ids(5 << 4096) == [4096, 4098]
+        assert decode.cache_info().misses == before.misses + 1
     finally:
         decode.cache_clear()
