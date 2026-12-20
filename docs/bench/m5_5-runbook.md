@@ -190,6 +190,19 @@ learner rate, lag readings and the independent A/B result. Unusable
 learner steps or nonfinite calculations likewise give `null` for
 the affected measurement.
 
+### Check a damaged scoring file
+
+A cell starts with a header and adds one line for each mirrored
+pair. Every complete line must be a JSON object with unique field
+names, including inside each game. A repeated score, seed or
+opening makes the line ambiguous even when both values agree.
+
+On a read error, keep the original file and use the reported line
+number to inspect a copy. Verify a backup against the run and
+checkpoint before restoring it. Never choose which repeated value
+should count. A writer can recover a partial last line left by an
+interrupted append after it verifies the complete lines.
+
 ### Recover a missing or invalid execution record
 
 The watch loop writes the schedule before playing the first pair.
