@@ -282,3 +282,56 @@ measurement. Use five sets of 192 replays, in shuffled then reversed
 case order. Report the median for each width and order. Count host
 transfers. Exclude search, dispatch and worker time. A shorter
 kernel timing alone cannot qualify a new execution.
+
+## Playing pairs in the inference process
+
+The [CPU comparison](training-interference.md#cpu-results) found
+a slowdown with two competing CPU workers even without GPU traffic.
+Check whether the inference process can also play the games. This
+would avoid moving a position and its scores between processes on
+every request.
+
+Use a single thread and up to 24 independent pairs. Keep the pool's
+member order, historical opponent validation, seed checks and two
+transfer slots. Resume each game after its own reply. A full group of
+eight can launch while the next games are running. With no runnable
+game, finish the oldest transfer or launch a partial group. Account
+for opponent moves, including UCT, that can stall the entire thread.
+Use no helper processes for play.
+
+On the Mac we ran all 14 fixed-reply matchups with limits of 2, 8
+and 24 pairs. Every call matched the multiset of 134,198 requests
+and replies and all 14 pair records. With 24 lanes we also checked
+all requests in order within each game pair and the root decision
+digests. Tests rejected failed setup, model loading, play, submission
+and readback, a short reply list, a request for the wrong member, an
+invalid packet type, an empty schedule and early close. The tests
+checked that the owner released its models and all suspended games.
+
+Compare this prototype with the installed three-worker execution on
+the same CPUs. Match the 42-pair trace before timing the full
+140 pairs. Include model loading and shutdown. Count CPU time in
+the owner only once. Compare both orders before interpreting a rate
+change. Keep this experiment outside the installed evaluator.
+
+## Test build and restore
+
+On the [tested code](https://github.com/oojBuffalo/alpha-games/commit/cb1534b125031452c4c20f1ddf6dacb39dd1f5f9)
+the targeted suite passed 849 tests on the RTX 4060 Ti. The full
+suite passed 2,596 tests with four skips for tests that require
+a host without CUDA. Ruff passed on both hosts. The Mac passed
+2,587 tests with 13 skips.
+
+We kept [both attempts](worker-restore.json) to create the training
+snapshot. Both used the same script, four actors, seed 4096 and the
+batch 32 configuration. The target was 12 games plus work in flight.
+
+- **Excluded.** Seventeen games completed. Actor 1, actor 2 and the
+  learner had records 638.91, 158.71 and 493.85 milliseconds past the
+  recorded end of the segment. The launcher rejected this snapshot
+  before either arm of the training comparison.
+- **Selected.** Sixteen games completed. All five child logs were
+  ordered within the segment. The resume bundle and the learner
+  log both showed three steps. All 19 batch normalization counters
+  agreed. The optimizer, AMP scaler and replay passed the restore
+  checks.
