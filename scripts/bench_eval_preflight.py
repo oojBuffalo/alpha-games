@@ -5,10 +5,12 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 import multiprocessing
 import os
 import shutil
 import sys
+from bisect import bisect_left, bisect_right
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from contextlib import ExitStack
 from dataclasses import replace
@@ -140,6 +142,35 @@ def step_at(steps, stamp):
     return max((r["value"] for r in steps if r["timestamp"] <= stamp), default=None)
 
 
+def _event_time(row, label):
+    stamp = row.get("timestamp")
+    if type(stamp) not in (int, float) or not math.isfinite(stamp):
+        raise ValueError(f"{label} needs a finite numeric timestamp, repeat both arms")
+    return stamp
+
+
+def _ordered_series(path, name, unit, first):
+    """Check each writer before merging. Sorting hides backwards clock steps."""
+    rows = series(path, name)
+    before = None
+    kind = "delta" if name == "games_completed" else "total"
+    for ordinal, row in enumerate(rows, first):
+        label = f"{path.name} {unit} {ordinal}"
+        stamp = _event_time(row, label)
+        value = row.get("value")
+        if row.get("kind") != kind or type(value) not in (int, float):
+            raise ValueError(f"{label} needs a numeric {kind}, repeat both arms")
+        if kind == "delta" and value != 1:
+            raise ValueError(f"{label} must count one completion, repeat both arms")
+        if before is not None and stamp < before:
+            raise ValueError(
+                f"{label} has timestamp {stamp} before the previous {unit} at {before}, "
+                "repeat both arms"
+            )
+        before = stamp
+    return rows
+
+
 def reconcile(actors, learner, warmup, count, marks, snapshot, segment):
     """Match both observed boundaries to a continuous, cleanly stopped resume."""
     base = snapshot["restored_games"]
@@ -147,15 +178,34 @@ def reconcile(actors, learner, warmup, count, marks, snapshot, segment):
     if [s["kind"] for s in segment] != ["segment_start", "spike_stop", "segment_end"]:
         raise ValueError("unexpected training segment")
     start, stop, end = segment
-    games = sorted(r["timestamp"] for p in actors for r in series(p, "games_completed"))
-    steps = series(learner, "learner_step")
+    for marker in segment:
+        _event_time(marker, marker["kind"])
+    games = sorted(
+        r["timestamp"] for p in actors for r in _ordered_series(p, "games_completed", "game", 1)
+    )
+    steps = _ordered_series(learner, "learner_step", "step", snapshot["restored_steps"] + 1)
     if (
-        stop["target"] != target
+        type(stop.get("target")) is not int
+        or type(stop.get("games_completed")) is not int
+        or stop["target"] != target
         or not target <= stop["games_completed"] <= base + len(games)
         or not start["timestamp"] <= stop["timestamp"] <= end["timestamp"]
-        or not all(start["timestamp"] <= stamp <= end["timestamp"] for stamp in games)
     ):
         raise ValueError("unverified bounded stop")
+    for ordinal, stamp in enumerate(games, 1):
+        if not start["timestamp"] <= stamp <= end["timestamp"]:
+            raise ValueError(
+                f"resumed game {ordinal} has timestamp {stamp} outside the training "
+                f"segment [{start['timestamp']}, {end['timestamp']}], repeat both arms"
+            )
+    # More games can finish during shutdown. Only count those already
+    # possible when the orchestrator signalled the stop, including ties.
+    possible = base + bisect_right(games, stop["timestamp"])
+    if stop["games_completed"] > possible:
+        raise ValueError(
+            f"reported {stop['games_completed']} games but at most {possible} were "
+            "complete at the stop, repeat both arms"
+        )
     if not steps:
         raise ValueError("learner did not continue from the restored step")
     for expected, row in enumerate(steps, snapshot["restored_steps"] + 1):
@@ -173,13 +223,29 @@ def reconcile(actors, learner, warmup, count, marks, snapshot, segment):
     for label, ordinal in (("start", warmup), ("end", warmup + count)):
         stamp = marks[label + "_actor_timestamp"]
         step = step_at(steps, stamp)
-        if (
-            games[ordinal - 1] != stamp
-            or marks[label + "_completed_games"] != base + ordinal
-            or step != marks[label + "_learner_steps"]
-            or not 0 <= marks[label + "_detection_seconds"] < 0.1
-        ):
-            raise ValueError(f"unverified {label} boundary, repeat the full pair")
+        completed = marks[label + "_completed_games"]
+        observed_step = marks[label + "_learner_steps"]
+        delay = marks[label + "_detection_seconds"]
+        errors = []
+        if games[ordinal - 1] != stamp:
+            first = bisect_left(games, stamp) + 1
+            last = bisect_right(games, stamp)
+            if first > last:
+                match = f"timestamp {stamp} is absent from the actor logs"
+            elif first == last:
+                match = f"timestamp {stamp} matches resumed game {first}"
+            else:
+                match = f"timestamp {stamp} matches resumed games {first}–{last}"
+            errors.append(f"{match}, expected game {ordinal} at {games[ordinal - 1]}")
+        if completed != base + ordinal:
+            errors.append(f"completed games {completed}, expected {base + ordinal}")
+        if step != observed_step:
+            errors.append(f"learner step {observed_step}, expected {step} at {stamp}")
+        if not 0 <= delay < 0.1:
+            errors.append(f"detection delay {delay} seconds outside [0, 0.1)")
+        if errors:
+            detail = " and ".join(errors)
+            raise ValueError(f"unverified {label} boundary ({detail}), repeat the full pair")
     if (
         marks["end_monotonic"] <= marks["start_monotonic"]
         or marks["end_learner_steps"] <= marks["start_learner_steps"]
@@ -211,7 +277,10 @@ def train(root, cfg, snapshot):
     _atomic_write_json(root.parent / "observed.json", marks)
     with driver.open("rb") as stream:
         segment = list(records(stream))
-    reconcile(actors, learner, t.warmup_games, t.measure_games, marks, snapshot, segment)
+    try:
+        reconcile(actors, learner, t.warmup_games, t.measure_games, marks, snapshot, segment)
+    except ValueError as exc:
+        raise ValueError(f"{root.parent.name} failed reconciliation. {exc}") from exc
     start = segment[0]
     validate_hardware(start)
     for file, name in [(learner, "learner_amp_active"), *((p, "actor_amp_active") for p in actors)]:

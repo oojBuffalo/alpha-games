@@ -149,9 +149,15 @@ from core.eval_store import (
     register_member,
 )
 from core.game import Game
+from core.json_records import loads_unique
 from core.mcts import Evaluator
 from core.metrics import _EPOCH_PATTERN, list_procs, metrics_dir, parse_metrics_line
-from core.observability import CHECKPOINT_PUBLISHED_KIND, KIND_DELTA, SERIES_GAMES_COMPLETED
+from core.observability import (
+    CHECKPOINT_PUBLISHED_KIND,
+    KIND_DELTA,
+    SERIES_GAMES_COMPLETED,
+    publication_identity,
+)
 from core.replay_shard import _atomic_write_json
 from core.run_identity import (
     compute_document_hash,
@@ -1510,10 +1516,33 @@ def write_eval_execution(
     return record
 
 
+def read_liveness_evidence(path: Path | str, *, optional: bool = False) -> dict[str, Any] | None:
+    """Read a saved launch or A/B object. Only an absent optional file means no evidence."""
+    path = Path(path)
+    try:
+        raw = path.read_text()
+    except OSError as exc:
+        if optional and isinstance(exc, FileNotFoundError) and not path.is_symlink():
+            return None
+        raise ValueError(f"cannot read {path.name}: {exc}") from exc
+
+    try:
+        record = loads_unique(raw)
+    except (ValueError, RecursionError) as exc:
+        raise ValueError(f"{path.name}: {exc}") from exc
+    if not isinstance(record, dict):
+        raise ValueError(f"{path.name} requires a JSON object")
+    return record
+
+
 def read_eval_execution(run_dir: Path | str) -> dict[str, Any] | None:
     """Return the latest launch's execution record, or ``None`` before any launch."""
-    path = eval_execution_path(run_dir)
-    return json.loads(path.read_text()) if path.exists() else None
+    record = read_liveness_evidence(eval_execution_path(run_dir), optional=True)
+    # The watch loop writes the schedule before it starts playing. Once
+    # that exists, an absent execution cannot mean a standalone preflight.
+    if record is None and eval_schedule_path(run_dir).exists():
+        raise ValueError("missing execution.json for the recorded evaluation schedule")
+    return record
 
 
 def _pair_player(
@@ -2130,6 +2159,33 @@ def _check_eval_reference(reference) -> None:
                 raise ValueError("eval_checkpoint hash does not match the selected member")
 
 
+def _check_arm_identity(arm: Mapping, warmup: int) -> None:
+    """Check each arm independently. Equal mappings can conflate 1, 1.0 and True."""
+    for key in ("restored_checkpoint", "hardware_identity", "config_identity"):
+        if not isinstance(arm[key], (str, Mapping)):
+            raise ValueError(f"{key} must be an identifier or a structured record")
+
+    restore = arm["restored_checkpoint"]
+    if isinstance(restore, Mapping):
+        for key in ("restored_games", "restored_steps"):
+            if key in restore and (type(restore[key]) is not int or restore[key] < 0):
+                raise ValueError(f"{key} must be a non-negative integer")
+        if "restored_games" in restore:
+            if arm["start_completed_games"] != restore["restored_games"] + warmup:
+                raise ValueError("the warmup must begin at restored_games")
+        if "restored_steps" in restore and arm["start_learner_steps"] < restore["restored_steps"]:
+            raise ValueError("a learner counter precedes restored_steps")
+
+    hardware = arm["hardware_identity"]
+    if isinstance(hardware, Mapping):
+        if "is_cuda" in hardware and type(hardware["is_cuda"]) is not bool:
+            raise ValueError("hardware_identity.is_cuda must be a boolean")
+        if "gpu_memory_bytes" in hardware:
+            memory = hardware["gpu_memory_bytes"]
+            if type(memory) is not int or memory <= 0:
+                raise ValueError("hardware_identity.gpu_memory_bytes must be a positive integer")
+
+
 def _check_trial_boundaries(off: Mapping, on: Mapping, warmup: int) -> None:
     """Check the common restore, OFF then ON ordering and any recorded play interval."""
     if off["end_monotonic"] > on["start_monotonic"]:
@@ -2137,18 +2193,8 @@ def _check_trial_boundaries(off: Mapping, on: Mapping, warmup: int) -> None:
     if off["start_completed_games"] != on["start_completed_games"]:
         raise ValueError("both windows must begin at the same completed-game count")
 
-    restore = off["restored_checkpoint"]
-    if isinstance(restore, Mapping):
-        for key in ("restored_games", "restored_steps"):
-            if key in restore and (type(restore[key]) is not int or restore[key] < 0):
-                raise ValueError(f"{key} must be a non-negative integer")
-        if "restored_games" in restore:
-            if off["start_completed_games"] != restore["restored_games"] + warmup:
-                raise ValueError("the warmup must begin at restored_games")
-        if "restored_steps" in restore and any(
-            window["start_learner_steps"] < restore["restored_steps"] for window in (off, on)
-        ):
-            raise ValueError("a learner counter precedes restored_steps")
+    for arm in (off, on):
+        _check_arm_identity(arm, warmup)
 
     _check_observer_marks(off, on)
     if "eval_games" in on:
@@ -2364,9 +2410,11 @@ LIVENESS_OBSERVATION_RULE = {
     "version": LIVENESS_OBSERVATION_RULE_VERSION,
     "lag": (
         "newest published member minus the snapshot's complete-member prefix as of "
-        "each checkpoint_published marker, one sample per member publish; breach = "
+        "each learner checkpoint_published marker, one sample per member publish; breach = "
         "lag > max_lag at breach_consecutive consecutive member versions; "
-        "a complete series requires one matching marker per member; lag must reach 0 "
+        "a complete series requires unique fields in the manifest, metrics and samples, "
+        "no unreadable samples and one "
+        "matching marker per member; lag must reach 0 "
         "after training ends"
     ),
     "throughput": (
@@ -2382,13 +2430,34 @@ LIVENESS_OBSERVATION_RULE = {
         "evaluation game counts must cover whole mirrored pairs; degradation = 1 - "
         "ON_rate/OFF_rate, breach strictly above max_throughput_degradation; an ON "
         "arm whose device, workers, threads or pairs per worker differ from the latest launch "
-        "execution is insufficient data"
+        "execution is insufficient data. A recorded schedule requires execution.json. "
+        "Require unique JSON fields and check identities and restore counters in both arms."
     ),
     "in_run_series": (
         "games_per_hour and learner_steps_per_sec between adjacent members, for "
-        "monitoring only; the throughput bound is judged on the A/B alone"
+        "monitoring only. Report unavailable rates as null. Missing game times affect "
+        "all intervals. The throughput bound is judged on the A/B alone."
     ),
 }
+
+
+def _finite_metric(value: Any) -> bool:
+    """A real JSON number within the range used for interval calculations."""
+    try:
+        return type(value) in (int, float) and math.isfinite(value)
+    except OverflowError:
+        return False  # A JSON integer can exceed the floating-point range.
+
+
+def _interval_rate(count: int | None, seconds: float | None, unit: int = 1) -> float | None:
+    """Keep an unusable diagnostic independent of the other live observations."""
+    if count is None or count < 0 or seconds is None or seconds <= 0:
+        return None
+    try:
+        rate = unit * count / seconds
+    except OverflowError:
+        return None
+    return rate if math.isfinite(rate) else None
 
 
 class _MetricsTail:
@@ -2404,15 +2473,18 @@ class _MetricsTail:
         self.k_total = k_total
         self.offsets: dict[Path, int] = {}
         self.markers: dict[int, dict[str, Any]] = {}
-        self.game_deltas: list[tuple[float, float]] = []
+        self.game_deltas: list[tuple[float, int | None]] = []
+        self.unplaced_games = False
 
     def poll(self) -> _MetricsTail:
         directory = metrics_dir(self.run_dir)
         if not directory.exists():
             return self
         for path in sorted(directory.iterdir()):
-            if not path.is_file() or _EPOCH_PATTERN.match(path.name) is None:
+            match = _EPOCH_PATTERN.fullmatch(path.name)
+            if not path.is_file() or match is None:
                 continue
+            proc = match.group("proc")
             offset = self.offsets.get(path, 0)
             with path.open("rb") as stream:
                 stream.seek(offset)
@@ -2425,24 +2497,22 @@ class _MetricsTail:
                 if line.strip():
                     try:
                         for record in parse_metrics_line(line):
-                            self._ingest(record)
-                    except (ValueError, KeyError, TypeError, OverflowError):
+                            self._ingest(proc, record)
+                    except (ValueError, KeyError, TypeError, OverflowError, RecursionError):
+                        # A lost actor flush can hide a completion at any time.
+                        if proc.startswith("actor"):
+                            self.unplaced_games = True
                         logging.getLogger(__name__).warning(
                             "skipping malformed metrics line in %s", path
                         )
         return self
 
-    def _ingest(self, record):
+    def _ingest(self, proc, record):
         if not isinstance(record, dict):
             raise ValueError("metrics record must be a JSON object")
         kind = record.get("kind")
         if kind == CHECKPOINT_PUBLISHED_KIND:
-            version = record["model_version"]
-            timestamp = record["timestamp"]
-            if type(version) is not int or type(timestamp) not in (int, float):
-                raise ValueError("invalid publish marker")
-            if not math.isfinite(timestamp):
-                raise ValueError("nonfinite publish time")
+            version, timestamp = publication_identity(proc, record)
             if 1 <= version <= self.k_total:
                 known = self.markers.get(version)
                 if known is None or timestamp < known["timestamp"]:
@@ -2451,7 +2521,24 @@ class _MetricsTail:
                         "learner_step": record.get("learner_step"),
                     }
         elif kind == KIND_DELTA and record.get("series") == SERIES_GAMES_COMPLETED:
-            self.game_deltas.append((record["timestamp"], record["value"]))
+            timestamp, count = record.get("timestamp"), record.get("value")
+            if not _finite_metric(timestamp):
+                self.unplaced_games = True
+                return
+            # Actors serialize counts as floats. Never truncate fractional counts.
+            valid = _finite_metric(count) and count >= 0 and count == int(count)
+            self.game_deltas.append((timestamp, int(count) if valid else None))
+
+    def _interval_games(self, start: float, end: float) -> int | None:
+        if self.unplaced_games:
+            return None
+        games = 0
+        for timestamp, count in self.game_deltas:
+            if start < timestamp <= end:
+                if count is None:
+                    return None
+                games += count
+        return games
 
     def publish_timestamps(self) -> dict[int, float]:
         return {version: marker["timestamp"] for version, marker in self.markers.items()}
@@ -2465,26 +2552,18 @@ class _MetricsTail:
                 continue
             start, end = self.markers[previous], self.markers[current]
             seconds = end["timestamp"] - start["timestamp"]
-            games = sum(
-                value
-                for timestamp, value in self.game_deltas
-                if start["timestamp"] < timestamp <= end["timestamp"]
-            )
-            steps = (
-                end["learner_step"] - start["learner_step"]
-                if isinstance(start["learner_step"], int) and isinstance(end["learner_step"], int)
-                else None
-            )
-            defined = math.isfinite(seconds) and seconds > 0
+            if not _finite_metric(seconds):
+                seconds = None
+            games = self._interval_games(start["timestamp"], end["timestamp"])
+            left, right = start["learner_step"], end["learner_step"]
+            steps = right - left if type(left) is type(right) is int and left >= 0 else None
             rows.append(
                 {
                     "from_version": previous,
                     "to_version": current,
                     "interval_seconds": seconds,
-                    "games_per_hour": 3600 * games / seconds if defined else None,
-                    "learner_steps_per_sec": (
-                        steps / seconds if defined and steps is not None else None
-                    ),
+                    "games_per_hour": _interval_rate(games, seconds, 3600),
+                    "learner_steps_per_sec": _interval_rate(steps, seconds),
                 }
             )
         return rows
@@ -2622,6 +2701,23 @@ def _lag_status(samples, published, markers, manifest, k_total):
     return breached, complete
 
 
+def _read_lag_sample(line: bytes, k_total: int) -> dict[str, Any]:
+    """Decode one complete line before sorting it or trusting its member number."""
+    row = loads_unique(line)
+    if not isinstance(row, dict):
+        raise ValueError("expected a lag sample")
+    version, timestamp = row.get("published_version"), row.get("timestamp")
+    if type(version) is not int or not 1 <= version <= k_total:
+        raise ValueError("invalid lag sample member")
+    if type(row.get("lag")) is not int or type(timestamp) not in (int, float):
+        raise ValueError("invalid lag sample counters")
+    if not math.isfinite(timestamp):
+        raise ValueError("nonfinite lag sample time")
+    # Never copy invalid numbers from optional fields into the public report.
+    json.dumps(row, allow_nan=False)
+    return row
+
+
 class _LivenessMonitor:
     """Observe every newly published member while game play blocks the writer."""
 
@@ -2634,6 +2730,7 @@ class _LivenessMonitor:
         self.path = eval_dir(run_dir) / "liveness.jsonl"
         self.tail = _MetricsTail(run_dir, k_total)
         self.samples = []
+        self.invalid_samples = 0
         if self.path.exists():
             raw = self.path.read_bytes()
             complete = raw[: raw.rfind(b"\n") + 1]
@@ -2642,12 +2739,16 @@ class _LivenessMonitor:
                 # next append starts on a fresh line; it is re-sampled below.
                 with self.path.open("r+b") as stream:
                     stream.truncate(len(complete))
-            self.samples = [json.loads(line) for line in complete.splitlines() if line.strip()]
-        self.seen = {
-            v
-            for sample in self.samples
-            if type(v := sample["published_version"]) is int and 1 <= v <= self.k_total
-        }
+            for line in complete.split(b"\n"):
+                if not line.strip():
+                    continue
+                try:
+                    self.samples.append(_read_lag_sample(line, self.k_total))
+                except (ValueError, OverflowError, RecursionError):
+                    # Retain the original bytes. A bad line cannot prevent
+                    # later publish events from being observed.
+                    self.invalid_samples += 1
+        self.seen = {sample["published_version"] for sample in self.samples}
 
     def sample(self) -> int:
         """Record a sample for each newly published member; return how many."""
@@ -2687,7 +2788,7 @@ class _LivenessMonitor:
     def report(self, *, write=True):
         throughput_path = eval_dir(self.run_dir) / "liveness-throughput.json"
         try:
-            windows = json.loads(throughput_path.read_text()) if throughput_path.exists() else None
+            windows = read_liveness_evidence(throughput_path, optional=True)
             throughput = compare_liveness_throughput(
                 windows,
                 eval_device=self.eval_device,
@@ -2707,6 +2808,7 @@ class _LivenessMonitor:
         breached, samples_complete = _lag_status(
             ordered, published, markers, _read_manifest(self.run_dir), self.k_total
         )
+        samples_complete = samples_complete and not self.invalid_samples
         payload = {
             "constants": {
                 "max_lag": LIVENESS_MAX_LAG,
@@ -2717,6 +2819,7 @@ class _LivenessMonitor:
             },
             "observation_rule": LIVENESS_OBSERVATION_RULE,
             "samples": len(self.samples),
+            "invalid_lag_samples": self.invalid_samples,
             "lag_samples": ordered,
             "interval_throughput": self.tail.interval_series(),
             "lag_breached": breached if breached or samples_complete else None,
@@ -3361,9 +3464,10 @@ def _publish_cadence_hours(run_dir: Path, k_total: int) -> float | None:
         return None
     timestamps = [markers[v] for v in sorted(markers)]
     gaps = [b - a for a, b in zip(timestamps, timestamps[1:], strict=False)]
-    if not gaps or any(not math.isfinite(gap) or gap <= 0 for gap in gaps):
+    if not gaps or any(not _finite_metric(gap) or gap <= 0 for gap in gaps):
         return None
-    return sum(gaps) / len(gaps) / 3600
+    total = sum(gaps)
+    return total / len(gaps) / 3600 if _finite_metric(total) else None
 
 
 def bench_candidate(

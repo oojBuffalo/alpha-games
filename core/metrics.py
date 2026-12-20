@@ -57,6 +57,8 @@ from collections.abc import Iterable, Iterator, Mapping
 from pathlib import Path
 from typing import Any
 
+from core.json_records import loads_unique
+
 _METRICS_DIRNAME = "metrics"
 _EPOCH_PATTERN = re.compile(r"^(?P<proc>.+)-(?P<epoch>\d+)\.jsonl$")
 
@@ -168,9 +170,9 @@ def parse_metrics_line(line: str | bytes) -> list[dict[str, Any]]:
         The line's records, in order.
 
     Raises:
-        ValueError: For invalid JSON or a value other than a record or record array.
+        ValueError: For invalid JSON, duplicate fields or an invalid record shape.
     """
-    parsed = json.loads(line)
+    parsed = loads_unique(line)
     records = parsed if isinstance(parsed, list) else [parsed]
     if not all(isinstance(record, dict) for record in records):
         raise ValueError("expected a metric object or an array of metric objects")

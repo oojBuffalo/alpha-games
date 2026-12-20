@@ -59,7 +59,7 @@ For this example those prefixes are `taskset -c 0-7` and `taskset -c 8-11`.
 
 The launch records the actual evaluator CPU IDs in `eval/execution.json`.
 A difference, including a missing set on only one side, disqualifies
-the comparison under observation rule v7. The evaluator cannot observe
+the comparison under observation rule v9. The evaluator cannot observe
 a separately launched trainer's CPU assignment. Keep the production
 training command with the trial evidence. A passing comparison and a
 sustainable evaluation rate are still required before starting M5.5.
@@ -74,6 +74,15 @@ step at the two boundaries. The observer polls every 5 ms, orders
 simultaneous actor flushes by their timestamps and excludes learner
 updates after each game. It rejects a boundary detected 100 ms or more
 late and verifies both observations against the complete event logs.
+
+Check each actor's game deltas and the learner's step totals in file
+order before merging them. Each game delta must equal one. Use finite
+numeric times throughout the segment. Ties are valid. For the stop
+count, add the games in the restored snapshot to the completions
+timestamped at or before the stop. The orchestrator cannot have seen
+more than this sum. Games and updates in flight may finish afterwards,
+through the segment end. Retain the observations and repeat both arms
+if reconciliation fails.
 
 Self-play continues on CUDA in both arms. Only ON starts the real
 evaluation benchmark. Its measured play time must cover the entire
@@ -125,13 +134,74 @@ logs and a successful observation in `observed.json`. A completed
 benchmark saves `active.json`. Only `windows.json` indicates both arms
 passed validation.
 
-Check the failed arm's learner and orchestrator logs. A gap in the
+Check the failed arm's actor, learner and orchestrator logs. A gap in
 step numbers and a timestamp outside the launch segment are different
-failures. Even with consecutive steps, a timestamp before segment
-start or after segment end invalidates the comparison. Keep the logs.
+failures. Even with consecutive steps, a game or update before segment
+start or after segment end invalidates the comparison. Each actor's
+game timestamps and the learner's step timestamps must also stay in
+order within that process. A backward step can disappear when merging
+actor logs, even when both boundary readings match. Ties are allowed.
+The error identifies the file, the record and both timestamps. The
+game number here counts that actor's resumed games from one. The step
+number includes updates before the restore. Keep the logs.
 Do not clip the final step or change its timestamp to obtain a verdict.
+
+For a rejected boundary, check which arm and endpoint failed. The
+message compares the observed timestamp with the final actor logs.
+Game numbers count from the restore. A range means multiple games
+shared a timestamp. The completed-game counter includes restored
+games. The learner comparison uses the observed actor timestamp.
+The detection delay must be at least zero and below 100 ms. An
+incorrect timestamp alone invalidates a boundary even when its
+learner step and detection delay pass.
 
 Retry both arms in a new directory, increasing `--bench-pairs` if
 coverage was short. Never repeat a valid breach to replace it with a
 better result. For a subsequent execution, reuse the original seed,
 never a resumed copy.
+
+### Check the publication record
+
+Use the learner's `checkpoint_published` records for both sizing and
+lag. An actor's log cannot fill a missing learner event. A repeated
+JSON field invalidates the whole line, including a grouped write.
+The live monitor can pick up a later valid event. Offline reduction
+rejects a damaged log instead of publishing an ambiguous Elo curve.
+
+If `eval/manifest.json` is unreadable or repeats a field, stop.
+The manifest supplies each cell's completion time for both lag
+and scoring. Keep it intact and check a verified backup before
+resuming. The last saved report predates this failed read.
+
+Check `invalid_lag_samples` in `eval/liveness.json`. It counts complete
+lines in `eval/liveness.jsonl` that the reader could not use. The
+monitor keeps these lines and continues sampling. A nonzero count
+prevents a pass even if the harness catches up. Two verified adjacent
+lags above four still establish a breach. Keep the original files for
+diagnosis. Only the writer can discard an unterminated final fragment
+on restart.
+
+The two live rates are descriptive. If a game count is missing,
+nonintegral or negative, report its interval's rate as `null`. If
+a damaged game record has no usable time, it cannot be assigned to
+one interval. The same applies to an unreadable actor log line.
+Leave game rates unknown for the log. Keep a valid
+learner rate, lag readings and the independent A/B result. Unusable
+learner steps or nonfinite calculations likewise give `null` for
+the affected measurement.
+
+### Recover a missing or invalid execution record
+
+The watch loop writes the schedule before playing the first pair.
+From then on, a missing or invalid `eval/execution.json` leaves
+throughput unverified. Publication lag can still update. A standalone
+preflight recorded before a launch cannot establish which settings the
+harness actually used.
+
+Preserve the original files. Check the launch record and window files
+for duplicate keys, including inside each arm. Keep checkpoint and
+hardware identities as strings or structured records. Restore a verified copy
+of the latest launch record or use the next real launch to record its
+execution. Compare those settings with the ON arm. A mismatch requires
+a new paired comparison for that execution. Rewriting the launch record
+by hand cannot establish what ran.

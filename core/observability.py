@@ -107,6 +107,7 @@ builders, so every writer in this codebase (``core.actor``, ``core.learner``,
 from __future__ import annotations
 
 import functools
+import math
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, fields
@@ -276,6 +277,18 @@ def is_real_cuda(device: str) -> bool:
         available in this process.
     """
     return device.lower().startswith("cuda") and torch.cuda.is_available()
+
+
+def publication_identity(proc: str, record: dict[str, Any]) -> tuple[int, float]:
+    """Read a checkpoint's member and time from the process that publishes it."""
+    if proc != "learner":
+        raise ValueError("checkpoint_published must come from the learner")
+    version, timestamp = record.get("model_version"), record.get("timestamp")
+    if type(version) is not int or type(timestamp) not in (float, int):
+        raise ValueError("invalid publish marker")
+    if not math.isfinite(timestamp):
+        raise ValueError("nonfinite publish time")
+    return version, timestamp
 
 
 def segment_start_record(*, device: str, timestamp: float | None = None) -> dict[str, Any]:
@@ -724,7 +737,7 @@ def reduce_run(run_dir: Path | str) -> ReducedRun:
     last_ts: float | None = None
     checkpoints: dict[int, tuple[int, float, float]] = {}
 
-    for ts, _proc, _seq, rec in ordered:
+    for ts, proc, _seq, rec in ordered:
         kind = rec.get("kind")
         if kind == KIND_DELTA:
             series = rec["series"]
@@ -757,8 +770,9 @@ def reduce_run(run_dir: Path | str) -> ReducedRun:
                 gpu_seconds += max(0.0, ts - open_segment_start)
                 open_segment_start = None
         elif kind == CHECKPOINT_PUBLISHED_KIND:
+            version, _ = publication_identity(proc, rec)
             active = 0.0 if open_segment_start is None else max(0.0, ts - open_segment_start)
-            checkpoints[rec["model_version"]] = (
+            checkpoints[version] = (
                 rec["learner_step"],
                 running_positions,
                 (gpu_seconds + active) / _SECONDS_PER_HOUR,

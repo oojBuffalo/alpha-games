@@ -2184,8 +2184,10 @@ def test_liveness_constants_golden():
         eval_protocol.LIVENESS_BREACH_CONSECUTIVE,
         eval_protocol.LIVENESS_MAX_THROUGHPUT_DEGRADATION,
         eval_protocol.LIVENESS_OBSERVATION_RULE_VERSION,
-    ) == (4, 2, 0.05, 7)
-    assert eval_run.LIVENESS_OBSERVATION_RULE["version"] == 7
+    ) == (4, 2, 0.05, 9)
+    assert eval_run.LIVENESS_OBSERVATION_RULE["version"] == 9
+    assert "learner" in eval_run.LIVENESS_OBSERVATION_RULE["lag"]
+    assert "execution.json" in eval_run.LIVENESS_OBSERVATION_RULE["throughput"]
     assert "CPU" in eval_run.LIVENESS_OBSERVATION_RULE["throughput"]
     assert "pairs per worker" in eval_run.LIVENESS_OBSERVATION_RULE["throughput"]
     assert set(eval_run.LIVENESS_OBSERVATION_RULE) == {
@@ -2423,6 +2425,117 @@ def test_incomplete_observations_never_replace_a_valid_trial_or_block_lag(tmp_pa
     assert json.loads(path.read_text()) == windows
 
 
+@pytest.mark.parametrize(
+    "invalid",
+    [
+        "null",
+        "[]",
+        '{"workers":4,"workers":1,"device":"cpu","torch_threads":6}',
+    ],
+)
+def test_invalid_launch_record_cannot_qualify_a_saved_trial(tmp_path, invalid):
+    _build_watched_run(tmp_path, k_total=1)
+    windows = _watched_windows(tmp_path)
+    # Before any launch the standalone baseline can be recorded.
+    assert eval_run.read_eval_execution(tmp_path) is None
+    eval_run.build_liveness_report(tmp_path, throughput_windows=windows, eval_device="cpu")
+    saved_path = tmp_path / "eval" / "liveness-throughput.json"
+    before = saved_path.read_bytes()
+    eval_run.write_eval_execution(tmp_path, device="cpu", workers=4, torch_threads=1)
+    mismatch = eval_run.build_liveness_report(tmp_path, eval_device="cpu")
+    assert mismatch["throughput_breached"] is None
+
+    path = eval_run.eval_execution_path(tmp_path)
+    path.write_text(invalid)
+    report = eval_run.build_liveness_report(tmp_path, eval_device="cpu")
+    assert report["throughput_breached"] is None
+    assert report["throughput_degradation"] is None
+    assert "execution" in report["throughput_reason"]
+    assert report["lag_samples"] == mismatch["lag_samples"]
+    with pytest.raises(ValueError, match="execution"):
+        eval_run.build_liveness_report(
+            tmp_path, throughput_windows=_watched_windows(tmp_path, duration=101), eval_device="cpu"
+        )
+    assert saved_path.read_bytes() == before
+    assert path.read_text() == invalid
+
+
+@pytest.mark.parametrize("arm", ["harness_off", "harness_on"])
+@pytest.mark.parametrize(
+    ("field", "key", "wrong"),
+    [
+        ("restored_checkpoint", "restored_games", 0.0),
+        ("restored_checkpoint", "restored_steps", True),
+        ("hardware_identity", "is_cuda", 1),
+        ("hardware_identity", "gpu_memory_bytes", 1024.0),
+    ],
+)
+def test_liveness_checks_each_arms_recorded_types(arm, field, key, wrong):
+    windows = _throughput_windows()
+    for side in ("harness_off", "harness_on"):
+        windows[side].update(
+            restored_checkpoint={"restored_games": 0, "restored_steps": 1},
+            hardware_identity={"is_cuda": True, "gpu_memory_bytes": 1024},
+        )
+    windows[arm][field][key] = wrong
+    with pytest.raises(ValueError, match=key):
+        eval_run.compare_liveness_throughput(
+            windows, eval_device="cpu", throughput_counts=_UNIT_COUNTS
+        )
+
+
+@pytest.mark.parametrize("key", ["restored_checkpoint", "hardware_identity", "config_identity"])
+def test_liveness_cannot_match_a_boolean_identity_to_a_number(key):
+    windows = _throughput_windows()
+    windows["harness_off"][key] = 1
+    windows["harness_on"][key] = True
+    with pytest.raises(ValueError, match=key):
+        eval_run.compare_liveness_throughput(
+            windows, eval_device="cpu", throughput_counts=_UNIT_COUNTS
+        )
+
+
+def test_unreadable_launch_does_not_interrupt_lag_or_qualify_a_trial(tmp_path):
+    _build_watched_run(tmp_path, k_total=1)
+    windows = _watched_windows(tmp_path)
+    before = eval_run.build_liveness_report(tmp_path, throughput_windows=windows, eval_device="cpu")
+    path = eval_run.eval_execution_path(tmp_path)
+    path.mkdir()
+    report = eval_run.build_liveness_report(tmp_path, eval_device="cpu")
+    assert report["throughput_breached"] is None
+    assert "cannot read execution.json" in report["throughput_reason"]
+    assert report["lag_samples"] == before["lag_samples"]
+    assert path.is_dir()
+
+
+def test_lost_execution_cannot_restore_a_pass_after_a_real_launch(tmp_path):
+    _build_watched_run(tmp_path, k_total=1)
+    windows = _watched_windows(tmp_path)
+    windows["harness_on"]["eval_workers"] = 4
+    before = eval_run.build_liveness_report(tmp_path, throughput_windows=windows, eval_device="cpu")
+    assert before["throughput_breached"] is False
+
+    result = run_watch_loop(tmp_path, _eval_config(tmp_path), FAST_PROFILE, GAME, single_pass=True)
+    assert result.completed_members == (1,)
+    assert eval_run.read_eval_execution(tmp_path)["workers"] == 1
+    report = eval_run.build_liveness_report(tmp_path, eval_device="cpu")
+    assert report["throughput_breached"] is None
+
+    path = eval_run.eval_execution_path(tmp_path)
+    path.rename(tmp_path / "held.json")
+    missing = eval_run.build_liveness_report(tmp_path, eval_device="cpu")
+    assert missing["throughput_breached"] is None
+    assert "execution.json" in missing["throughput_reason"]
+    assert missing["current_lag"] == 0
+    assert not path.exists()
+    with pytest.raises(ValueError, match="execution.json"):
+        eval_run.build_liveness_report(tmp_path, throughput_windows=windows, eval_device="cpu")
+
+    (tmp_path / "held.json").rename(path)
+    restored = eval_run.build_liveness_report(tmp_path, eval_device="cpu")
+    assert restored["throughput_reason"] == report["throughput_reason"]
+
+
 def test_liveness_checks_the_restore_and_conservative_play_interval():
     windows = _throughput_windows()
     restore = {"restored_games": 16, "restored_steps": 100}
@@ -2599,6 +2712,32 @@ def test_liveness_cli_records_and_reuses_counterfactual_evidence(tmp_path):
         run_eval.cmd_liveness(config_path, windows_path)
     assert run_eval.cmd_liveness(config_path)["throughput_windows"] == report["throughput_windows"]
     assert eval_run.compare_liveness_throughput(None)["throughput_breached"] is None
+
+
+def test_duplicate_window_fields_cannot_replace_or_certify_trial(tmp_path):
+    _build_watched_run(tmp_path, k_total=1)
+    config = _write_eval_config_file(tmp_path / "eval-input.json", _eval_config(tmp_path))
+    windows = tmp_path / "windows.json"
+    windows.write_text(json.dumps(_watched_windows(tmp_path, duration=120)))
+    assert run_eval.cmd_liveness(config, windows)["throughput_breached"] is True
+    saved = tmp_path / "eval" / "liveness-throughput.json"
+    prior = saved.read_bytes()
+
+    # A last-key-wins decoder would lose the 120-second ON window and pass.
+    ambiguous = json.dumps(_watched_windows(tmp_path)).replace(
+        '"end_monotonic": 1300.0', '"end_monotonic": 1320.0, "end_monotonic": 1300.0'
+    )
+    assert ambiguous.count('"end_monotonic"') == 3
+    windows.write_text(ambiguous)
+    with pytest.raises(ValueError, match="duplicate.*end_monotonic"):
+        run_eval.cmd_liveness(config, windows)
+    assert saved.read_bytes() == prior
+
+    saved.write_text(ambiguous)
+    report = run_eval.cmd_liveness(config)
+    assert report["throughput_breached"] is None
+    assert "end_monotonic" in report["throughput_reason"]
+    assert saved.read_text() == ambiguous
 
 
 def test_liveness_missing_publish_markers_cannot_pass_bound(tmp_path):
