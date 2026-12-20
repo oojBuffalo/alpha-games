@@ -1726,6 +1726,119 @@ def test_stale_elo_curve_missing_the_newest_member_is_insufficient_data(tmp_path
     assert "GPU-hours coordinate" in result.reason
 
 
+def _plateau_timing_scores():
+    # Both 16-member windows satisfy the statistical tests at B=39.
+    rng = random.Random(6)
+    return {v: _win_rate_pair_scores(rng, 0.5, 24) for v in range(1, 19)}
+
+
+@pytest.mark.parametrize(
+    "damage", ["other snapshot", "missing fingerprint", "edited time", "no logs"]
+)
+def test_plateau_requires_checkpoint_times_from_this_snapshot(tmp_path, damage):
+    snapshot = _build_plateau_fixture(tmp_path, _plateau_timing_scores())
+    path = elo_curve_path(tmp_path)
+    curve = json.loads(path.read_bytes())
+    if damage == "other snapshot":
+        assert detect_plateau(tmp_path, B=39).outcome == PLATEAU_OUTCOME_PLATEAU
+        curve["snapshot_fingerprint"] = "0" * 64
+    elif damage == "missing fingerprint":
+        del curve["snapshot_fingerprint"]
+    elif damage == "edited time":
+        # This coordinate is inside both windows. The endpoints alone still look valid.
+        curve["rows"][9]["gpu_hours"] += 0.25
+    else:
+        (tmp_path / "metrics").rename(tmp_path / "unavailable")
+    raw = json.dumps(curve).encode()
+    path.write_bytes(raw)
+
+    result = detect_plateau(tmp_path, B=39)
+
+    assert result.outcome == PLATEAU_OUTCOME_INSUFFICIENT_DATA
+    assert result.confirmation_count == 0
+    assert result.current.gpu_hours_span is None
+    assert result.current.ci_equivalent and result.current.mk_non_significant
+    assert result.snapshot_fingerprint == snapshot.snapshot_fingerprint
+    assert result.elo_curve_fingerprint == hashlib.sha256(raw).hexdigest()
+    assert path.read_bytes() == raw
+
+
+def test_edited_curve_cannot_turn_a_short_run_into_a_plateau(tmp_path):
+    _build_plateau_fixture(tmp_path, _plateau_timing_scores(), seconds_per_version=500.0)
+    path = elo_curve_path(tmp_path)
+    original = path.read_bytes()
+    curve = json.loads(original)
+    for row in curve["rows"][-2:]:
+        row["gpu_hours"] += 8.0
+    path.write_text(json.dumps(curve))
+    result = detect_plateau(tmp_path, B=39)
+    assert result.outcome == PLATEAU_OUTCOME_INSUFFICIENT_DATA
+    assert all(w.gpu_hours_span is None for w in result.windows)
+
+    path.write_bytes(original)
+    restored = detect_plateau(tmp_path, B=39)
+    assert restored.outcome == PLATEAU_OUTCOME_NO_PLATEAU
+    assert restored.current.gpu_hours_span == pytest.approx(15 * 500 / 3600)
+
+
+def test_unverified_previous_time_only_blocks_the_confirmation(tmp_path):
+    _build_plateau_fixture(tmp_path, _plateau_timing_scores())
+    path = elo_curve_path(tmp_path)
+    curve = json.loads(path.read_bytes())
+    curve["rows"][1]["gpu_hours"] += 0.5  # member 2 is outside the newest 3..18 window
+    path.write_text(json.dumps(curve))
+
+    result = detect_plateau(tmp_path, B=39)
+
+    assert result.outcome == PLATEAU_OUTCOME_NO_PLATEAU
+    assert result.previous.gpu_hours_span is None
+    assert result.current.satisfied
+    assert result.confirmed_versions == (18,)
+
+
+def test_out_of_order_publication_times_cannot_establish_a_plateau(tmp_path):
+    scores = _plateau_timing_scores()
+    versions = list(scores)
+    for v in versions:
+        _write_member(tmp_path, v, [(7, "random", scores[v])])
+    versions[8], versions[9] = versions[9], versions[8]
+    _write_gpu_segmented_checkpoint_markers(tmp_path, versions, seconds_per_version=4200.0)
+    _write_run_config(tmp_path, checkpoint_count=30, eval_seed=4242)
+    elo_curve(tmp_path, load_snapshot(tmp_path))
+
+    result = detect_plateau(tmp_path, B=39)
+
+    assert result.outcome == PLATEAU_OUTCOME_INSUFFICIENT_DATA
+    assert result.current.gpu_hours_span is None
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("model_version", 1),
+        ("model_version", 0),
+        ("model_version", 2.0),
+        ("model_version", True),
+        ("gpu_hours", True),
+        ("gpu_hours", -1),
+        ("gpu_hours", "5"),
+        ("gpu_hours", math.inf),
+        ("gpu_hours", math.nan),
+    ],
+)
+def test_plateau_rejects_ambiguous_or_invalid_coordinates(tmp_path, field, value):
+    _build_plateau_fixture(tmp_path, {1: [1.0], 2: [1.0]})
+    path = elo_curve_path(tmp_path)
+    curve = json.loads(path.read_bytes())
+    curve["rows"][1][field] = value
+    raw = json.dumps(curve).encode()
+    path.write_bytes(raw)
+
+    with pytest.raises(ValueError, match=field):
+        detect_plateau(tmp_path, B=39)
+    assert path.read_bytes() == raw
+
+
 def test_elo_curve_rows_and_fingerprint_come_from_the_same_bytes(tmp_path, monkeypatch):
     """A concurrent ``os.replace`` refresh of ``elo_curve.json`` right after the
     reader's first read must not pair the old file's fingerprint with the new
@@ -1734,14 +1847,12 @@ def test_elo_curve_rows_and_fingerprint_come_from_the_same_bytes(tmp_path, monke
 
     import core.eval_stats as stats
 
+    snapshot = _build_plateau_fixture(tmp_path, {1: [1.0]}, seconds_per_version=3600.0)
     path = elo_curve_path(tmp_path)
-    path.parent.mkdir(parents=True)
-    old_bytes = json.dumps({"rows": [{"model_version": 1, "gpu_hours": 1.0}]}).encode()
+    old_bytes = path.read_bytes()
     new_bytes = json.dumps(
         {"rows": [{"model_version": v, "gpu_hours": float(v)} for v in (1, 2)]}
     ).encode()
-    path.write_bytes(old_bytes)
-
     replaced = []
     real_read_bytes = Path.read_bytes
     real_read_text = Path.read_text
@@ -1761,7 +1872,7 @@ def test_elo_curve_rows_and_fingerprint_come_from_the_same_bytes(tmp_path, monke
     monkeypatch.setattr(Path, "read_bytes", _refresh_after_first_read(real_read_bytes))
     monkeypatch.setattr(Path, "read_text", _refresh_after_first_read(real_read_text))
 
-    gpu_hours, fingerprint = stats._read_elo_curve_gpu_hours(tmp_path)
+    gpu_hours, fingerprint = stats._read_elo_curve_gpu_hours(snapshot)
 
     assert replaced  # the refresh really landed between/after the reader's read
     assert fingerprint == hashlib.sha256(old_bytes).hexdigest()
@@ -1771,12 +1882,12 @@ def test_elo_curve_rows_and_fingerprint_come_from_the_same_bytes(tmp_path, monke
 def test_plateau_does_not_choose_between_repeated_gpu_hours(tmp_path):
     import core.eval_stats as stats
 
+    snapshot = _build_plateau_fixture(tmp_path, {1: [1.0]})
     path = stats.elo_curve_path(tmp_path)
-    path.parent.mkdir(parents=True)
     raw = b'{"rows":[{"model_version":1,"gpu_hours":0.1,"gpu_hours":20.0}]}'
     path.write_bytes(raw)
     with pytest.raises(ValueError, match="duplicate field 'gpu_hours'"):
-        stats._read_elo_curve_gpu_hours(tmp_path)
+        stats._read_elo_curve_gpu_hours(snapshot)
     assert path.read_bytes() == raw
 
 
