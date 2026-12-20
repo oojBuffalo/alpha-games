@@ -373,6 +373,12 @@ def _render_bench(result: BenchResult) -> str:
             f"{result.projected_hours_per_checkpoint:.2f}h",
             f"publish_cadence_hours: {result.publish_cadence_hours}",
             f"feasible: {result.feasible}",
+            "schedule_estimate: sampled rate before startup and reports",
+            f"schedule_games: {result.schedule_games}",
+            f"peak_checkpoint_version: {result.peak_checkpoint_version}",
+            f"peak_games_per_checkpoint: {result.peak_games_per_checkpoint}",
+            f"projected_peak_hours: {result.projected_peak_hours}",
+            f"peak_margin_seconds: {result.peak_margin_seconds}",
         ]
     )
 
@@ -426,7 +432,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
         action="store_true",
         help=(
             "play a small fixed pair count at the configured production S and report "
-            "throughput/feasibility, then exit"
+            "sampled throughput, feasibility and the largest scheduled game count, then exit"
         ),
     )
     mode.add_argument(

@@ -1,0 +1,345 @@
+{
+  "host": "macOS arm64, Python 3.12.10",
+  "baseline": "8fd930b967a2c58cad32a900f9cf778ab416c162",
+  "revisions": [
+    "f2ae8208aacc7c6b79cf4afe080fc79428b92e31",
+    "f5365187b70ef2b783e778d3388558fb2bf098da",
+    "cb1534b125031452c4c20f1ddf6dacb39dd1f5f9"
+  ],
+  "seed": 271828,
+  "simulations": 512,
+  "pairs_per_matchup": 1,
+  "workload": "synthetic",
+  "full_comparison": {
+    "counts": {
+      "pu_ct_edges": 26949221,
+      "pu_ct_nodes": 135339,
+      "pu_ct_searches": 304,
+      "uct_edges": 4938190,
+      "uct_nodes": 82953,
+      "uct_searches": 98
+    },
+    "streams": {
+      "packets": "d0ef1d8d8eb361e81780b8b94525bb1ac1a8e19fe0f562b10934f51e70411ac4",
+      "pu_ct": "edaa04542d35a8014556588d3a4841d95cca5008909c98ddf85ebf43a45169a0",
+      "rng": "d4a80e0fbf971418b70ea1eb5d8f1688f71dce684a38d65aa0399a21100de0b6",
+      "uct": "dd7cf1022fd82e14de783ba362ed11144a728e1d07965c9a0282a242f6cca7ff",
+      "values": "9ad6955af05c333c844d735837668aea0d9e0c7c0f6e8ebe74f3a276fa1444b0"
+    },
+    "pairs": "c8efa9287474afc138d2aae5f2307e1a92d2d292a7f90db989357306ead18872",
+    "delayed": 108385,
+    "rows": 134198
+  },
+  "packing": {
+    "positions": 1024,
+    "ids": 241706,
+    "digest": "e518195316f585f0f95345dfe13bca36d4d1314b41a0de2b7fd04fde76feed71",
+    "seed": 123456789,
+    "repeats": 12,
+    "rounds": 11,
+    "median_microseconds": {
+      "sized": 2.5298665364583584,
+      "integers": 3.586995442708327,
+      "old": 4.987955729166677,
+      "one": 2.554443359374991
+    }
+  },
+  "rollouts": {
+    "seed": 400091,
+    "full": {
+      "episodes": 240,
+      "signature": "35291cf16f6c556d7ca66e3dd908838ee8c95593e464aa7ebed00d3321698653",
+      "states": 6735,
+      "draws": 92188,
+      "first": 11471,
+      "last": 11732,
+      "last_mono": 0,
+      "reconstructed": 343,
+      "skipped": 366
+    },
+    "micro": {
+      "episodes": 600,
+      "signature": "38aac32eac489a2617a11fa002fc7d01c314eb56fe6089da6214fa67b1796430",
+      "states": 4332,
+      "draws": 13617,
+      "first": 5401,
+      "last": 5359,
+      "last_mono": 585,
+      "reconstructed": 161,
+      "skipped": 157
+    },
+    "without_monomino": {
+      "episodes": 600,
+      "signature": "9e72da215437b2ae3181da62315a995ae7ecc9850fff28ce1ac8524d7680cf05",
+      "states": 3343,
+      "draws": 7778,
+      "first": 3384,
+      "last": 3432,
+      "last_mono": 0,
+      "reconstructed": 124,
+      "skipped": 123
+    }
+  },
+  "timings": {
+    "driver": "d13abccc88a3afee72f7c0e156b173da24b771ba5e07fe00332f4ba76a4cd405",
+    "mean_cpu_seconds": [
+      12.63639375,
+      11.41605725
+    ],
+    "cpu_reduction": 0.096573161943454,
+    "rounds": [
+      {
+        "round": 1,
+        "revision": "8fd930b967a2c58cad32a900f9cf778ab416c162",
+        "cpu": 12.523332,
+        "elapsed": 12.606383583974093,
+        "peak_bytes": 387219456
+      },
+      {
+        "round": 1,
+        "revision": "cb1534b125031452c4c20f1ddf6dacb39dd1f5f9",
+        "cpu": 11.449885,
+        "elapsed": 11.452347666956484,
+        "peak_bytes": 329383936
+      },
+      {
+        "round": 2,
+        "revision": "cb1534b125031452c4c20f1ddf6dacb39dd1f5f9",
+        "cpu": 11.362294,
+        "elapsed": 11.364160208962858,
+        "peak_bytes": 386072576
+      },
+      {
+        "round": 2,
+        "revision": "8fd930b967a2c58cad32a900f9cf778ab416c162",
+        "cpu": 12.632544,
+        "elapsed": 12.636511333053932,
+        "peak_bytes": 380370944
+      },
+      {
+        "round": 3,
+        "revision": "8fd930b967a2c58cad32a900f9cf778ab416c162",
+        "cpu": 12.677855,
+        "elapsed": 12.686065041925758,
+        "peak_bytes": 381845504
+      },
+      {
+        "round": 3,
+        "revision": "cb1534b125031452c4c20f1ddf6dacb39dd1f5f9",
+        "cpu": 11.48173,
+        "elapsed": 11.484228667104617,
+        "peak_bytes": 386695168
+      },
+      {
+        "round": 4,
+        "revision": "cb1534b125031452c4c20f1ddf6dacb39dd1f5f9",
+        "cpu": 11.370320000000001,
+        "elapsed": 11.371225250186399,
+        "peak_bytes": 387383296
+      },
+      {
+        "round": 4,
+        "revision": "8fd930b967a2c58cad32a900f9cf778ab416c162",
+        "cpu": 12.711844000000001,
+        "elapsed": 12.71785654197447,
+        "peak_bytes": 381796352
+      }
+    ],
+    "per_cell_requests": {
+      "rung5-v1-3|largest-piece": 26,
+      "rung5-v1-3|mobility": 8,
+      "rung5-v1-3|random": 29,
+      "rung5-v1-3|uct-rollout-v1": 22,
+      "rung6-v1-3|largest-piece": 13469,
+      "rung6-v1-3|mobility": 7738,
+      "rung6-v1-3|random": 12142,
+      "rung6-v1-3|uct-rollout-v1": 14664,
+      "rung7-v1-3|largest-piece": 11745,
+      "rung7-v1-3|mobility": 7259,
+      "rung7-v1-3|random": 11771,
+      "rung7-v1-3|rung7-v1-1": 20859,
+      "rung7-v1-3|rung7-v1-2": 22668,
+      "rung7-v1-3|uct-rollout-v1": 11798
+    }
+  },
+  "diagnostics": {
+    "installed": false,
+    "mask_checks": {
+      "rollouts": 1827,
+      "draws": 24835,
+      "masks": 3788,
+      "seed": 271828
+    },
+    "uct_root": {
+      "group": [
+        {
+          "base": {
+            "total": 11.774037,
+            "secs": 11.779346792027354,
+            "rollouts": 6.406126166926697,
+            "driver": "d13abccc88a3afee72f7c0e156b173da24b771ba5e07fe00332f4ba76a4cd405"
+          },
+          "test": {
+            "total": 11.072173999999999,
+            "secs": 11.083267792128026,
+            "rollouts": 5.866222208132967,
+            "driver": "9989abb0a28c9c6bf644972d20db71da16bebceaf60734006abfcfccb69b7adf"
+          }
+        },
+        {
+          "test": {
+            "total": 11.679411,
+            "secs": 11.682384040905163,
+            "rollouts": 6.136092583183199,
+            "driver": "9989abb0a28c9c6bf644972d20db71da16bebceaf60734006abfcfccb69b7adf"
+          },
+          "base": {
+            "total": 12.10153,
+            "secs": 12.106526124989614,
+            "rollouts": 6.621390084037557,
+            "driver": "d13abccc88a3afee72f7c0e156b173da24b771ba5e07fe00332f4ba76a4cd405"
+          }
+        },
+        {
+          "base": {
+            "total": 12.089298999999999,
+            "secs": 12.097424665931612,
+            "rollouts": 6.648438501171768,
+            "driver": "d13abccc88a3afee72f7c0e156b173da24b771ba5e07fe00332f4ba76a4cd405"
+          },
+          "test": {
+            "total": 11.546672,
+            "secs": 11.558161624940112,
+            "rollouts": 6.05754091613926,
+            "driver": "9989abb0a28c9c6bf644972d20db71da16bebceaf60734006abfcfccb69b7adf"
+          }
+        },
+        {
+          "test": {
+            "total": 11.690449000000001,
+            "secs": 11.70816316595301,
+            "rollouts": 6.083194542210549,
+            "driver": "9989abb0a28c9c6bf644972d20db71da16bebceaf60734006abfcfccb69b7adf"
+          },
+          "base": {
+            "total": 11.98788,
+            "secs": 11.996730375103652,
+            "rollouts": 6.5951834581792355,
+            "driver": "d13abccc88a3afee72f7c0e156b173da24b771ba5e07fe00332f4ba76a4cd405"
+          }
+        }
+      ],
+      "sums": {
+        "basetotal": 11.988186500000001,
+        "baserollouts": 6.567784552578814,
+        "testtotal": 11.4971765,
+        "testrollouts": 6.035762562416494
+      },
+      "improvement": 0.040957821268463035,
+      "reduction": 0.08100478721602156
+    },
+    "local_masks": [
+      {
+        "j": 0,
+        "option": "base",
+        "driver": "d13abccc88a3afee72f7c0e156b173da24b771ba5e07fe00332f4ba76a4cd405",
+        "wall": 11.979130666935816,
+        "cpu": 11.9532,
+        "uct": 6.487703666323796,
+        "peak": 385236992,
+        "hash": "c8efa9287474afc138d2aae5f2307e1a92d2d292a7f90db989357306ead18872"
+      },
+      {
+        "j": 0,
+        "option": "paths",
+        "driver": "b3703c4bbbcff7b06a6f5e160fbe7278dd6725494a60a9c0d818b5a7d6c2185f",
+        "wall": 10.575919958064333,
+        "cpu": 10.552048000000001,
+        "uct": 5.216898125363514,
+        "peak": 481886208,
+        "hash": "c8efa9287474afc138d2aae5f2307e1a92d2d292a7f90db989357306ead18872"
+      },
+      {
+        "j": 0,
+        "option": "ids",
+        "driver": "80f2bffb1a92a7ae005446b2648ab5c88d1fac080456975e25cc80cd38449a5c",
+        "wall": 10.409880666993558,
+        "cpu": 10.407245999999999,
+        "uct": 6.151533541968092,
+        "peak": 487882752,
+        "hash": "c8efa9287474afc138d2aae5f2307e1a92d2d292a7f90db989357306ead18872"
+      },
+      {
+        "j": 0,
+        "option": "both",
+        "driver": "f96a0bea54ad210b6eda56e550dd70848cce56f867b8142578eb337f766f716a",
+        "wall": 8.842055999906734,
+        "cpu": 8.837936,
+        "uct": 4.726774333044887,
+        "peak": 485064704,
+        "hash": "c8efa9287474afc138d2aae5f2307e1a92d2d292a7f90db989357306ead18872"
+      },
+      {
+        "j": 0,
+        "option": "all",
+        "driver": "dc00f6aec7bfb0491391d0396052b7006ce47e08ac9ef9baae222673342f4588",
+        "wall": 8.488337625050917,
+        "cpu": 8.483184000000001,
+        "uct": 4.226844917051494,
+        "peak": 480411648,
+        "hash": "c8efa9287474afc138d2aae5f2307e1a92d2d292a7f90db989357306ead18872"
+      },
+      {
+        "j": 1,
+        "option": "all",
+        "driver": "dc00f6aec7bfb0491391d0396052b7006ce47e08ac9ef9baae222673342f4588",
+        "wall": 8.465903458883986,
+        "cpu": 8.462638,
+        "uct": 4.288693625014275,
+        "peak": 485752832,
+        "hash": "c8efa9287474afc138d2aae5f2307e1a92d2d292a7f90db989357306ead18872"
+      },
+      {
+        "j": 1,
+        "option": "both",
+        "driver": "f96a0bea54ad210b6eda56e550dd70848cce56f867b8142578eb337f766f716a",
+        "wall": 8.865436708088964,
+        "cpu": 8.863451999999999,
+        "uct": 4.694478833815083,
+        "peak": 488112128,
+        "hash": "c8efa9287474afc138d2aae5f2307e1a92d2d292a7f90db989357306ead18872"
+      },
+      {
+        "j": 1,
+        "option": "ids",
+        "driver": "80f2bffb1a92a7ae005446b2648ab5c88d1fac080456975e25cc80cd38449a5c",
+        "wall": 10.082631250144914,
+        "cpu": 10.068309000000001,
+        "uct": 6.029472833964974,
+        "peak": 484900864,
+        "hash": "c8efa9287474afc138d2aae5f2307e1a92d2d292a7f90db989357306ead18872"
+      },
+      {
+        "j": 1,
+        "option": "paths",
+        "driver": "b3703c4bbbcff7b06a6f5e160fbe7278dd6725494a60a9c0d818b5a7d6c2185f",
+        "wall": 10.070321083068848,
+        "cpu": 10.068605,
+        "uct": 4.8972475421614945,
+        "peak": 490192896,
+        "hash": "c8efa9287474afc138d2aae5f2307e1a92d2d292a7f90db989357306ead18872"
+      },
+      {
+        "j": 1,
+        "option": "base",
+        "driver": "d13abccc88a3afee72f7c0e156b173da24b771ba5e07fe00332f4ba76a4cd405",
+        "wall": 11.470599416876212,
+        "cpu": 11.457662,
+        "uct": 6.3063275828026235,
+        "peak": 389595136,
+        "hash": "c8efa9287474afc138d2aae5f2307e1a92d2d292a7f90db989357306ead18872"
+      }
+    ],
+    "mask_source": "8b47bb477fa6675175a4ee97b21a2169ff6f457fa707b1b1b251c056bc0b04cd"
+  }
+}

@@ -3292,6 +3292,11 @@ class BenchResult:
         feasible: ``projected_hours_per_checkpoint <= publish_cadence_hours``,
             or ``None`` when ``publish_cadence_hours`` is itself ``None`` (an
             undefined comparison, never coerced to ``True``/``False``).
+        schedule_games: Total games over the full schedule at the configured
+            pairs per cell, including future historical opponents.
+        peak_checkpoint_version: First member with the most scheduled games.
+        peak_games_per_checkpoint: Number of games for that member. Game
+            duration can vary, so it need not be the slowest member.
     """
 
     candidate_version: int
@@ -3312,6 +3317,22 @@ class BenchResult:
     feasible: bool | None
     pairs_per_worker: int = 1
     pair_records_sha256: str = field(kw_only=True)
+    schedule_games: int = field(kw_only=True)
+    peak_checkpoint_version: int = field(kw_only=True)
+    peak_games_per_checkpoint: int = field(kw_only=True)
+
+    @property
+    def projected_peak_hours(self) -> float:
+        """Estimate play time at the sampled rate for the largest game count."""
+        return self.peak_games_per_checkpoint * self.seconds_per_game / 3600
+
+    @property
+    def peak_margin_seconds(self) -> float | None:
+        """Time left at the sampled rate, before startup, contention and reports."""
+        if self.publish_cadence_hours is None:
+            return None
+        play_seconds = self.peak_games_per_checkpoint * self.seconds_per_game
+        return self.publish_cadence_hours * 3600 - play_seconds
 
     def to_dict(self) -> dict[str, Any]:
         """Return this result as a flat, JSON-serializable dict."""
@@ -3334,6 +3355,11 @@ class BenchResult:
             "projected_hours_per_checkpoint": self.projected_hours_per_checkpoint,
             "publish_cadence_hours": self.publish_cadence_hours,
             "feasible": self.feasible,
+            "schedule_games": self.schedule_games,
+            "peak_checkpoint_version": self.peak_checkpoint_version,
+            "peak_games_per_checkpoint": self.peak_games_per_checkpoint,
+            "projected_peak_hours": self.projected_peak_hours,
+            "peak_margin_seconds": self.peak_margin_seconds,
         }
 
 
@@ -3367,6 +3393,27 @@ def _publish_cadence_hours(run_dir: Path, k_total: int) -> float | None:
     if not gaps or any(not math.isfinite(gap) or gap <= 0 for gap in gaps):
         return None
     return sum(gaps) / len(gaps) / 3600
+
+
+def _scheduled_game_counts(
+    k_total: int, config: EvalConfig, profile: EvalProfile
+) -> tuple[int, ...]:
+    """Count production games per member, assuming all earlier checkpoints arrive."""
+    games_per_cell = 2 * config.pairs_per_cell
+    counts = []
+    for version in range(1, k_total + 1):
+        cells = required_cell_ids(
+            version,
+            profile,
+            range(1, version + 1),
+            k_total,
+            config.forms,
+            lag_divisor=config.rung8_lag_divisor,
+            earliest=config.rung8_earliest_version,
+            eval_sims=config.eval_sims,
+        )
+        counts.append(len(cells) * games_per_cell)
+    return tuple(counts)
 
 
 def _bench_records_sha256(
@@ -3406,9 +3453,9 @@ def bench_candidate(
     :func:`run_watch_loop` itself uses -- the identical real cost a live poll
     would pay), at the configured production simulation budget and device,
     and reports the measured throughput plus the projected per-checkpoint
-    cost against the watched run's own publish cadence. Writes nothing: no
-    cell file, no manifest entry -- this is a read-and-measure-only mode,
-    entirely disjoint from the harness's own eval store.
+    cost against the watched run's own publish cadence. After timing, size
+    the full ladder at the same rate without loading any further checkpoints.
+    This measurement writes no cell files or manifest entries.
 
     Args:
         run_dir: The watched run's root directory.
@@ -3511,6 +3558,8 @@ def bench_candidate(
         else projected_hours_per_checkpoint <= publish_cadence_hours
     )
 
+    scheduled = _scheduled_game_counts(k_total, config, profile)
+    peak_games = max(scheduled)
     return BenchResult(
         candidate_version=candidate_version,
         eval_sims=config.eval_sims,
@@ -3530,4 +3579,7 @@ def bench_candidate(
         projected_hours_per_checkpoint=projected_hours_per_checkpoint,
         publish_cadence_hours=publish_cadence_hours,
         feasible=feasible,
+        schedule_games=sum(scheduled),
+        peak_checkpoint_version=scheduled.index(peak_games) + 1,
+        peak_games_per_checkpoint=peak_games,
     )

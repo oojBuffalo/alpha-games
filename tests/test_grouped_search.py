@@ -5,7 +5,8 @@ import struct
 
 import pytest
 
-from core.eval_inference import LeafCodec, unpack_reply
+from core import eval_search
+from core.eval_inference import LeafCodec, ordered_reply, unpack_reply
 from core.eval_run import _RemoteAgents
 from core.eval_search import GroupedEvaluator, _MoveSearch
 from core.mcts import MCTS
@@ -141,6 +142,18 @@ def test_worker_obeys_opening_and_restarts_each_move(form):
     assert first[0] != codec.pack(3, game, state)[1]
 
 
+@pytest.mark.parametrize("width", [1, 64, 65, 828, 1065])
+def test_policy_scan_handles_extremes_and_nonfinite_bits_in_the_last_slot(width):
+    # Keep the FP32 payloads intact, including a signaling NaN.
+    regular = [0x7F7FFFFF, 0xFF7FFFFF, 1, 0x80000000]
+    prefix = (regular * width)[: width - 1]
+    for bits in (*regular, 0x7F800000, 0xFF800000, 0x7FC00000, 0x7F800001):
+        packet = struct.pack(f"=f{width}I", 0.5, *prefix, bits)
+        _, logits = ordered_reply(range(width), packet)
+        assert eval_search._finite_policy(logits) is (bits in regular)
+        assert logits.tobytes() == packet[4:]
+
+
 @pytest.mark.parametrize(
     ("problem", "message"),
     [
@@ -149,6 +162,8 @@ def test_worker_obeys_opening_and_restarts_each_move(form):
         ("bad value", "leaf value"),
         ("nan", "priors must be finite"),
         ("inf", "priors must be finite"),
+        ("nan last", "priors must be finite"),
+        ("inf last", "priors must be finite"),
         ("all masked", "priors must be finite"),
     ],
 )
@@ -170,6 +185,9 @@ def test_invalid_unvisited_leaf_rolls_back_before_backup(problem, message):
             return struct.pack("=f", 1.5) + raw[4:]
         if problem == "all masked":
             return raw[:4] + struct.pack("=f", -math.inf) * (len(raw) // 4 - 1)
+        if problem.endswith(" last"):
+            assert len(raw) // 4 - 1 > 64
+            return raw[:-4] + struct.pack("=f", float(problem.split()[0]))
         return raw[:4] + struct.pack("=f", float(problem)) + raw[8:]
 
     worker = _MoveSearch(board, GroupedEvaluator(LeafCodec(board), exchange, 3), False)
@@ -182,17 +200,41 @@ def test_invalid_unvisited_leaf_rolls_back_before_backup(problem, message):
     assert not child.in_flight and not child.is_expanded and not child.actions
 
 
-def test_mixed_negative_infinity_remains_a_valid_mask():
+def test_grouped_priors_follow_the_reply_without_rebuilding_an_action_map(monkeypatch):
+    game = BlokusDuo(config=MICRO_CONFIG)
+    state = game.initial_state()
+    codec = LeafCodec(game)
+    actions, request = codec.pack(1, game, state)
+    packet = reply(game, request)
+    _, raw = unpack_reply(actions, packet)
+    expected = MCTS(game)._priors(actions, raw)
+
+    def unexpected(*args):
+        pytest.fail("grouped logits already follow the legal action order")
+
+    tree = _MoveSearch(game, GroupedEvaluator(codec, lambda _: packet, 1), False)
+    monkeypatch.setattr(tree, "_priors", unexpected)
+    root = tree.run(1, root_state=state)
+    assert root.actions == actions
+    assert root.P == expected
+
+
+@pytest.mark.parametrize("index", [0, -1])
+def test_mixed_negative_infinity_remains_a_valid_mask(index):
     board = BlokusDuo()
 
     def exchange(packet):
         raw = reply(board, packet)
+        assert len(raw) // 4 - 1 > 64
+        if index == -1:
+            return raw[:-4] + struct.pack("=f", -math.inf)
         return raw[:4] + struct.pack("=f", -math.inf) + raw[8:]
 
     worker = _MoveSearch(board, GroupedEvaluator(LeafCodec(board), exchange, 3), False)
     worker.run(2, root_state=board.initial_state())
     leaf = next(c for c in worker.root.children if c is not None)
-    assert leaf.P[0] == 0 and sum(leaf.P) == pytest.approx(1)
+    assert leaf not in worker._pending
+    assert leaf.P[index] == 0 and sum(leaf.P) == pytest.approx(1)
     assert sum(worker.root.N) == 1
 
 

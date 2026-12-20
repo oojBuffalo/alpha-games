@@ -101,6 +101,21 @@ intervals. A feasible flag from the October reference alone cannot
 qualify a production launch. Account for the additional historical
 opponents later in the run and leave time to generate reports.
 
+Read `feasible` for the checkpoint named by `candidate_version`.
+The full schedule estimate assumes each checkpoint will have every
+earlier opponent available. It uses the configured number of pairs,
+even if you sampled just one. `peak_checkpoint_version` is the first
+checkpoint with the largest game count. `peak_margin_seconds` subtracts
+its projected play time from the mean publication interval. It stays
+unknown without a complete, increasing series of at least two markers.
+
+For example, at one second per game and a 677-second interval,
+checkpoint 3 would fit with five seconds left. The first 720-game
+checkpoint would need 43 more seconds. The 30-checkpoint schedule
+has 21,024 games. The estimate assumes the same average game time
+throughout. A positive margin still has to cover changes in game
+length, startup, reporting and contention with training.
+
 During catch-up, use `current_lag` in `eval/liveness.json` to track the
 remaining checkpoints. The monitor refreshes it on the next successful
 tick after the complete prefix advances, even during the final report.

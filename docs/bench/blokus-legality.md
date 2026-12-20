@@ -727,3 +727,146 @@ in each sample. These are seconds for all 13 mirrored pairs on the Mac.
 Median elapsed time fell 13.69%. The comparison measures CPU work
 in a sequence of complete games. It does not measure concurrent
 training, CUDA throughput or live report lag.
+
+## Stopping a rollout lookup at a partition boundary
+
+When selecting a rank in the action mask, count the set bits in the
+lower half as usual. If the target is the last of these, the highest
+bit in that half gives the answer. If the target is the next rank,
+use the lowest set bit in the upper half. In both cases include the
+offset from all earlier splits. Neither case needs another count.
+
+Check against ascending action lists, the grid oracle, the full
+sequence of draws and the terminal state. Compare the same 14
+[fixed-reply matchups](scoring-workers.md#cpu-time-for-fixed-games)
+in alternating order at 512 simulations per search. Include the
+three matchups with the rollout opponent in the full timing and
+report their CPU time separately. Keep the registered GPU comparison
+on its original build. A local CPU timing cannot qualify a new build
+for production.
+
+### Results at the two edges of a split
+
+The candidate returned the expected action at 652,224 ranks in 66,126
+masks. This covered every nonempty 16-bit mask and sparse and dense
+masks across power-of-two boundaries. With and without the population
+count supplied, the selected IDs matched an ascending list.
+
+Starting at 14,410 positions on three board configurations, 113,583
+random draws, the final RNG states and the terminal states matched
+the previous implementation. This included 585 monomino completions.
+A separate replay applied each action to the game adapter in 628
+rollouts. The grid oracle tests also passed.
+
+On the Apple M3 Pro with CPython 3.12.10, we tested the [previous build](https://github.com/oojBuffalo/alpha-games/commit/c159bc4742fec811512a25fa1722be4d3d41d917)
+with its installed rank lookup and with the replacement function.
+We used fixed replies at evaluation seed 271828 and one pair per
+matchup. Times are process CPU seconds. The last two columns cover just the
+three UCT matchups within each full sample.
+
+| Round | First | All, previous | All, updated | UCT, previous | UCT, updated |
+| ---: | --- | ---: | ---: | ---: | ---: |
+| 1 | Previous | 11.4125 | 11.3674 | 6.2632 | 6.1368 |
+| 2 | Updated | 11.4338 | 11.2779 | 6.2973 | 6.0631 |
+| 3 | Previous | 11.4460 | 11.3624 | 6.2607 | 6.1573 |
+| 4 | Updated | 11.3816 | 11.2801 | 6.2416 | 6.1536 |
+| 5 | Previous | 11.3568 | 11.1777 | 6.2614 | 6.0375 |
+| 6 | Updated | 11.3051 | 11.2521 | 6.1740 | 6.0819 |
+| 7 | Previous | 11.5228 | 11.3181 | 6.3671 | 6.1601 |
+| 8 | Updated | 11.6634 | 11.5598 | 6.3189 | 6.2716 |
+
+Each of the 16 samples made 134,198 requests and produced the same
+pair records. Mean CPU time across all matchups fell from 11.4403
+to 11.3244 seconds (1.01%). In the UCT matchups it fell from 6.2730
+to 6.1327 seconds (2.24%). The comparison excludes model inference.
+
+## Reusing runs of legal moves
+
+At neighboring leaves, a move can change the opponent’s options
+on one part of the board while leaving other options intact. The
+worker already reuses the IDs of a 256-bit block. Try reusing the
+combined IDs of 16 adjacent blocks. On a miss, decode the blocks
+exactly as before. Keep 128 regions, which limits their tuples to
+524,288 references even for dense masks. The table contains no
+board state, opening restrictions, search decisions or model data.
+Skip this extra table when the whole mask fits in the first region.
+
+Use the [current decoder](https://github.com/oojBuffalo/alpha-games/commit/325bcd2053130f05ad2f2be021ec4fb55c2777e3)
+as the control. A pilot compared region widths and table sizes on
+the 14 fixed-reply matchups. Use fresh measurements for the decision.
+
+- Check every list in the pilot sequence. Include dense and sparse
+  boundaries, equal hashes, independent return values, eviction and
+  cold fills. Measure retained allocations for the sample and for
+  dense regions. Check both players against the grid oracle through
+  terminal positions on the full and smaller boards.
+- Time eight alternating rounds on the recorded legal masks with
+  cold tables. Compare the median CPU time to extract all IDs.
+- Use independent processes for eight alternating rounds on the
+  [14 fixed-reply matchups](scoring-workers.md#cpu-time-for-fixed-games).
+  Include the rollout opponent. Record the mean CPU time per full
+  schedule and compare the pair results and request counts. Inspect
+  the complete PUCT and UCT trees and random states separately.
+- Also use live CPU inference at 512 simulations with seeded D5
+  networks. Check both prior modes at the six [search positions](#timing-setup).
+  Compare every legal list, value, legal logit and root decision.
+  Check the complete 13 matchups against the two networks, including
+  mirrored opening moves, visits and final scores.
+
+Require exact agreement and reductions in both extraction time
+and complete fixed-reply CPU time. Keep the registered RTX comparison
+on its original build. A change in CPU time on the Mac cannot qualify
+the M5.5 execution.
+
+### Results for aligned regions
+
+On the Mac, [aligned regions](https://github.com/oojBuffalo/alpha-games/commit/1790553af48fe6b45c0f14449928f407eb515b85)
+cut median extraction CPU time by **22.83%** and mean CPU time
+for the 14 fixed matchups by **4.16%**. Keep the change.
+The full schedule took less CPU time in all eight rounds.
+The [measurements](move-regions.json) include elapsed time and
+the checksums for both comparisons.
+
+We used an Apple M3 Pro with CPython 3.12.10 and PyTorch 2.9.0
+on one thread. Both experiments used the same alternating order.
+Each decoder started with empty tables. The first two columns of
+times cover all 206,063 lists. Each of the last two covers 28
+games, including UCT opponents. PUCT used 512 simulations.
+All times are process CPU seconds.
+
+| Round | First | Lists, blocks | Lists, regions | Games, blocks | Games, regions |
+| ---: | --- | ---: | ---: | ---: | ---: |
+| 1 | Blocks | 1.4903 | 1.1626 | 11.7628 | 10.8482 |
+| 2 | Regions | 1.5074 | 1.1603 | 11.1728 | 10.7899 |
+| 3 | Blocks | 1.4996 | 1.1602 | 11.3041 | 10.9722 |
+| 4 | Regions | 1.4678 | 1.1856 | 11.1709 | 10.7829 |
+| 5 | Blocks | 1.4646 | 1.1470 | 11.1539 | 10.7680 |
+| 6 | Regions | 1.5104 | 1.1736 | 11.1235 | 10.7823 |
+| 7 | Blocks | 1.5213 | 1.1541 | 11.6599 | 10.8755 |
+| 8 | Regions | 1.5200 | 1.1440 | 12.0255 | 11.7506 |
+| Median or mean | | 1.5035 | 1.1603 | 11.4217 | 10.9462 |
+
+The table uses medians for lists and means for games. The mean
+elapsed times for games were 11.4677 and 10.9783 seconds.
+The region table recorded 563,469 hits and 136,716 misses during
+one extraction pass. After warming the fixed block tables, clearing
+the regions released 80,220 bytes of traced allocations on
+the sample and 4,288,224 bytes with 128 nearly full regions.
+These figures exclude the interpreter and the rest of the worker.
+
+The original decoder, the new decoder and independent NumPy bit
+unpacking agreed on all 50,168,565 IDs in the sample and
+11,636,401 more across 45,231 boundary and stress cases.
+For the fixed replies, all 134,198 requests and replies, all
+14 mirrored pairs, 304 PUCT trees, 98 UCT trees and the random
+states matched.
+
+For a separate FP32 check, we initialized two D5 networks with
+seeds 17 and 4098. We ran 24 searches at the six positions,
+then played the [13 matchups](frozen-cuda-replay.json) at pair
+index zero with evaluation seed 271828. The 26 games agreed on
+all 715 moves and scores. The two checks together matched all
+122,648 requests and values, 27,249,409 legal logits and
+268 root decisions, including the visit counts. The networks
+were untrained. This checks preservation of CPU play only.
+The RTX training and capacity checks are still required.

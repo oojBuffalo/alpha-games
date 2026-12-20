@@ -178,6 +178,14 @@ The **network predicts** an expected outcome from the mover's perspective; a **t
 - **Selection (D11):** at node `s`, choose `argmax_a [ Q(a) + U(s,a) ]` with `U(s,a) = c(s) · P(a) · √(Σ_b N(b)) / (1 + N(a))` and the AZ growth schedule `c(s) = c_init + log((Σ_b N(b) + c_base + 1) / c_base)`, `c_init = 1.25`, `c_base = 19,652`. At v1 budgets the log term is ≤ ~0.026 (at 512 sims), so `c ≈ 1.25`; the formula is kept for AZ fidelity at zero cost. `Q(a)` is stored in the parent-mover's perspective by the backup rule below, so selection needs no negamax flip.
 - **First-play urgency (D11):** unvisited edges use `Q = 0` (AZ convention), i.e. the prior-value of an untried move is "draw." At 64-sim fast searches this makes search strongly prior-driven — acceptable for that tier by construction (D6/D12). **FPU *reduction*** (LC0/KataGo-style `Q_init = Q_parent − c_fpu·√(Σ P(visited))`) is the first M6 lever; caveat recorded now: standard implementations negate parent Q assuming alternation, so under player-aware backup it must route through the same parent/child perspective map as the backup rule.
 - **Serial evaluation.** In a fresh, noise-free search, the [serial selector](../docs/bench/serial-puct.md) may rank unvisited edges by prior. Check actual floating-point scores for ties and compare every visited edge. Keep the ordering within one search call. D11, the sparse tree, lowest-ID tie rule and every backup stay unchanged.
+- **Serial visit counts.** Within a fresh one-leaf-at-a-time search
+  with fixed priors and no root noise, a wide node's selection index
+  may hold the sum of its completed visits. Initialize the count
+  from the node and update it once per completed backup. No other
+  leaf is in flight during selection in this path. Drop the count
+  with the index, including on error. Preserve virtual losses and
+  the original calculation in all other searches. Compare each
+  count and selection with the [independent checks](../docs/bench/scoring-workers.md).
 - **Sparse edges:** at expansion, gather only legal logits, softmax over legal, store `{N,W,Q,P}` of length = #legal; lazily allocate children. Replay policy targets stored sparsely as `(action_id, visit_count)`. (Dense is infeasible: dense targets over a 250k buffer ≈ tens of GB; per-node dense `{N,W,Q,P}` ≈ 285 KB on ~99% illegal actions.)
 - **Sparse normalization.** If a plain evaluator dictionary lists exactly the legal IDs in the leaf's order, take its values in that order. Otherwise look up every legal ID, treating absent logits as zero and ignoring other IDs. Preserve the existing max subtraction, exponentiation, sum and division order. A finite maximum gives at least one unit term. A non-finite sum invalidates the expansion. Keep uniform priors, batch failure recovery and root noise unchanged. Verify bit-for-bit priors, choices, values and visits before timing complete searches.
 - **Player-aware backup** (mandatory — no strict alternation once one player is blocked):
@@ -247,6 +255,15 @@ legality anew for every new state. Keep the aggregate mask local, the
 cached sequences immutable and the returned lists independent. Check
 eviction and memory as well as the [search and game comparisons](../docs/bench/blokus-legality.md#decoding-repeated-groups-of-moves).
 This leaves the game, training and evaluation settings unchanged.
+
+To reduce repeated work across neighboring leaves, a worker may
+also reuse the descending IDs of 16 consecutive blocks at a time.
+Identify each aligned region by its first block index and all 4,096
+bits. Retain at most 128 such immutable expansions per process.
+Keep a mask that fits in the first region on the original path.
+The caller still computes the whole legal mask and receives a fresh
+ascending list. Measure the [additional space and cost](../docs/bench/blokus-legality.md#reusing-runs-of-legal-moves)
+separately from the 256-bit blocks.
 
 **Search after a uniform playout.** Once an instance has used the
 rollout placement index, it may apply the same placement effects to
@@ -434,6 +451,8 @@ Keep the ordinary pool and reusable self-play trees unchanged. The
 modes, all decisions and the resulting trees.
 
 `W` and `T` are **execution settings**, not protocol: they change no game, so they are neither material for the relaunch guard nor fingerprinted, and they appear in no cell header. They are recorded wherever they shape an operational number: on every `--bench` result, whose projection becomes games per checkpoint ÷ aggregate wall-clock games/hour so that `W` workers are measured rather than assumed; on the harness's per-launch execution record; and on the A/B's ON arm (pin 11). Sizing order: a `--bench` sweep over `W × T` on each device picks the production execution, the M5.5 A/B then runs under it, and production launches under the same execution.
+
+**Sizing the full ladder.** Keep `--bench` and its `feasible` result tied to the newest schedulable member. After play, count every scheduled game from 1 through the configured `K`, assuming each member has all earlier checkpoints available. Use the same ladder, historical selection and production pair count as the live evaluator. Report the total, the first checkpoint with the largest game count and the seconds left in the mean publication interval at the measured rate. A negative margin shows a shortfall. Missing cadence leaves the margin unknown. Game costs can change with the opponents. Allow for startup, training contention and reports separately. This estimate cannot certify lag or replace pin 11’s paired test.
 
 **2026-12-13 — evaluation sizing and CUDA preflight.** The [12-point sweep](../docs/bench/m4-execution-sizing.md) selected four CUDA workers with two threads each. That execution projects to 7.19 hours per 624-game member. The [matched A/B](../docs/bench/m5_5-preflight.md) fell from 615.85 to 429.59 games/GPU-hour, a **30.24% slowdown** that exceeds pin 11's 5% limit. Do not start production with this execution. The lag projection is a planning warning. No production publish samples exist yet.
 
