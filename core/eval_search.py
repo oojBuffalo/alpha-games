@@ -6,9 +6,18 @@ import math
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
+import numpy as np
+
 from core.eval_inference import LeafCodec, ordered_reply, unpack_reply
 from core.game import Action, Game, State
 from core.mcts import MCTS, _Node
+
+
+def _finite_policy(scores: memoryview) -> bool:
+    """Check the FP32 view directly, avoiding array setup for short policies."""
+    if len(scores) <= 64:
+        return all(map(math.isfinite, scores))
+    return bool(np.isfinite(scores).all())
 
 
 @dataclass(frozen=True)
@@ -61,7 +70,7 @@ class _MoveSearch(MCTS):
         scores = None if self.uniform_prior else logits
         # A finite FP32 vector always normalizes. Send infinities and NaNs
         # through the original check now, including legal mixed -inf masks.
-        if node is self.root or (scores is not None and not all(map(math.isfinite, scores))):
+        if node is self.root or (scores is not None and not _finite_policy(scores)):
             return [(value, self._policy(node, scores))]
         self._pending[node] = scores
         return [(value, [])]

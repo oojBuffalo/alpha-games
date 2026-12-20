@@ -345,3 +345,57 @@ reply and exact agreement on the [full search trees](#search-equivalence).
 Measure the scan alone and all 14 fixed-reply matchups in both orders
 at 512 simulations. The registered training and scoring trials stay
 on their original build.
+
+### Cost of checking a pending policy
+
+On an Apple M3 Pro with CPython 3.12.10, a random walk with seed
+123456789 supplied 1,024 positions and 241,706 legal logits. We
+assigned fixed scores in legal order using member 3 and the
+[worker formula](scoring-workers.md#cpu-time-for-fixed-games).
+Each entry below gives median CPU nanoseconds per reply across 11
+rounds of 12 passes each. We shuffled the order of the checks in
+each round. The last two rows are subsets of the first.
+
+| Legal scores | Replies | Previous | Updated |
+| --- | ---: | ---: | ---: |
+| All | 1,024 | 3,546.63 | 856.77 |
+| Up to 64 | 350 | 368.33 | 378.33 |
+| Over 256 | 419 | 7,041.57 | 1,084.73 |
+
+The scan agreed with the scalar check on 2,894 additional cases,
+including arbitrary FP32 bits, extreme values and masks. A separate
+replay reproduced the requests and replies in order for all 14
+matchups, the 108,385 pending policies, all 304 network and 98
+rollout search trees and the final random generator states.
+
+We timed one pair per matchup at seed 271828 with the
+[previous worker](https://github.com/oojBuffalo/alpha-games/commit/fb1c2b2cab3d35c873a31fd6ee2811f46dc4a7ba)
+and with the updated scan. Both used the same rollout lookup.
+All 16 calls made 134,198 requests each and matched every pair
+record. The columns below are process CPU seconds for all 14 pairs.
+
+| Round | First | Previous | Updated |
+| ---: | --- | ---: | ---: |
+| 1 | Updated | 11.8847 | 11.5988 |
+| 2 | Previous | 11.8660 | 11.6585 |
+| 3 | Updated | 11.6441 | 12.1131 |
+| 4 | Previous | 11.7651 | 11.9518 |
+| 5 | Updated | 11.2144 | 11.5482 |
+| 6 | Previous | 11.2917 | 11.1253 |
+| 7 | Updated | 11.2914 | 11.1645 |
+| 8 | Previous | 11.3791 | 10.9978 |
+
+Mean CPU time fell from 11.5420 to 11.5198 seconds (0.19%).
+The updated scan was faster in 5 of 8 rounds. This difference is
+small relative to the variation between runs.
+An earlier six-round trial during the test suite measured
+12.0155 and 11.7649 seconds (2.08%). We kept it separate because
+other processes were active. Neither trial includes GPU inference.
+
+To isolate the work affected, we saved the 85,899 policies checked
+during one call. Their 17,687,477 scores included 28,449 replies
+with at most 64 legal moves. Across 12 passes in alternating order,
+the median CPU cost of checking that sequence fell from 0.2652 to
+0.0745 seconds. The new scan took less time on every pass. This
+measures only the checks on saved replies. Use the whole games
+above to assess the effect on search.
