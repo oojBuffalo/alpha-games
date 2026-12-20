@@ -75,6 +75,15 @@ simultaneous actor flushes by their timestamps and excludes learner
 updates after each game. It rejects a boundary detected 100 ms or more
 late and verifies both observations against the complete event logs.
 
+Check each actor's game deltas and the learner's step totals in file
+order before merging them. Each game delta must equal one. Use finite
+numeric times throughout the segment. Ties are valid. For the stop
+count, add the games in the restored snapshot to the completions
+timestamped at or before the stop. The orchestrator cannot have seen
+more than this sum. Games and updates in flight may finish afterwards,
+through the segment end. Retain the observations and repeat both arms
+if reconciliation fails.
+
 Self-play continues on CUDA in both arms. Only ON starts the real
 evaluation benchmark. Its measured play time must cover the entire
 window even if all setup and teardown time fell on one side.

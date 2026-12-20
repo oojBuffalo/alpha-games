@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 import multiprocessing
 import os
 import shutil
@@ -13,7 +14,6 @@ from bisect import bisect_left, bisect_right
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from contextlib import ExitStack
 from dataclasses import replace
-from itertools import pairwise
 from pathlib import Path
 from threading import Event
 from time import monotonic, time
@@ -142,16 +142,32 @@ def step_at(steps, stamp):
     return max((r["value"] for r in steps if r["timestamp"] <= stamp), default=None)
 
 
+def _event_time(row, label):
+    stamp = row.get("timestamp")
+    if type(stamp) not in (int, float) or not math.isfinite(stamp):
+        raise ValueError(f"{label} needs a finite numeric timestamp, repeat both arms")
+    return stamp
+
+
 def _ordered_series(path, name, unit, first):
     """Check each writer before merging. Sorting hides backwards clock steps."""
     rows = series(path, name)
-    for ordinal, (previous, current) in enumerate(pairwise(rows), first + 1):
-        before, stamp = previous["timestamp"], current["timestamp"]
-        if stamp < before:
+    before = None
+    kind = "delta" if name == "games_completed" else "total"
+    for ordinal, row in enumerate(rows, first):
+        label = f"{path.name} {unit} {ordinal}"
+        stamp = _event_time(row, label)
+        value = row.get("value")
+        if row.get("kind") != kind or type(value) not in (int, float):
+            raise ValueError(f"{label} needs a numeric {kind}, repeat both arms")
+        if kind == "delta" and value != 1:
+            raise ValueError(f"{label} must count one completion, repeat both arms")
+        if before is not None and stamp < before:
             raise ValueError(
-                f"{path.name} {unit} {ordinal} has timestamp {stamp} before the "
-                f"previous {unit} at {before}, repeat both arms"
+                f"{label} has timestamp {stamp} before the previous {unit} at {before}, "
+                "repeat both arms"
             )
+        before = stamp
     return rows
 
 
@@ -162,12 +178,16 @@ def reconcile(actors, learner, warmup, count, marks, snapshot, segment):
     if [s["kind"] for s in segment] != ["segment_start", "spike_stop", "segment_end"]:
         raise ValueError("unexpected training segment")
     start, stop, end = segment
+    for marker in segment:
+        _event_time(marker, marker["kind"])
     games = sorted(
         r["timestamp"] for p in actors for r in _ordered_series(p, "games_completed", "game", 1)
     )
     steps = _ordered_series(learner, "learner_step", "step", snapshot["restored_steps"] + 1)
     if (
-        stop["target"] != target
+        type(stop.get("target")) is not int
+        or type(stop.get("games_completed")) is not int
+        or stop["target"] != target
         or not target <= stop["games_completed"] <= base + len(games)
         or not start["timestamp"] <= stop["timestamp"] <= end["timestamp"]
     ):
@@ -178,6 +198,14 @@ def reconcile(actors, learner, warmup, count, marks, snapshot, segment):
                 f"resumed game {ordinal} has timestamp {stamp} outside the training "
                 f"segment [{start['timestamp']}, {end['timestamp']}], repeat both arms"
             )
+    # More games can finish during shutdown. Only count those already
+    # possible when the orchestrator signalled the stop, including ties.
+    possible = base + bisect_right(games, stop["timestamp"])
+    if stop["games_completed"] > possible:
+        raise ValueError(
+            f"reported {stop['games_completed']} games but at most {possible} were "
+            "complete at the stop, repeat both arms"
+        )
     if not steps:
         raise ValueError("learner did not continue from the restored step")
     for expected, row in enumerate(steps, snapshot["restored_steps"] + 1):
