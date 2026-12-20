@@ -373,6 +373,92 @@ convert a model of device time into a measured scoring rate.
 A change to the installed scheduler still needs complete games on
 the target GPU and the training tests above.
 
+## Group sizes across all 672 games
+
+The [Mac replay](scoring-order.json) suggests keeping the existing
+dispatch rule and 24 lanes for the single-thread GPU experiment.
+Pausing UCT after four simulations needs one change. After launching
+a group, give up to **three** paused searches a turn in queue order.
+A search that still has work can rejoin the queue. Compare this
+choice with both the uninterrupted version and the original one-turn
+plan. Keep the installed evaluator unchanged.
+
+We first played 336 pairs twice with the [fixed replies](#checks-on-the-mac),
+first uninterrupted and then with 558,507 pauses. Both runs used
+S = 512 and seed 271828. For each pair index from 0 to 23, submit
+one pair from each of the 14 matchups in sorted order. All 336
+results and all 3,099,052 request and reply byte sequences matched
+in order within each pair. The largest legal list held 966 actions.
+No request needed the direct path. Real checkpoint games can exceed
+the 1,024-action graph limit.
+
+### How sample size affects the estimate
+
+We measured CPU time in the game between requests and at pauses.
+We replayed that work on one simulated clock. The same process
+plays the games and serves the models, with two transfer slots.
+Use one serial device queue and the measured two-slot cost at the
+next power of two for each group. Exclude host submission overhead
+in the base estimate. The estimates below sum device work only.
+They cannot establish elapsed time, a scoring rate or training loss.
+
+The first three pairs per matchup allow at most three simultaneous
+requests for each historical model. At 24 pairs per matchup, all
+526,320 requests to the two historical models fit in groups of
+eight with the uninterrupted schedule. All 15,468 requests in
+smaller groups came when fewer than eight pairs remained unfinished.
+
+| Pairs per matchup | Lanes | Requests | In groups of eight | Padded rows | Estimated device seconds |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 3 | 24 | 393,477 | 73.32% | 32,034 | 53.050 |
+| 10 | 24 | 1,302,467 | 96.80% | 3,691 | 154.679 |
+| 24 | 24 | 3,099,052 | 99.50% | 3,491 | 365.358 |
+| 24 | 48 | 3,099,052 | 99.73% | 2,187 | 364.892 |
+
+Doubling the number of lanes saved less than half a second of
+estimated device work over 672 games. Normally the fullest queue
+goes first until the oldest queue has waited two milliseconds.
+Letting a full group pass that waiting queue up to three times
+had no effect with 24 lanes and the full schedule. At three pairs
+per matchup it reduced the uninterrupted full-group share to
+67.84%.
+
+### How much UCT work to resume
+
+One turn after each launch allowed the queue of paused games to
+grow until it held all 24 lanes. That left too few games making
+inference requests. The short test missed much of this effect.
+With one turn per launch, 69.17% of requests ran in full groups
+on the short test and 49.47% did so over the full schedule.
+
+| Turns per launch | Most games paused | In groups of eight | Padded rows | Estimated device seconds |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 24 | 49.47% | 381,784 | 454.923 |
+| 2 | 19 | 94.84% | 34,743 | 373.158 |
+| 3 | 8 | 99.19% | 4,881 | 365.857 |
+| 4 | 7 | 99.19% | 6,269 | 365.852 |
+
+Three turns brought the estimate within 1% of uninterrupted play
+at 24 lanes. One and two turns both exceeded that margin.
+This is an exploratory choice for the next test. Halving and doubling simulated game costs preserved the dispatch
+sequence for each of the four limits. So did adding 40 microseconds
+per submission and 6 per game resume, then doubling both additions.
+These are sensitivity checks with assumed costs.
+
+We then ran the game code with three turns per launch and 24 lanes,
+using the recorded CPU intervals and simulated device clock. The
+42-pair run matched all 66,979 group submissions. The 336-pair run
+matched all 392,094 submissions, including slot, model, group size,
+pair and request order. Both runs reproduced the original request
+and reply bytes and all pair results.
+
+In the [data](scoring-order.json), each member's eight counts give
+the numbers of groups of sizes one through eight. Zero slices means
+uninterrupted play. `installed` and `limited` identify the two queue
+rules within this single-process experiment. `tail_rows` counts
+requests submitted with fewer than eight unfinished pairs.
+The sensitivity rows use 24 lanes and the original queue rule.
+
 ## Test build and restore
 
 On the [tested code](https://github.com/oojBuffalo/alpha-games/commit/cb1534b125031452c4c20f1ddf6dacb39dd1f5f9)
