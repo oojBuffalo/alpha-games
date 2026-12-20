@@ -88,7 +88,6 @@ them:
 from __future__ import annotations
 
 import hashlib
-import json
 import math
 import multiprocessing as mp
 import random
@@ -98,6 +97,7 @@ from collections.abc import Iterable, Iterator, Sequence
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass, replace
 from functools import partial
+from itertools import pairwise
 from pathlib import Path
 from typing import Any, Literal
 
@@ -125,11 +125,10 @@ from core.eval_protocol import (
 from core.eval_store import (
     EvalSnapshot,
     PairRecord,
-    iter_cells,
-    parse_cell_id,
-    read_cell,
     records_to_match,
 )
+from core.json_records import loads_unique
+from core.observability import reduce_run
 from core.seeding import PURPOSE_BOOTSTRAP, derive_seed
 
 #: The M1.6 frozen ladder's rung-1 anchor identity -- ``core.agents.RandomAgent.name``
@@ -149,8 +148,8 @@ _RUNG7_IDENTITY = re.compile(r"^rung7-v1-(?:s(\d+)-)?(\d+)$")
 
 def _snapshot_cell_records(
     snapshot: EvalSnapshot,
-) -> list[tuple[str, str, list[PairRecord]]]:
-    """Read every in-scope cell's identities and raw pair records.
+) -> list[tuple[str, str, tuple[PairRecord, ...]]]:
+    """Return every in-scope cell's captured identities and pair records.
 
     Shared by :func:`snapshot_matches` (whole-cell aggregation, the point-estimate
     population) and :func:`bootstrap_replicate_matches` (per-pair-record
@@ -158,7 +157,7 @@ def _snapshot_cell_records(
     order, so the filter lives in one place rather than two copies that could
     silently drift apart.
 
-    Reads the complete contiguous member prefix via ``core.eval_store.iter_cells``.
+    Use the complete contiguous prefix frozen by ``core.eval_store.load_snapshot``.
     Completed cells beyond it remain in ``snapshot.completed_cell_ids`` for live
     reporting; only required prefix cells enter the fit and bootstrap.
 
@@ -167,18 +166,17 @@ def _snapshot_cell_records(
 
     Returns:
         ``(candidate_identity, opponent_identity, records)`` per in-scope cell, in
-        sorted cell-id order (``core.eval_store.iter_cells``'s own order) --
+        sorted cell-id order (``snapshot.evidence``'s own order) --
         immaterial to the point-estimate fit itself (``core.elo.fit_elo``
         collapses duplicate matchups and sums are order-independent) but pinned
         deterministic for the bootstrap, whose single shared per-replicate
         generator is threaded across cells in exactly this order (task 1 pin 7:
         "cells iterated in sorted cell-id order").
     """
-    cells: list[tuple[str, str, list[PairRecord]]] = []
-    for path in iter_cells(snapshot):
-        header, records = read_cell(path)
-        cells.append((header.candidate_identity, header.opponent_identity, records))
-    return cells
+    return [
+        (cell.cell_id.candidate_identity, cell.cell_id.opponent_id, cell.records)
+        for cell in snapshot.evidence
+    ]
 
 
 def snapshot_matches(snapshot: EvalSnapshot) -> list[Match]:
@@ -974,7 +972,9 @@ def _window_condition(
         and contrast_ci[1] < PLATEAU_EQUIVALENCE_MARGIN_ELO
     )
 
-    if all(v in gpu_hours_by_version for v in versions):
+    if all(v in gpu_hours_by_version for v in versions) and all(
+        gpu_hours_by_version[a] <= gpu_hours_by_version[b] for a, b in pairwise(versions)
+    ):
         gpu_hours_span: float | None = (
             gpu_hours_by_version[versions[-1]] - gpu_hours_by_version[versions[0]]
         )
@@ -1028,39 +1028,47 @@ class PlateauResult:
         raise TypeError("PlateauResult is tri-state; compare outcome to a named value")
 
 
-def _read_elo_curve_gpu_hours(run_dir: Path) -> tuple[dict[int, float], str | None]:
-    """Read the on-disk ``elo_curve.json`` artifact's per-version GPU-hours join.
+def _read_elo_curve_gpu_hours(snapshot: EvalSnapshot) -> tuple[dict[int, float], str | None]:
+    """Use only curve times verified against this snapshot and its publication markers.
 
-    Read-only, over the artifact :func:`elo_curve` itself already wrote (task 7) --
-    this function never calls :func:`elo_curve` and never writes anything, so
-    :func:`detect_plateau` stays a pure reader (a partial cell already excluded
-    from that artifact at write time can never leak in here either).
-
-    Args:
-        run_dir: The run's root directory.
-
-    Returns:
-        ``(gpu_hours_by_version, fingerprint)``: an empty dict and ``None`` if
-        ``<run_dir>/eval/elo_curve.json`` does not exist yet (every window's
-        GPU-hours lookup then misses, which :func:`_window_condition` already
-        turns into the insufficient-data trigger); otherwise every row's
-        ``(model_version, gpu_hours)`` pair and the file's sha256
-        (the same digest :func:`core.eval_artifacts._file_sha256` gives) -- the
-        identical fingerprint ``build_verdict``'s own ``elo_curve_fingerprint``
-        field would record for the same file content. The file is read exactly
-        once and both the hash and the parsed rows come from that one buffer, so
-        a concurrent ``os.replace`` refresh can never pair one version's rows
-        with another version's fingerprint.
+    Read the shared artifact once so a concurrent replacement cannot separate
+    the rows from their digest. A stale snapshot supplies no coordinates. A
+    missing or inconsistent marker affects only windows containing that member.
+    Never repair rows or substitute metrics for absent curve evidence.
     """
-    path = elo_curve_path(run_dir)
+    path = elo_curve_path(snapshot.run_dir)
     try:
         raw = path.read_bytes()
     except FileNotFoundError:
         return {}, None
     fingerprint = hashlib.sha256(raw).hexdigest()
-    payload = json.loads(raw.decode("utf-8"))
-    gpu_hours_by_version = {row["model_version"]: row["gpu_hours"] for row in payload["rows"]}
-    return gpu_hours_by_version, fingerprint
+    payload = loads_unique(raw.decode("utf-8"))
+    if not isinstance(payload, dict) or not isinstance(payload.get("rows"), list):
+        raise ValueError(f"{path}: expected a curve with a list of rows")
+    if payload.get("snapshot_fingerprint") != snapshot.snapshot_fingerprint:
+        return {}, fingerprint
+
+    times: dict[int, float] = {}
+    for row in payload["rows"]:
+        if not isinstance(row, dict):
+            raise ValueError(f"{path}: expected a curve row object")
+        version = row.get("model_version")
+        if type(version) is not int or not 1 <= version <= snapshot.member_prefix:
+            raise ValueError(f"{path}: invalid model_version {version!r}")
+        if version in times:
+            raise ValueError(f"{path}: duplicate model_version {version}")
+        hours = row.get("gpu_hours")
+        if type(hours) not in (float, int) or not 0 <= hours < math.inf:
+            raise ValueError(f"{path}: invalid gpu_hours for model_version {version}")
+        times[version] = hours
+
+    checkpoints = reduce_run(snapshot.run_dir).checkpoints
+    verified = {
+        version: hours
+        for version, hours in times.items()
+        if version in checkpoints and checkpoints[version][2] == hours
+    }
+    return verified, fingerprint
 
 
 def _snapshot_truncated_to(snapshot: EvalSnapshot, member_prefix: int) -> EvalSnapshot:
@@ -1071,12 +1079,10 @@ def _snapshot_truncated_to(snapshot: EvalSnapshot, member_prefix: int) -> EvalSn
     """
     if not 0 <= member_prefix <= snapshot.member_prefix:
         raise ValueError("a derived snapshot can only truncate its member prefix")
-    evidence_ids = frozenset(
-        cid
-        for cid in snapshot.evidence_cell_ids
-        if parse_cell_id(cid).candidate_version <= member_prefix
+    evidence = tuple(
+        cell for cell in snapshot.evidence if cell.cell_id.candidate_version <= member_prefix
     )
-    return replace(snapshot, member_prefix=member_prefix, evidence_cell_ids=evidence_ids)
+    return replace(snapshot, member_prefix=member_prefix, evidence=evidence)
 
 
 def _fit_checkpoint_curves(
@@ -1124,9 +1130,10 @@ def detect_plateau(
     independence. Each earlier window is refit from its own member prefix so
     later rung-8 matches cannot retroactively change its historical rating.
 
-    Raises ValueError for inadmissible B, non-contiguous rung-7 curves, or
-    a disconnected fit; FileNotFoundError for missing stored config when a
-    complete window needs bootstrap replicates and no ``eval_seed`` is given.
+    Raises ValueError for inadmissible B, a malformed curve, non-contiguous
+    rung-7 versions or a disconnected fit. Raises FileNotFoundError for missing
+    stored config when a complete window needs bootstrap replicates and no
+    ``eval_seed`` is given.
     ``eval_seed`` is the evaluation seed the bootstrap derives from (§9 pin 7);
     ``None`` reads the recorded ``eval/config.json`` seed, or, with no eval
     provenance, the watched run's ``evaluation.eval_seed``. An explicit value
@@ -1144,7 +1151,7 @@ def detect_plateau(
 
     snapshot = load_analysis_snapshot(run_dir)
     n_evaluated = snapshot.member_prefix
-    gpu_hours_by_version, elo_curve_fingerprint = _read_elo_curve_gpu_hours(run_dir)
+    gpu_hours_by_version, elo_curve_fingerprint = _read_elo_curve_gpu_hours(snapshot)
 
     def _insufficient(reason: str, windows: tuple[WindowCondition, ...]) -> PlateauResult:
         return PlateauResult(
@@ -1224,9 +1231,9 @@ def detect_plateau(
         if window.gpu_hours_span is None:
             return _insufficient(
                 f"the window ending at member {window.newest_version} (versions "
-                f"{window.versions}) is missing a GPU-hours coordinate for at least one "
-                "member in the elo-curve join -- no elo_curve.json, or it has not been "
-                "refreshed to cover this member yet",
+                f"{window.versions}) lacks a verified GPU-hours coordinate or has "
+                "decreasing times. Check elo_curve.json against the scoring snapshot "
+                "and checkpoint publication markers.",
                 windows=tuple(windows),
             )
 

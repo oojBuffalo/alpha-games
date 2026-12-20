@@ -107,7 +107,7 @@ builders, so every writer in this codebase (``core.actor``, ``core.learner``,
 from __future__ import annotations
 
 import functools
-import math
+import sys
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, fields
@@ -279,16 +279,23 @@ def is_real_cuda(device: str) -> bool:
     return device.lower().startswith("cuda") and torch.cuda.is_available()
 
 
+def _record_timestamp(proc: str, record: dict[str, Any]) -> float:
+    """Require a finite JSON number, including for a crash's last observed event."""
+    stamp = record.get("timestamp")
+    # Compare before converting. A JSON integer can exceed the float range.
+    if type(stamp) not in (int, float) or not -sys.float_info.max <= stamp <= sys.float_info.max:
+        raise ValueError(f"{proc} {record.get('kind')} has an invalid timestamp")
+    return stamp
+
+
 def publication_identity(proc: str, record: dict[str, Any]) -> tuple[int, float]:
     """Read a checkpoint's member and time from the process that publishes it."""
     if proc != "learner":
         raise ValueError("checkpoint_published must come from the learner")
-    version, timestamp = record.get("model_version"), record.get("timestamp")
-    if type(version) is not int or type(timestamp) not in (float, int):
+    version = record.get("model_version")
+    if type(version) is not int:
         raise ValueError("invalid publish marker")
-    if not math.isfinite(timestamp):
-        raise ValueError("nonfinite publish time")
-    return version, timestamp
+    return version, _record_timestamp(proc, record)
 
 
 def segment_start_record(*, device: str, timestamp: float | None = None) -> dict[str, Any]:
@@ -581,9 +588,10 @@ class ReducedRun:
             estimate.
         checkpoints: Per-version §1 x-axis coordinates, keyed by
             ``model_version``: ``(learner_step, positions_evaluated,
-            gpu_hours)`` at each ``checkpoint_published`` marker's position
-            in run time order. ``learner_step`` is exact (the marker's own
-            field); ``positions_evaluated`` is the cumulative actor-delta sum
+            gpu_hours)`` at the first ``checkpoint_published`` marker for that
+            version in run time order. Repeats must agree on the learner step.
+            ``learner_step`` comes directly from the marker.
+            ``positions_evaluated`` is the cumulative actor-delta sum
             at or before the marker (exact **up to one actor flush period** --
             a stated bound, never interpolated); ``gpu_hours`` is the
             single-counted completed-segment time plus elapsed active-segment
@@ -620,7 +628,10 @@ def _ordered_records(run_dir: Path | str) -> list[tuple[float, str, int, dict[st
     items: list[tuple[float, str, int, dict[str, Any]]] = []
     for proc in sorted(list_procs(run_dir)):
         for seq, rec in enumerate(iter_epoch_records(run_dir, proc)):
-            items.append((float(rec.get("timestamp", 0.0)), proc, seq, rec))
+            kind = rec.get("kind")
+            if kind in (KIND_SEGMENT_START, KIND_SEGMENT_END) and proc != "orchestrator":
+                raise ValueError(f"{kind} must come from the orchestrator, got {proc}")
+            items.append((_record_timestamp(proc, rec), proc, seq, rec))
     items.sort(key=lambda item: (item[0], item[1], item[2]))
     return items
 
@@ -771,12 +782,16 @@ def reduce_run(run_dir: Path | str) -> ReducedRun:
                 open_segment_start = None
         elif kind == CHECKPOINT_PUBLISHED_KIND:
             version, _ = publication_identity(proc, rec)
+            step = rec.get("learner_step")
+            if type(step) is not int or step < 0:
+                raise ValueError(f"invalid learner_step for checkpoint {version}")
             active = 0.0 if open_segment_start is None else max(0.0, ts - open_segment_start)
-            checkpoints[version] = (
-                rec["learner_step"],
-                running_positions,
-                (gpu_seconds + active) / _SECONDS_PER_HOUR,
+            # Use the earliest publication across epochs, just as the live evaluator does.
+            first = checkpoints.setdefault(
+                version, (step, running_positions, (gpu_seconds + active) / _SECONDS_PER_HOUR)
             )
+            if first[0] != step:
+                raise ValueError(f"conflicting learner_step for checkpoint {version}")
         last_ts = ts
 
     totals = {

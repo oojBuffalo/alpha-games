@@ -45,14 +45,15 @@ from __future__ import annotations
 
 import fcntl
 import hashlib
+import io
 import json
 import math
 import os
 import time
 import uuid
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -579,77 +580,50 @@ def records_to_match(
 # ---------------------------------------------------------------------------------
 
 
-def _read_valid_lines(path: Path) -> tuple[list[str], int]:
-    """Return every whole, parseable JSON line in ``path``, and the bytes they span.
+def _read_valid_lines(path: Path) -> tuple[list[dict[str, Any]], int]:
+    with path.open("rb") as fh:
+        return _decode_valid_lines(path, fh)
 
-    Only a missing trailing ``b"\\n"`` marks a line as an absent, crash-torn tail --
-    and, because plain binary file iteration always splits on ``b"\\n"`` and keeps
-    the terminator, that can only ever be true of the *last* line iteration yields;
-    every earlier line is guaranteed newline-terminated. A newline-terminated line
-    that still fails to decode as UTF-8 or parse as JSON is therefore never treated
-    as an absent tail -- it is real corruption (bit rot, a bug, a stray second
-    writer), and this raises :class:`CorruptedCellError` loudly rather than
-    silently discarding it and everything durably written after it. Bytes beyond
-    what the returned lines span are exactly the torn tail a resume must discard.
 
-    Args:
-        path: The cell file to scan.
+def _decode_valid_lines(path: Path, source: Iterable[bytes]) -> tuple[list[dict[str, Any]], int]:
+    """Decode the complete UTF-8 objects and return the byte offset after them.
 
-    Returns:
-        ``(lines, consumed_bytes)`` -- ``lines`` without their trailing newlines, in
-        file order; ``consumed_bytes`` the byte offset immediately after the last
-        whole line (equals the file size iff there is no torn tail).
-
-    Raises:
-        CorruptedCellError: If a newline-terminated line fails to decode/parse.
+    A writer may discard an unterminated final fragment on restart. A bad
+    complete line must stop recovery before truncation, even if the file
+    also has a torn tail. Keep the decoded objects for schema validation
+    so the same bytes cannot be interpreted differently on a second read.
     """
-    lines: list[str] = []
+    lines: list[dict[str, Any]] = []
     consumed = 0
-    with open(path, "rb") as fh:
-        for raw_line in fh:
-            if not raw_line.endswith(b"\n"):
-                # Only the file's final line can land here (see docstring) -- a
-                # genuine crash-torn partial write, correctly treated as absent.
-                break
-            try:
-                text = raw_line.decode("utf-8")
-                json.loads(text)
-            except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-                raise CorruptedCellError(
-                    f"{path}: line {len(lines) + 1} is newline-terminated (not a "
-                    f"crash-torn tail) but failed to decode/parse -- refusing to "
-                    f"silently truncate it and every line after it: {exc}"
-                ) from exc
-            lines.append(text[:-1])
-            consumed += len(raw_line)
+    for number, raw_line in enumerate(source, start=1):
+        if not raw_line.endswith(b"\n"):
+            break
+        try:
+            record = loads_unique(raw_line.decode("utf-8"))
+            if not isinstance(record, dict):
+                raise ValueError("expected a JSON object")
+        except (ValueError, RecursionError) as exc:
+            raise CorruptedCellError(
+                f"{path}: line {number} is complete but invalid: {exc}"
+            ) from exc
+        lines.append(record)
+        consumed += len(raw_line)
     return lines, consumed
 
 
-def _decode_pairs(path: Path, lines: Sequence[str]) -> list[PairRecord]:
+def _decode_pairs(path: Path, lines: Sequence[dict[str, Any]]) -> list[PairRecord]:
     """Identify the bad line without losing the rest of the durable pair log."""
     records = []
     for number, line in enumerate(lines, start=2):  # The cell header is line 1.
         try:
-            records.append(PairRecord.from_dict(json.loads(line)))
+            records.append(PairRecord.from_dict(line))
         except (CorruptedCellError, KeyError, TypeError, ValueError) as exc:
             raise CorruptedCellError(f"{path}:{number}: {exc}") from exc
     return records
 
 
-def _truncate_torn_tail(path: Path) -> list[str]:
-    """Discard a crash-torn trailing partial line from ``path``, in place.
-
-    Args:
-        path: The cell file to recover.
-
-    Returns:
-        The file's whole lines (header included), post-truncation.
-
-    Raises:
-        CorruptedCellError: If a newline-terminated line in ``path`` fails to
-            decode/parse -- real corruption, never truncated away (see
-            :func:`_read_valid_lines`).
-    """
+def _truncate_torn_tail(path: Path) -> list[dict[str, Any]]:
+    """Discard only the partial tail after all complete records decode."""
     lines, consumed = _read_valid_lines(path)
     if path.stat().st_size != consumed:
         with open(path, "r+b") as fh:
@@ -871,7 +845,7 @@ def _open_cell_for_resume(path: Path, expected_header: CellHeader) -> int:
     lines = _truncate_torn_tail(path)
     if not lines:
         raise ValueError(f"cell file {path} has no header line")
-    stored_header = CellHeader.from_dict(json.loads(lines[0]))
+    stored_header = CellHeader.from_dict(lines[0])
     _assert_known_schema_version(stored_header.schema_version, context=f"cell file {path}")
     _assert_header_matches(stored_header, expected_header, path)
     records = _decode_pairs(path, lines[1:])
@@ -941,12 +915,16 @@ def read_cell(path: Path | str) -> tuple[CellHeader, list[PairRecord]]:
         CorruptedCellError: If a pair contains an invalid score or game record.
     """
     path = Path(path)
-    lines, consumed = _read_valid_lines(path)
-    if consumed != path.stat().st_size:
+    return _decode_cell(path, path.read_bytes())
+
+
+def _decode_cell(path: Path, data: bytes) -> tuple[CellHeader, list[PairRecord]]:
+    lines, consumed = _decode_valid_lines(path, io.BytesIO(data))
+    if consumed != len(data):
         raise CorruptedCellError(f"cell {path} has a torn tail; resume before reading/appending")
     if not lines:
         raise ValueError(f"cell file {path} is empty (no header line)")
-    header = CellHeader.from_dict(json.loads(lines[0]))
+    header = CellHeader.from_dict(lines[0])
     _assert_known_schema_version(header.schema_version, context=f"cell file {path}")
     records = _decode_pairs(path, lines[1:])
     _validate_records(header, records)
@@ -1199,6 +1177,16 @@ def is_cell_complete(run_dir: Path | str, cell_id: str) -> bool:
 
 
 @dataclass(frozen=True)
+class CellEvidence:
+    """Immutable inputs to the fit and eligibility check from one validated cell."""
+
+    cell_id: CellId
+    records: tuple[PairRecord, ...]
+    eval_sims: int | None
+    digest: str
+
+
+@dataclass(frozen=True)
 class EvalSnapshot:
     """One immutable analysis view of an eval run's manifest (design doc §9; P2.2).
 
@@ -1216,7 +1204,9 @@ class EvalSnapshot:
             time, independent of ``member_prefix`` contiguity (a later member's
             cells may be complete even if an earlier one has a hole; per-checkpoint
             live reporting reads this set directly).
-        evidence_cell_ids: Cells in the complete contiguous member prefix only.
+        evidence: Validated cells of the complete contiguous prefix, in sorted
+            cell-id order. Fits use these records without reopening any files.
+        evidence_cell_ids: IDs of those same cells.
         snapshot_fingerprint: sha256 over ``(schema_version, sorted prefix cell
             ids, each cell file's content hash, member_prefix)`` -- byte-stable
             while a writer appends to an incomplete cell (such cells are excluded by
@@ -1227,8 +1217,17 @@ class EvalSnapshot:
     run_dir: Path
     member_prefix: int
     completed_cell_ids: frozenset[str]
-    snapshot_fingerprint: str
-    evidence_cell_ids: frozenset[str]
+    evidence: tuple[CellEvidence, ...] = field(repr=False, compare=False)
+    snapshot_fingerprint: str = field(init=False)
+    evidence_cell_ids: frozenset[str] = field(init=False)
+
+    def __post_init__(self) -> None:
+        # A shorter plateau window must also have its own fingerprint.
+        hashes = {cell.cell_id.to_string(): cell.digest for cell in self.evidence}
+        object.__setattr__(self, "evidence_cell_ids", frozenset(hashes))
+        object.__setattr__(
+            self, "snapshot_fingerprint", evidence_fingerprint(self.member_prefix, hashes)
+        )
 
 
 def _compute_member_prefix(members: Mapping[str, Any], completed: frozenset[str]) -> int:
@@ -1336,15 +1335,25 @@ def load_snapshot(
     completed_ids = sorted(
         cid for cid, entry in cells.items() if entry["status"] == _STATUS_COMPLETE
     )
+    completed_frozen = frozenset(completed_ids)
+    member_prefix = _compute_member_prefix(members, completed_frozen)
+    evidence_ids = {
+        cid
+        for version in range(1, member_prefix + 1)
+        for cid in members[str(version)]["required_cells"]
+    }
+    evidence = []
     cell_hashes: dict[str, str] = {}
     cell_headers: dict[str, CellHeader] = {}
     for cid in completed_ids:
         path = cell_path(run_dir, cid)
-        if not path.exists():
+        try:
+            data = path.read_bytes()
+        except FileNotFoundError as exc:
             raise ManifestError(
                 f"manifest marks cell {cid} complete but its file is missing: {path}"
-            )
-        header, records = read_cell(path)
+            ) from exc
+        header, records = _decode_cell(path, data)
         if (
             header.protocol_version != PROTOCOL_VERSION
             or header.protocol_fingerprint != protocol_fingerprint()
@@ -1366,35 +1375,33 @@ def load_snapshot(
                 f"manifest marks cell {cid} complete but it has {len(records)} recorded pairs, "
                 f"not the pinned {expected_pairs}"
             )
-        cell_hashes[cid] = hashlib.sha256(path.read_bytes()).hexdigest()
+        cell_hashes[cid] = hashlib.sha256(data).hexdigest()
         cell_headers[cid] = header
+        if cid in evidence_ids:
+            evidence.append(
+                CellEvidence(
+                    header.cell_id,
+                    tuple(records),
+                    header.eval_config.get("eval_sims"),
+                    cell_hashes[cid],
+                )
+            )
 
     if validate is not None:
         validate(members, cell_headers, cell_hashes)
-    completed_frozen = frozenset(completed_ids)
-    member_prefix = _compute_member_prefix(members, completed_frozen)
-    evidence_ids = sorted(
-        {
-            cid
-            for version in range(1, member_prefix + 1)
-            for cid in members[str(version)]["required_cells"]
-        }
-    )
-    _assert_evidence_stamps_agree([cell_headers[cid] for cid in evidence_ids])
-    snapshot_fingerprint = evidence_fingerprint(
-        member_prefix, {cid: cell_hashes[cid] for cid in evidence_ids}
-    )
+    _assert_evidence_stamps_agree([cell_headers[cid] for cid in sorted(evidence_ids)])
     return EvalSnapshot(
         run_dir=run_dir,
         member_prefix=member_prefix,
         completed_cell_ids=completed_frozen,
-        snapshot_fingerprint=snapshot_fingerprint,
-        evidence_cell_ids=frozenset(evidence_ids),
+        evidence=tuple(evidence),
     )
 
 
 def iter_cells(snapshot: EvalSnapshot) -> Iterator[Path]:
-    """Yield only authoritative prefix cell paths in the snapshot, in sorted cell-id order.
+    """Yield paths for inspecting the prefix files currently on disk, in sorted cell-id order.
+
+    For analysis of the captured bytes use ``snapshot.evidence``.
 
     Args:
         snapshot: A snapshot from :func:`load_snapshot`.

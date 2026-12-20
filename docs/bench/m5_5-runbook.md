@@ -190,6 +190,88 @@ learner rate, lag readings and the independent A/B result. Unusable
 learner steps or nonfinite calculations likewise give `null` for
 the affected measurement.
 
+### Check a damaged scoring file
+
+A cell starts with a header and adds one line for each mirrored
+pair. Every complete line must be a JSON object with unique field
+names, including inside each game. A repeated score, seed or
+opening makes the line ambiguous even when both values agree.
+
+On a read error, keep the original file and use the reported line
+number to inspect a copy. Verify a backup against the run and
+checkpoint before restoring it. Never choose which repeated value
+should count. A writer can recover a partial last line left by an
+interrupted append after it verifies the complete lines.
+
+### Keep one set of scores throughout a report
+
+Read each completed cell once per snapshot. Check its header and
+pairs and compute the content hash from the same bytes. Retain
+the scores, agent identities and search budget of the contiguous
+prefix in sorted cell order. Use that evidence for the point fit,
+resampling, production checks and plateau windows. An earlier
+window uses only its own members and their hashes.
+
+Completed files must remain unchanged. A file restored or replaced
+while a report runs cannot contribute scores or settings under an
+older fingerprint. A new snapshot must still read and validate the
+files on disk. If previously published evidence has changed, preserve
+the files and follow the recovery procedure below.
+
+### Resume after a damaged report
+
+The watch can reuse a report when its evidence still matches, the
+shared curve and the archived copy named by the verdict agree, and
+the point results and publication status are consistent. Check the
+archived filename against the expected SHA-256 before opening it.
+If either copy still matches the published digest, the watch checks
+previously published cell bytes against that evidence before it
+can issue a replacement report.
+
+Keep the original files for diagnosis. A missing curve copy, a stale
+verdict or ambiguous fields in a report require a fresh report.
+Resume the watch to rebuild from verified records. Completed cells
+need no new games. A repeated field in the launch configuration,
+recorded configuration or schedule is an input error. Restore the
+verified original before relaunching.
+
+The reuse check compares the point estimates and the decision with
+the saved intervals. It cannot independently verify the bootstrap
+endpoints. To recompute those as well, run the full report.
+
+```sh
+python3 scripts/run_eval.py "$EVAL_CONFIG" --report
+```
+
+### Verify the GPU time behind a plateau reading
+
+`--plateau` reads the completed scores and the shared Elo curve. It
+checks the curve’s snapshot fingerprint and compares GPU time for
+each member with the run’s checkpoint markers. If a coordinate in
+the current window is missing, disagrees with the markers or moves
+backwards, the result is `insufficient_data`. A gap confined to the
+previous window prevents confirmation. Duplicate member versions
+in the curve and invalid numbers stop the read.
+
+A repeated publication in the learner log keeps the original time
+and position count. Conflicting learner steps, missing or invalid
+timestamps and segment boundaries outside the orchestrator logs
+are errors. Even an ordinary observation can affect the GPU time
+credited to a launch interrupted by a crash.
+
+Read `ci_equivalent` alongside `ci_narrow`. A narrow interval can
+still extend beyond the equivalence margin. Check `gpu_hours_span`
+for both windows. A missing span cannot satisfy the eight-hour rule.
+
+Preserve the original curve and metrics. Check the run directory
+and its learner and orchestrator logs before rebuilding the report.
+A fresh report can replace a stale curve. It cannot recreate lost
+markers. The following check writes nothing and takes no action.
+
+```sh
+python3 scripts/run_eval.py "$EVAL_CONFIG" --plateau
+```
+
 ### Recover a missing or invalid execution record
 
 The watch loop writes the schedule before playing the first pair.

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import re
 from collections.abc import Mapping
 from pathlib import Path
@@ -31,7 +32,8 @@ from core.eval_stats import (
     per_checkpoint_ci,
     replicate_deltas,
 )
-from core.eval_store import CellHeader, EvalSnapshot, eval_dir, iter_cells, load_snapshot, read_cell
+from core.eval_store import CellHeader, EvalSnapshot, eval_dir, load_snapshot
+from core.json_records import loads_unique
 from core.observability import reduce_run
 from core.replay_shard import _atomic_write, _atomic_write_json
 from core.run_identity import read_stored_config
@@ -100,15 +102,18 @@ def elo_curve(run_dir: Path | str, snapshot: EvalSnapshot) -> dict[str, Any]:
     return payload
 
 
-def _curve_payload(run_dir: Path | str, snapshot: EvalSnapshot) -> dict[str, Any]:
+def _curve_payload(
+    run_dir: Path | str, snapshot: EvalSnapshot, point_curve: list[tuple[int, float]] | None = None
+) -> dict[str, Any]:
     """Fit and join the §1 plot series without writing it (see :func:`elo_curve`)."""
     if Path(run_dir).resolve() != Path(snapshot.run_dir).resolve():
         raise ValueError("run_dir must identify the same run as snapshot.run_dir")
-    ratings = fit_snapshot_elo(snapshot)
+    if point_curve is None:
+        point_curve = checkpoint_elo(fit_snapshot_elo(snapshot))
     reduced = reduce_run(run_dir)
 
     rows: list[dict[str, Any]] = []
-    for model_version, elo in checkpoint_elo(ratings):
+    for model_version, elo in point_curve:
         coords = reduced.checkpoints.get(model_version)
         if coords is None:
             raise ValueError(
@@ -206,7 +211,7 @@ def require_recorded_eval_config(run_dir: Path | str) -> None:
 
 
 def published_eval_prefix(run_dir: Path) -> tuple[int, str] | None:
-    """Read an existing verdict and its immutable curve before reading the manifest.
+    """Read an existing verdict and verify its curve before reading the manifest.
 
     Matching the content-addressed curve distinguishes a known evidence
     prefix from a missing or broken report that the harness can regenerate.
@@ -215,7 +220,7 @@ def published_eval_prefix(run_dir: Path) -> tuple[int, str] | None:
     if not _has_watch_record(run_dir):
         return None
     try:
-        verdict = json.loads(verdict_path(run_dir).read_bytes())
+        verdict = loads_unique(verdict_path(run_dir).read_bytes())
         if not isinstance(verdict, dict):
             return None
         count = verdict.get("checkpoints_evaluated")
@@ -229,14 +234,18 @@ def published_eval_prefix(run_dir: Path) -> tuple[int, str] | None:
             or not re.fullmatch(r"[0-9a-f]{64}", evidence)
         ):
             return None
-        path = elo_curve_artifact_path(run_dir, digest)
-        content = path.read_bytes()
-        if (
-            verdict.get("elo_curve_artifact") != path.name
-            or hashlib.sha256(content).hexdigest() != digest
-        ):
+        # Either copy can still prove the published prefix. Report reuse
+        # is stricter and requires both copies and the correct filename.
+        for path in (elo_curve_artifact_path(run_dir, digest), elo_curve_path(run_dir)):
+            try:
+                content = path.read_bytes()
+            except FileNotFoundError:
+                continue
+            if hashlib.sha256(content).hexdigest() == digest:
+                break
+        else:
             return None
-        curve = json.loads(content)
+        curve = loads_unique(content)
         if (
             curve["snapshot_fingerprint"] == evidence
             and len(curve["rows"]) == count
@@ -428,18 +437,85 @@ def build_verdict(
         run_dir, eval_seed=eval_seed, production_schedule=production_schedule
     )
 
-    seed = bootstrap_seed(eval_seed_value)
+    payload, curve_blob = _report_contents(
+        snapshot,
+        k_target=k_target,
+        B=B,
+        seed=bootstrap_seed(eval_seed_value),
+        production_schedule=production_schedule,
+        bootstrap_workers=bootstrap_workers,
+    )
+    artifact = elo_curve_artifact_path(run_dir, payload["elo_curve_fingerprint"])
+    _write_blob(artifact, curve_blob)
+    _write_blob(elo_curve_path(run_dir), curve_blob)
+    _atomic_write_json(verdict_path(run_dir), payload)
+    return payload
+
+
+def _stored_interval(value: Any) -> tuple[float, float]:
+    if (
+        not isinstance(value, list)
+        or len(value) != 2
+        or not all(type(x) in (int, float) and math.isfinite(x) for x in value)
+        or value[0] > value[1]
+    ):
+        raise ValueError("invalid confidence interval")
+    return value[0], value[1]
+
+
+def report_matches_snapshot(
+    snapshot: EvalSnapshot,
+    verdict: dict[str, Any],
+    curve: bytes,
+    *,
+    B: int,
+    production_schedule: bool,
+) -> bool:
+    """Recompute point results and decisions, without writing or resampling."""
+    if verdict.get("evidence_fingerprint") != snapshot.snapshot_fingerprint:
+        return False
+    k_target = read_stored_config(snapshot.run_dir).run.training.checkpoint_count
+    try:
+        expected, blob = _report_contents(
+            snapshot,
+            k_target=k_target,
+            B=B,
+            seed=verdict["bootstrap_seed"],
+            production_schedule=production_schedule,
+            stored=verdict,
+        )
+        if blob != curve or _json_blob(expected) != _json_blob(verdict):
+            return False
+        # Derive the path only from bytes we computed. Never follow a stored filename.
+        path = elo_curve_artifact_path(snapshot.run_dir, expected["elo_curve_fingerprint"])
+        return path.read_bytes() == blob
+    except (FileNotFoundError, KeyError, TypeError, ValueError, OverflowError):
+        return False
+
+
+def _report_contents(
+    snapshot: EvalSnapshot,
+    *,
+    k_target: int,
+    B: int,
+    seed: int,
+    production_schedule: bool,
+    bootstrap_workers: int = 1,
+    stored: dict[str, Any] | None = None,
+) -> tuple[dict[str, Any], bytes]:
+    """Build the verdict and curve. Only the read-only check supplies saved intervals."""
+    run_dir = snapshot.run_dir
     point_ratings = fit_snapshot_elo(snapshot) if snapshot.member_prefix else {}
     point_curve = checkpoint_elo(point_ratings)
     production_identities = all(_production_identity(name) for name in point_ratings)
     production_cells = production_identities and all(
         (
-            _production_identity(header.candidate_identity)
-            and _production_identity(header.opponent_identity)
-            and header.eval_config.get("pairs_per_cell") == PAIRS_PER_CELL
-            and header.eval_config.get("eval_sims") == EVAL_SIMS
+            _production_identity(cell.cell_id.candidate_identity)
+            and _production_identity(cell.cell_id.opponent_id)
+            and len(cell.records) == PAIRS_PER_CELL
+            and cell.eval_sims == EVAL_SIMS
         )
-        for header, _ in (read_cell(path) for path in iter_cells(snapshot))
+        for cell in snapshot.evidence
     )
     checkpoints_evaluated = snapshot.member_prefix
     # The member prefix alone does not prove a rung-7 rating exists for every
@@ -451,17 +527,24 @@ def build_verdict(
     missing_rung7 = sorted(set(range(1, checkpoints_evaluated + 1)) - set(curve_versions))
     is_complete_k_set = checkpoints_evaluated == k_target and curve_versions == expected_versions
 
-    replicate_ratings = (
-        list(bootstrap_replicates(snapshot, seed, B, workers=bootstrap_workers))
-        if snapshot.member_prefix
-        else []
-    )
+    if stored is None:
+        replicates = (
+            list(bootstrap_replicates(snapshot, seed, B, workers=bootstrap_workers))
+            if snapshot.member_prefix
+            else []
+        )
+        intervals = per_checkpoint_ci(replicates, B) if snapshot.member_prefix else []
+    else:
+        # Check just the shape and ordering of the saved endpoints. Only a
+        # fresh bootstrap can independently verify the underlying quantiles.
+        intervals = [
+            (version, _stored_interval(row["ci"]))
+            for version, row in zip(curve_versions, stored["per_checkpoint"], strict=True)
+        ]
     elo_by_version = dict(point_curve)
     per_checkpoint_payload = [
         {"model_version": version, "elo": elo_by_version[version], "ci": [lower, upper]}
-        for version, (lower, upper) in (
-            per_checkpoint_ci(replicate_ratings, B) if snapshot.member_prefix else []
-        )
+        for version, (lower, upper) in intervals
     ]
 
     mk = mann_kendall([elo for _, elo in point_curve])
@@ -474,7 +557,11 @@ def build_verdict(
     }
 
     if is_complete_k_set:
-        delta_ci = order_statistic_ci(replicate_deltas(replicate_ratings), B)
+        delta_ci = (
+            order_statistic_ci(replicate_deltas(replicates), B)
+            if stored is None
+            else _stored_interval(stored["delta"]["ci"])
+        )
         delta_payload: dict[str, Any] | None = {
             "delta_hat": delta_hat(point_curve),
             "ci": [delta_ci[0], delta_ci[1]],
@@ -503,7 +590,7 @@ def build_verdict(
         )
 
     curve_payload = (
-        _curve_payload(run_dir, snapshot)
+        _curve_payload(run_dir, snapshot, point_curve)
         if snapshot.member_prefix
         else {"snapshot_fingerprint": snapshot.snapshot_fingerprint, "rows": []}
     )
@@ -514,8 +601,6 @@ def build_verdict(
     curve_blob = _json_blob(curve_payload)
     elo_curve_fingerprint = hashlib.sha256(curve_blob).hexdigest()
     curve_artifact = elo_curve_artifact_path(run_dir, elo_curve_fingerprint)
-    _write_blob(curve_artifact, curve_blob)
-    _write_blob(elo_curve_path(run_dir), curve_blob)
 
     payload: dict[str, Any] = {
         "authoritative": (
@@ -539,5 +624,4 @@ def build_verdict(
         "delta": delta_payload,
         "reason": reason,
     }
-    _atomic_write_json(verdict_path(run_dir), payload)
-    return payload
+    return payload, curve_blob
