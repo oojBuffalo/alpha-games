@@ -100,7 +100,7 @@ def _sweep_run(tmp_path, *, learner_time=1, end_time=401):
     from core.replay_shard import shard_filename, write_shard
     from core.run_identity import RunRecord, write_provenance
     from games.registry import build_game_factory
-    from tests.test_acceptance_checker import _game_records
+    from tests.test_acceptance_checker import _game_records, _write_checkpoints
 
     # Exercise the real writer, fingerprint and replay reader on small planes.
     cfg = bench.candidate_config(load_launch_config(bench.CONFIG), 8)
@@ -116,6 +116,7 @@ def _sweep_run(tmp_path, *, learner_time=1, end_time=401):
         ]
         path = tmp_path / "shards" / shard_filename("sweep-8", str(actor), 0)
         write_shard(path, game, records, run_id="sweep-8", actor_id=str(actor), seq=0)
+    _write_checkpoints(tmp_path / "checkpoints", (0,))
     write_provenance(tmp_path, cfg, RunRecord("sweep-8", "2026-01-01T00:00:00Z", {}))
     writer = EpochMetricsWriter(tmp_path, "orchestrator")
     writer.append(
@@ -376,4 +377,27 @@ def test_sweep_rejects_decreasing_times_within_one_actor(tmp_path):
         record["timestamp"] = 3
     path.write_text("".join(json.dumps(row) + "\n" for row in rows))
     with pytest.raises(ValueError, match="actor-2 games_completed record 2 at 3 precedes 4"):
+        bench.read_point(tmp_path, cfg)
+
+
+@pytest.mark.parametrize(
+    "field,offset,value,expected",
+    [
+        ("model_versions", 1, 1, "changed model_version"),
+        ("plies", 1, 0, "duplicate stored ply"),
+        ("plies", 9, 30, "outside the played game"),
+    ],
+)
+def test_sweep_checks_replay_identities_with_unchanged_totals(
+    tmp_path, field, offset, value, expected
+):
+    import numpy as np
+
+    cfg, _, _ = _sweep_run(tmp_path)
+    path = tmp_path / "shards/shard-sweep-8-0-0.npz"
+    with np.load(path, allow_pickle=False) as raw:
+        arrays = dict(raw)
+    arrays[field][offset] = value
+    np.savez(path, **arrays)
+    with pytest.raises(ValueError, match=expected):
         bench.read_point(tmp_path, cfg)

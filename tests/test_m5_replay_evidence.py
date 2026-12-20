@@ -141,6 +141,9 @@ def test_missing_or_misplaced_evidence_fails(tmp_path, retired, damage):
         pytest.param(lambda d: setitem(d["samples"][0], 0, 907), id="index"),
         pytest.param(lambda d: setitem(d["samples"][0], 1, 1), id="version"),
         pytest.param(lambda d: d["samples"].pop(), id="count"),
+        pytest.param(lambda d: setitem(d["samples"][0], 2, 99), id="ply"),
+        pytest.param(lambda d: d["samples"][0].pop(), id="missing-ply"),
+        pytest.param(lambda d: d.update(schema_version=3), id="unknown-version"),
         pytest.param(lambda d: d.update(fingerprint="0" * 64), id="fingerprint"),
         pytest.param(lambda d: d.update(schema_version=True), id="boolean-version"),
         pytest.param(lambda d: d.update(seq=False), id="boolean-sequence"),
@@ -304,3 +307,112 @@ def test_retry_keeps_recoverable_payload_if_existing_evidence_is_damaged(pending
         ReplayWindow(first.parent, TTT, capacity=72).rescan()
     assert first.read_bytes() == held
     assert json.loads(receipt.read_bytes()) == damaged
+
+
+def _replace_game(shards, index, versions, plies=(0, 1, 3)):
+    from dataclasses import replace
+
+    rows = _game_records("run", "0", index, [0, 1, 1], 0, TTT, plies=plies)
+    records = [replace(row, model_version=v) for row, v in zip(rows, versions, strict=True)]
+    path = shards / shard_filename("run", "0", index)
+    path.unlink()
+    write_shard(path, TTT, records, run_id="run", actor_id="0", seq=index)
+
+
+@pytest.mark.parametrize("spike", [False, True])
+@pytest.mark.parametrize(
+    "versions,plies,reason",
+    [
+        ((0, 1, 0), (0, 1, 3), "changed model_version"),
+        ((77,) * 3, (0, 1, 3), "unpublished"),
+        ((0,) * 3, (0, 1, 1), "duplicate stored ply"),
+        ((0,) * 3, (0, 2, 3), "missing full-budget opening"),
+        ((0,) * 3, (0, 1, 6), "outside the played game"),
+    ],
+)
+def test_m5_per_game_identities_survive_eviction(tmp_path, spike, versions, plies, reason):
+    cfg = make_run(tmp_path, production=not spike, spike=spike)
+    shards = tmp_path / "shards"
+    _replace_game(shards, 0, versions, plies)
+    for retired in (False, True):
+        if retired:
+            ReplayWindow(shards, TTT, capacity=12).rescan()
+            assert not (shards / shard_filename("run", "0", 0)).exists()
+        report = verify_acceptance(tmp_path, TTT, cfg, spike=spike)
+        assert not report.passed and reason in report.render(), report.render()
+
+
+def test_a_single_sample_is_not_a_successful_model_reload(tmp_path):
+    cfg = make_run(tmp_path, production=True, spike=False)
+    shards = tmp_path / "shards"
+    for index in range(11, 25):
+        _replace_game(shards, index, [0] * 3)
+    assert not verify_acceptance(tmp_path, TTT, cfg).passed
+    _replace_game(shards, 0, [0, 1, 0])
+    assert not verify_acceptance(tmp_path, TTT, cfg).passed
+    _replace_game(shards, 0, [1, 1, 1])
+    assert verify_acceptance(tmp_path, TTT, cfg).passed
+
+
+def test_a_negative_ply_cannot_be_accepted_or_retired(tmp_path):
+    from core.replay_window import ReplayManifestError
+
+    cfg = make_run(tmp_path)
+    shards = tmp_path / "shards"
+    _replace_game(shards, 0, [0] * 3, [-1, 1, 3])
+    report = verify_acceptance(tmp_path, TTT, cfg, spike=True)
+    assert not report.passed and "outside the played game" in report.render(), report.render()
+    with pytest.raises(ReplayManifestError, match="invalid sample identity"):
+        ReplayWindow(shards, TTT, capacity=12).rescan()
+    assert (shards / shard_filename("run", "0", 0)).exists()
+
+
+def _as_version_one(receipt, *, change=False):
+    """Recreate the old on-disk format, independent of the new writer."""
+    import hashlib
+
+    data = json.loads(receipt.read_bytes())
+    del data["sha256"]
+    data["schema_version"] = 1
+    data["samples"] = [row[:2] for row in data["samples"]]
+    if change:
+        data["samples"][1][1] = 1
+    raw = json.dumps(data, sort_keys=True, separators=(",", ":")).encode()
+    receipt.write_text(json.dumps(data | {"sha256": hashlib.sha256(raw).hexdigest()}))
+
+
+def test_legacy_eviction_keeps_only_the_proof_it_has(tmp_path):
+    cfg = make_run(tmp_path)
+    shards = tmp_path / "shards"
+    ReplayWindow(shards, TTT, capacity=12).rescan()
+    receipt = shards / "evicted/shard-run-0-0.npz.json"
+    _as_version_one(receipt)
+    original = receipt.read_bytes()
+    report = verify_acceptance(tmp_path, TTT, cfg, spike=True)
+    assert report.passed and "3 legacy samples without ply numbers" in report.render()
+    assert receipt.read_bytes() == original
+    _as_version_one(receipt, change=True)
+    report = verify_acceptance(tmp_path, TTT, cfg, spike=True)
+    assert not report.passed and "changed model_version" in report.render()
+
+
+def test_pending_legacy_unlink_keeps_the_ply_evidence(pending_delete):
+    cfg, first, receipt = pending_delete
+    _as_version_one(receipt)
+    ReplayWindow(first.parent, TTT, capacity=72).rescan()
+    saved = json.loads(receipt.read_bytes())
+    assert not first.exists() and saved["schema_version"] == 2
+    assert saved["samples"] == [[0, 0, 0], [0, 0, 1], [0, 0, 3]]
+    report = verify_acceptance(first.parent.parent, TTT, cfg, spike=True)
+    assert report.passed and "legacy" not in report.render()
+
+
+def test_conflicting_legacy_receipt_cannot_delete_the_payload(pending_delete):
+    from core.replay_window import ReplayManifestError
+
+    _, first, receipt = pending_delete
+    _as_version_one(receipt, change=True)
+    original = first.read_bytes(), receipt.read_bytes()
+    with pytest.raises(ReplayManifestError, match="differs from payload"):
+        ReplayWindow(first.parent, TTT, capacity=72).rescan()
+    assert (first.read_bytes(), receipt.read_bytes()) == original
