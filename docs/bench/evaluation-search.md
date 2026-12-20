@@ -326,3 +326,22 @@ and 720 to 22.03 minutes before reporting.
 Both exceed the measured 11.28-minute interval. Both paired
 training losses exceeded 5%. Keep M5.5 on hold. The projection
 does not measure publication lag.
+
+## Scanning a pending policy
+
+For wide replies, check the original FP32 view with NumPy before
+deferring a policy. Keep the scalar check through 64 entries to avoid
+setting up an array for the shortest replies. Both paths check every
+entry for finiteness on a valid policy. Neither path changes the
+logits, their order or how they are normalized.
+
+As before, normalize a policy containing any nonfinite value before
+backup. This distinguishes a legal negative-infinity mask from an
+invalid reply even if the node is never selected. Keep the existing
+root, uniform-prior and terminal paths.
+
+Check both sides of the cutoff, invalid values at the end of a wide
+reply and exact agreement on the [full search trees](#search-equivalence).
+Measure the scan alone and all 14 fixed-reply matchups in both orders
+at 512 simulations. The registered training and scoring trials stay
+on their original build.
