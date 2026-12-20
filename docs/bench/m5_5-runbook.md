@@ -228,6 +228,25 @@ endpoints. To recompute those as well, run the full report.
 python3 scripts/run_eval.py "$EVAL_CONFIG" --report
 ```
 
+### Verify the GPU time behind a plateau reading
+
+`--plateau` reads the completed scores and the shared Elo curve. It
+checks the curve’s snapshot fingerprint and compares GPU time for
+each member with the run’s checkpoint markers. If a coordinate in
+the current window is missing, disagrees with the markers or moves
+backwards, the result is `insufficient_data`. A gap confined to the
+previous window prevents confirmation. Duplicate member versions
+and invalid numbers stop the read.
+
+Preserve the original curve and metrics. Check the run directory
+and its learner and orchestrator logs before rebuilding the report.
+A fresh report can replace a stale curve. It cannot recreate lost
+markers. The following check writes nothing and takes no action.
+
+```sh
+python3 scripts/run_eval.py "$EVAL_CONFIG" --plateau
+```
+
 ### Recover a missing or invalid execution record
 
 The watch loop writes the schedule before playing the first pair.
