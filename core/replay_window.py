@@ -361,10 +361,10 @@ def _receipt_path(shard_dir: Path, entry: ShardEntry) -> Path:
     return shard_dir / "evicted" / (entry.shard_id + ".json")
 
 
-def _receipt(entry: ShardEntry, fingerprint: str, samples: list) -> dict:
-    """Bind the game indices and played versions to this exact shard and adapter."""
+def _receipt(entry: ShardEntry, fingerprint: str, samples: list, *, schema: int) -> dict:
+    """Bind sample identities to this exact shard and adapter."""
     payload = {
-        "schema_version": 1,
+        "schema_version": schema,
         "shard": entry.shard_id,
         "run_id": entry.run_id,
         "actor_id": entry.actor_id,
@@ -376,47 +376,68 @@ def _receipt(entry: ShardEntry, fingerprint: str, samples: list) -> dict:
     return {**payload, "sha256": hashlib.sha256(encoded).hexdigest()}
 
 
-def _record_eviction(shard_dir: Path, entry: ShardEntry, game: Game) -> None:
+def _record_eviction(
+    shard_dir: Path, entry: ShardEntry, game: Game, legacy: list[list[int]] | None = None
+) -> None:
     """Revalidate the payload before committing an eviction that permits unlink."""
     data = read_shard(shard_dir / entry.shard_id, game)
     entry.check_shard(data)
-    samples = [[r.game_id[2], r.model_version] for r in data.records]
-    if any(index < 0 or version < 0 for index, version in samples):
+    samples = [[r.game_id[2], r.model_version, r.ply] for r in data.records]
+    if any(min(row) < 0 for row in samples):
         raise ReplayManifestError(f"invalid sample identity in {entry.shard_id}")
-    receipt = _receipt(entry, fingerprint_digest(data.fingerprint), samples)
+    # A v1 receipt lacks plies. Only upgrade it from a matching payload.
+    if legacy is not None and legacy != [row[:2] for row in samples]:
+        raise ReplayManifestError(f"eviction evidence differs from payload in {entry.shard_id}")
+    receipt = _receipt(entry, fingerprint_digest(data.fingerprint), samples, schema=2)
     _atomic_write_json(_receipt_path(shard_dir, entry), receipt)
 
 
-def _read_eviction(shard_dir: Path, entry: ShardEntry, fingerprint: str) -> list[list[int]]:
+def _read_eviction(
+    shard_dir: Path, entry: ShardEntry, fingerprint: str
+) -> tuple[int, list[list[int]]]:
     """Validate the recorded identities against the evicted shard and game."""
     if entry.status != STATUS_EVICTED:
         raise ReplayManifestError(f"missing live shard {entry.shard_id}")
     path = _receipt_path(shard_dir, entry)
     receipt = json.loads(path.read_bytes())
-    samples = receipt.get("samples") if isinstance(receipt, dict) else None
+    if not isinstance(receipt, dict):
+        raise ReplayManifestError(f"inconsistent eviction evidence at {path}")
+    samples = receipt.get("samples")
+    schema = receipt.get("schema_version")
     if (
         not isinstance(samples, list)
-        or type(receipt.get("schema_version")) is not int
+        or type(schema) is not int
+        or schema not in (1, 2)
         or type(receipt.get("seq")) is not int
         or len(samples) != entry.num_positions
         or any(
             not isinstance(row, list)
-            or len(row) != 2
+            or len(row) != (2 if schema == 1 else 3)
             or any(type(v) is not int or v < 0 for v in row)
             for row in samples
         )
-        or receipt != _receipt(entry, fingerprint, samples)
+        or receipt != _receipt(entry, fingerprint, samples, schema=schema)
     ):
         raise ReplayManifestError(f"inconsistent eviction evidence at {path}")
-    return samples
+    return schema, samples
+
+
+def evicted_positions(
+    shard_dir: Path, entry: ShardEntry, fingerprint: str
+) -> Iterator[tuple[GameId, int, int | None]]:
+    """Only the original two-column receipts lack a stored ply number."""
+    schema, samples = _read_eviction(shard_dir, entry, fingerprint)
+    for row in samples:
+        game_id = entry.run_id, entry.actor_id, row[0]
+        yield game_id, row[1], row[2] if schema == 2 else None
 
 
 def evicted_samples(
     shard_dir: Path, entry: ShardEntry, fingerprint: str
 ) -> Iterator[tuple[GameId, int]]:
     """Read a missing shard's identities. The manifest alone cannot prove game IDs."""
-    for index, version in _read_eviction(shard_dir, entry, fingerprint):
-        yield (entry.run_id, entry.actor_id, index), version
+    for game_id, version, _ in evicted_positions(shard_dir, entry, fingerprint):
+        yield game_id, version
 
 
 def _read_shard_records_unchecked(path: Path, game: Game) -> tuple[SampleRecord, ...]:
@@ -625,9 +646,12 @@ class ReplayWindow:
             elif path.exists():
                 fingerprint = fingerprint_digest(build_fingerprint(self.game))
                 try:
-                    _read_eviction(self.shard_dir, entry, fingerprint)
+                    schema, samples = _read_eviction(self.shard_dir, entry, fingerprint)
                 except FileNotFoundError:
                     _record_eviction(self.shard_dir, entry, self.game)
+                else:
+                    if schema == 1:
+                        _record_eviction(self.shard_dir, entry, self.game, legacy=samples)
                 path.unlink(missing_ok=True)
             self._deleted_shard_ids.add(entry.shard_id)
             self._decoded_cache.pop(entry.shard_id, None)
