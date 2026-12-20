@@ -398,3 +398,29 @@ On CPython 3.12.10, all 564,000 ratings from the [three synthetic
 schedules](#full-synthetic-schedules-on-december-14) matched the
 original digests. The [CLI example with draws](#full-report-with-draws)
 reproduced the terminal output and all 449 files.
+
+## Reusing game counts in score comparisons
+
+After combining repeated matchups and adding the virtual draw, convert
+each game count to a float once when preparing the coordinate updates.
+Keep the exact integer counts during aggregation. The same count
+multiplies many expected win fractions during a fit. Python already
+converts the integer to a float for each of those multiplications.
+
+Compute the exponent with `other - rating` in place of
+`-(rating - other)`. For finite binary64 inputs, subtraction with
+rounding to nearest preserves the magnitude when the arguments swap.
+An exact tie can change the sign of zero. Both exponents give one
+when raising ten to that power. Preserve the subsequent division,
+power of ten, reciprocal, multiplication and ordered sum, including
+the comparison at equality. Leave the predictor and stopping rules
+fixed.
+
+Compare the new code with the [previous solver](https://github.com/oojBuffalo/alpha-games/commit/9dfef39f749bfe33ea802f7d39ef201bea9cc253)
+on the same 30-member rehearsal. Run the complete report twice per
+build with one process and twice with three, reversing build order.
+Require matching bits for all 188,000 ratings in each run. Check
+every file against the original 4,490 digests. Repeat the coordinate
+and graph comparisons on each supported test interpreter. Include
+ties, repeated and reversed matchups and counts near the boundary
+of exact integer representation in binary64.
