@@ -189,14 +189,38 @@ def _descending_ids(index: int, group: int) -> tuple[int, ...]:
     return tuple(actions)
 
 
-def _action_ids(mask: int) -> list[int]:
-    """List set bits in ascending order, skipping empty blocks."""
+_REGION_BLOCKS = 16
+_REGION_BITS = _REGION_BLOCKS * _BLOCK_BITS
+
+
+def _descending_blocks(mask: int, first_block: int) -> list[int]:
+    """Expand a mask relative to the start of an aligned region."""
     actions = []
     while mask:
         index = (mask.bit_length() - 1) // _BLOCK_BITS
         start, earlier, _ = _action_block(index)
-        actions.extend(_descending_ids(index, mask >> start))
+        actions.extend(_descending_ids(first_block + index, mask >> start))
         mask &= earlier
+    return actions
+
+
+@lru_cache(maxsize=128)
+def _descending_region(first_block: int, bits: int) -> tuple[int, ...]:
+    """Adjacent leaves often keep the same pattern across several blocks."""
+    return tuple(_descending_blocks(bits, first_block))
+
+
+def _action_ids(mask: int) -> list[int]:
+    """List set bits in ascending order, skipping empty regions and blocks."""
+    if mask.bit_length() <= _REGION_BITS:
+        actions = _descending_blocks(mask, 0)
+    else:
+        actions = []
+        while mask:
+            first = (mask.bit_length() - 1) // _REGION_BITS * _REGION_BLOCKS
+            start, earlier, _ = _action_block(first)
+            actions.extend(_descending_region(first, mask >> start))
+            mask &= earlier
     actions.reverse()
     return actions
 

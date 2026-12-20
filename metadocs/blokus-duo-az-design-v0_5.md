@@ -256,6 +256,15 @@ cached sequences immutable and the returned lists independent. Check
 eviction and memory as well as the [search and game comparisons](../docs/bench/blokus-legality.md#decoding-repeated-groups-of-moves).
 This leaves the game, training and evaluation settings unchanged.
 
+To reduce repeated work across neighboring leaves, a worker may
+also reuse the descending IDs of 16 consecutive blocks at a time.
+Identify each aligned region by its first block index and all 4,096
+bits. Retain at most 128 such immutable expansions per process.
+Keep a mask that fits in the first region on the original path.
+The caller still computes the whole legal mask and receives a fresh
+ascending list. Measure the [additional space and cost](../docs/bench/blokus-legality.md#reusing-runs-of-legal-moves)
+separately from the 256-bit blocks.
+
 **Search after a uniform playout.** Once an instance has used the
 rollout placement index, it may apply the same placement effects to
 ordinary moves. Retain at most 256 positions per instance. Use both
