@@ -59,7 +59,7 @@ For this example those prefixes are `taskset -c 0-7` and `taskset -c 8-11`.
 
 The launch records the actual evaluator CPU IDs in `eval/execution.json`.
 A difference, including a missing set on only one side, disqualifies
-the comparison under observation rule v8. The evaluator cannot observe
+the comparison under observation rule v9. The evaluator cannot observe
 a separately launched trainer's CPU assignment. Keep the production
 training command with the trial evidence. A passing comparison and a
 sustainable evaluation rate are still required before starting M5.5.
@@ -159,6 +159,22 @@ Retry both arms in a new directory, increasing `--bench-pairs` if
 coverage was short. Never repeat a valid breach to replace it with a
 better result. For a subsequent execution, reuse the original seed,
 never a resumed copy.
+
+### Check the publication record
+
+Use the learner's `checkpoint_published` records for both sizing and
+lag. An actor's log cannot fill a missing learner event. A repeated
+JSON field invalidates the whole line, including a grouped write.
+The live monitor can pick up a later valid event. Offline reduction
+rejects a damaged log instead of publishing an ambiguous Elo curve.
+
+Check `invalid_lag_samples` in `eval/liveness.json`. It counts complete
+lines in `eval/liveness.jsonl` that the reader could not use. The
+monitor keeps these lines and continues sampling. A nonzero count
+prevents a pass even if the harness catches up. Two verified adjacent
+lags above four still establish a breach. Keep the original files for
+diagnosis. Only the writer can discard an unterminated final fragment
+on restart.
 
 ### Recover a missing or invalid execution record
 
