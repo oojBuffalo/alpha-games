@@ -35,9 +35,11 @@ def matches_from_pairs(name_a: str, name_b: str, pairs: Sequence[PairResult]) ->
     return [(name_a, name_b, sum(p.score_a for p in pairs), 2 * len(pairs))]
 
 
-def _expected(delta: float) -> float:
-    """Expected score of the higher-rated side at Elo difference ``delta``."""
-    return 1.0 / (1.0 + 10.0 ** (-delta / 400.0))
+def _expected_score(rating: float, opponents: list[tuple[float, int]]) -> float:
+    """Evaluate the original ordered score for every bracket comparison."""
+    # Multiply after the reciprocal. Dividing the game count directly can
+    # round differently. Keep Python's sum and the original matchup order.
+    return sum([n * (1.0 / (1.0 + 10.0 ** (-(rating - other) / 400.0))) for other, n in opponents])
 
 
 _BISECTIONS = 80
@@ -47,33 +49,36 @@ _ELO_SCALE = 400.0 / math.log(10.0)
 def _predict_rating(
     current: float, actual: float, opponents: list[tuple[float, int]], lo: float, hi: float
 ) -> float:
-    """Use up to five Newton steps to guess where bisection will go."""
+    """Guess where the rounded expected score first reaches the target."""
+    # A tie belongs on the high side. Aim half a spacing below actual,
+    # using the smaller gap below a power of two. The guess is advisory.
+    offset = (actual - math.nextafter(actual, -math.inf)) * 0.5
     for _ in range(5):
-        expected = slope = 0.0
+        residual = [-actual]
+        slope = 0.0
         for other, games in opponents:
-            p = _expected(current - other)
-            expected += games * p
-            slope += games * p * (1.0 - p)
+            # The faster exponential is only for the prediction. Every
+            # decision about the bracket uses _expected_score.
+            p = 1.0 / (1.0 + math.exp((other - current) / _ELO_SCALE))
+            points = games * p
+            residual.append(points)
+            slope += points * (1.0 - p)
         if not slope:
             break
-        # The derivative of expected score is slope / _ELO_SCALE.
-        step = (actual - expected) * _ELO_SCALE / slope
-        if not lo < current + step < hi:
+        # Include the target in the sum to retain small differences on
+        # interpreters with compensated summation.
+        step = -(sum(residual) + offset) * _ELO_SCALE / slope
+        candidate = current + step
+        if not lo < candidate < hi:
             break
-        current += step
-        if abs(step) < 1e-7:
+        current = candidate
+        if abs(step) < 1e-6:
             break
     return current
 
 
 def _coordinate_rating(current: float, actual: float, opponents: list[tuple[float, int]]) -> float:
     """Find the same final midpoint as 80 bisections of the original bracket."""
-
-    def expected_at(r: float) -> float:
-        # Keep sum's float handling and matchup order. A short list avoids
-        # suspending a generator for every opponent at every probe.
-        return sum([n * _expected(r - other) for other, n in opponents])
-
     lo, hi = current - 800.0, current + 800.0
     guess = _predict_rating(current, actual, opponents, lo, hi)
 
@@ -81,14 +86,14 @@ def _coordinate_rating(current: float, actual: float, opponents: list[tuple[floa
     # crossing. Walk toward it, doubling the distance on each miss. Keep
     # only a bracket verified on BOTH sides by the original comparison.
     found = False
-    if abs(current) <= 8192 and 2 <= abs(guess) <= 8192 and lo < guess < hi:
-        below = expected_at(guess) < actual
+    if abs(current) <= 8192 and 0.25 <= abs(guess) <= 8192 and lo < guess < hi:
+        below = _expected_score(guess, opponents) < actual
         step = math.ulp(guess) if below else -math.ulp(guess)
-        for _ in range(7):
+        for _ in range(10):
             other = guess + step
             if not lo < other < hi:
                 break
-            if (expected_at(other) < actual) != below:
+            if (_expected_score(other, opponents) < actual) != below:
                 lo, hi = (guess, other) if below else (other, guess)
                 found = True
                 break
@@ -100,9 +105,9 @@ def _coordinate_rating(current: float, actual: float, opponents: list[tuple[floa
     # the original can run out of iterations first. Keep its whole path
     # there, on a missed prediction, and when the bracket needs expansion.
     if not found:
-        while expected_at(lo) > actual:
+        while _expected_score(lo, opponents) > actual:
             lo -= 800.0
-        while expected_at(hi) < actual:
+        while _expected_score(hi, opponents) < actual:
             hi += 800.0
 
     for _ in range(_BISECTIONS):
@@ -110,7 +115,7 @@ def _coordinate_rating(current: float, actual: float, opponents: list[tuple[floa
         if mid == lo or mid == hi:
             # Either update gives the same midpoint from here on.
             break
-        if expected_at(mid) < actual:
+        if _expected_score(mid, opponents) < actual:
             lo = mid
         else:
             hi = mid

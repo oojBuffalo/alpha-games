@@ -71,26 +71,64 @@ def test_fit_preserves_the_complete_ascent_with_duplicate_and_reversed_matchups(
             }
 
 
-def test_verified_prediction_saves_expected_score_calls(monkeypatch):
-    calls = 0
-    original = elo._expected
+class _CountingList(list):
+    """Count sweeps through an opponent list, including the prediction."""
 
-    def counted(delta):
-        nonlocal calls
-        calls += 1
-        return original(delta)
+    passes = 0
 
-    monkeypatch.setattr(elo, "_expected", counted)
-    args = 100.0, 30.5, [(0.0, 49)]
-    assert elo._coordinate_rating(*args).hex() == _reference(*args).hex()
-    assert 0 < calls < 40
+    def __iter__(self):
+        self.passes += 1
+        return super().__iter__()
+
+
+@pytest.mark.parametrize("rating", [-1.25, -0.5, 0.5, 1.25])
+def test_small_verified_crossing_avoids_the_full_bracket(rating):
+    opponents = [(rating, 49)]
+    expected = _reference(0.0, 24.5, opponents)
+    measured = _CountingList(opponents)
+    observed = elo._coordinate_rating(0.0, 24.5, measured)
+    assert observed.hex() == expected.hex()
+    assert measured.passes < 30
+
+
+@pytest.mark.parametrize("distance", [-1024, -512, -128, 128, 512, 1024])
+def test_distant_prediction_is_checked_on_both_sides(monkeypatch, distance):
+    args = 110.0, 33.5, [(200.0, 49)]
+    reference = _reference(*args)
+    guess = reference + distance * math.ulp(reference)
+    monkeypatch.setattr(elo, "_predict_rating", lambda *args: guess)
+    measured = _CountingList(args[2])
+    assert elo._coordinate_rating(args[0], args[1], measured).hex() == reference.hex()
+    # Within the ten-probe walk the solver can avoid the original bracket.
+    # A farther prediction still has to reproduce all the original bits.
+    if abs(distance) <= 512:
+        assert measured.passes <= 20
+
+
+def test_predictor_preserves_ordered_rounding_on_a_wide_ladder():
+    # Each unanchored fixed opponent sees all 90 checkpoint forms in the full fit.
+    rng = random.Random(271828)
+    for count in (4, 8, 33, 90):
+        opponents = [(rng.uniform(-400, 1800), 49) for _ in range(count)]
+        for current in (0.0, -300.0, 800.0):
+            for score in (0.5, 2.0, 128.0, 24.5 * count, 49.0 * count - 0.5):
+                args = current, score, opponents
+                assert elo._coordinate_rating(*args).hex() == _reference(*args).hex()
+
+
+def test_verified_prediction_saves_expected_score_calls():
+    opponents = _CountingList([(0.0, 49)])
+    expected = _reference(100.0, 30.5, list(opponents))
+    opponents.passes = 0
+    assert elo._coordinate_rating(100.0, 30.5, opponents).hex() == expected.hex()
+    assert 0 < opponents.passes < 40
 
 
 def test_crossing_at_limits_and_power_of_two_boundaries():
     # Near zero the 80th midpoint can differ from the adjacent-float limit.
     # Exercise both sides of the shortcut's range and the spacing change at
     # a power of two, including cases where the initial bracket must grow.
-    for base in (0.0, 1e-22, 2.0, 128.0, 8192.0, 10_000.0):
+    for base in (0.0, 1e-22, 0.125, 0.25, 0.5, 1.0, 2.0, 128.0, 8192.0, 10_000.0):
         for target in (base, math.nextafter(base, -math.inf), math.nextafter(base, math.inf)):
             for sign in (-1, 1):
                 opponents = [(sign * target, 49)]
@@ -104,20 +142,20 @@ def test_verified_adjacent_scores_need_only_two_comparisons(monkeypatch, directi
     args = 110.0, 33.5, [(200.0, 49)]
     expected = _reference(*args)
     probed = []
-    original = elo._expected
+    original = elo._expected_score
 
-    def record(delta):
-        probed.append(delta)
-        return original(delta)
+    def record(rating, opponents):
+        probed.append(rating)
+        return original(rating, opponents)
 
     # Start on either of the two floats bounding the true score crossing.
     lower = upper = expected
-    if 49 * original(expected - 200.0) < args[1]:
+    if original(expected, args[2]) < args[1]:
         upper = math.nextafter(expected, math.inf)
     else:
         lower = math.nextafter(expected, -math.inf)
     guess = lower if direction < 0 else upper
     monkeypatch.setattr(elo, "_predict_rating", lambda *args: guess)
-    monkeypatch.setattr(elo, "_expected", record)
+    monkeypatch.setattr(elo, "_expected_score", record)
     assert elo._coordinate_rating(*args).hex() == expected.hex()
-    assert sorted(probed) == [lower - 200.0, upper - 200.0]
+    assert sorted(probed) == [lower, upper]
