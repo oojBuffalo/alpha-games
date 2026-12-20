@@ -336,5 +336,65 @@ expansion and tied scores. Compare complete fits and forced early
 stops in the same interpreter. Replay all three
 [synthetic schedules](#reproduce-one-scenario) on CPython 3.12
 and check the draw-heavy CLI example separately. This tests
-reporting cost and accuracy. It cannot establish scoring capacity during
-training.
+reporting cost and accuracy. It cannot establish scoring capacity
+during training.
+
+### Full report results
+
+On an Apple M3 Pro with CPython 3.12.10, the [updated predictor](https://github.com/oojBuffalo/alpha-games/commit/17fcd069bd98bd795b811033737212d4ec10d868)
+saved about a third of the time to publish the report. The
+[measurements](elo-prediction.json) list the eight runs in order.
+
+| Processes | Previous runs (s) | Updated runs (s) | Previous mean (s) | Updated mean (s) | Time saved |
+| ---: | --- | --- | ---: | ---: | ---: |
+| 1 | 141.36, 140.99 | 92.71, 92.41 | 141.17 | 92.56 | 34.43% |
+| 3 | 50.93, 50.91 | 34.02, 33.72 | 50.92 | 33.87 | 33.49% |
+
+All eight runs reproduced every rating in order and left all 4,490
+files byte-identical to the control, including the curve and verdict.
+On a shorter report with 39 replicates, the checker detected a
+change to the next representable rating in the point estimate and
+in the first, middle and last replicates. It also caught a swap
+of the first two replicates.
+
+The rehearsal contains 10,512 mirrored pairs on Micro-Blokus at
+S = 4. Its verdict remains non-authoritative. Two measurements per
+setting on the Mac cannot predict the report time while sharing
+the RTX host with training.
+
+### Fewer score calculations
+
+We separately counted visits to opponent entries for the point fit
+and first 48 resamples on CPython 3.12.10. Both solvers made 380,556
+coordinate updates. Each visit computes one opponent's contribution
+to the score.
+
+| Work over 49 fits | Previous | Updated |
+| --- | ---: | ---: |
+| Contributions in score comparisons | 16,945,870 | 10,082,925 |
+| Contributions in predictions | 6,290,918 | 5,760,165 |
+| Updates needing just two comparisons | 102,654 | 197,023 |
+| Updates needing at least 50 comparisons | 6,450 | 355 |
+
+The new predictor reduced contributions in comparisons by 40.50%
+and total contributions by 31.82%. The two kinds of contribution
+have different costs. The timing runs above exclude this counting.
+
+### Accuracy checks
+
+We compared both solvers with the original 80 bisections on
+CPython 3.11.12, 3.12.10, 3.13.5 and 3.14.0. Each interpreter
+gave exact matches on 134,160 coordinates and 1,512 forced
+predictions at and near boundary values. The first set includes
+85,525 results more than 800 points from the current rating.
+
+We also tested both solvers on 128 connected graphs with 3 to 24
+agents, two starting conditions and sweep limits of 1, 6 and 10,000.
+All 8,640 ratings matched across the 768 fits. The 49 rehearsal fits
+matched as well. Compare results within one interpreter. Python 3.11
+gave different rating bytes from Python 3.12 on both solvers.
+
+On CPython 3.12.10, all 564,000 ratings from the [three synthetic
+schedules](#full-synthetic-schedules-on-december-14) matched the
+original digests. The [CLI example with draws](#full-report-with-draws)
+reproduced the terminal output and all 449 files.
