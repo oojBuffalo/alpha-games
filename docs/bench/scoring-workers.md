@@ -314,6 +314,65 @@ the same CPUs. Match the 42-pair trace before timing the full
 the owner only once. Compare both orders before interpreting a rate
 change. Keep this experiment outside the installed evaluator.
 
+### Let other games run during a UCT search
+
+A UCT turn makes no inference requests. A single thread playing that
+turn can leave completed transfers unread and other games waiting.
+Compare the process above with a second version that pauses a UCT
+search after every four completed simulations. Pause only after
+backup and never after the final simulation. Retain that search's
+tree, random state and remaining budget.
+
+Put paused searches at the end of a separate queue. After launching a
+transfer, resume one of them for up to four more simulations. When
+there is no ready game or outstanding inference work, resume another
+paused search. Apply the same 24-pair limit. Include the cost of
+switching games. Check for unfinished searches at shutdown.
+
+The Mac comparison reproduced all 304 PUCT trees, 98 UCT trees and
+the final RNG states. The 24-lane test preserved the order of requests,
+replies and root decisions within each pair and returned the same
+14 records. We also checked this scheduling change with the local mask
+operations and grouped UCT scores. All 134,198 request and reply pairs
+and all 14 results still matched.
+
+On the RTX 4060 Ti use the same 42-pair check, then time 140 pairs in
+both orders against the installed workers and the uninterrupted
+single-thread version. Compare the native mask prototype separately
+after its x86-64 checks. For every version report play time, total
+elapsed time and CPU time, including the process serving the models.
+
+### How much work can fit in groups of eight
+
+The short trace has six pairs against historical checkpoints. No
+historical checkpoint can fill a group of eight with only three
+pairs. Check whether changing the order of work could help at the
+full sample size before spending GPU time on more scheduling changes.
+
+On the Mac, play all 24 mirrored pairs in each of the 14 matchups
+with the fixed replies above. Record the requested member, number
+of legal actions and time spent in the game between requests. Keep
+the initial and final work, including pairs with few requests.
+Replay the same games with the pauses during UCT and compare every
+request, reply and final record by pair. Use the first 3, first 10
+and all 24 pairs per matchup.
+
+Compare the current ordering with a version that keeps a partial
+group waiting while a full one is available. Limit the number of
+times a waiting model can be passed over. Compare 24 lanes with 48
+to test whether more simultaneous games can help. Keep at most
+two submitted groups and one outstanding request per game.
+Check that every request runs once on its own model and all games
+finish. Measure the fraction of requests in full groups, the number
+of padded rows and the work left when fewer than eight games remain.
+
+Use the [two-slot timings](training-interference.md#time-per-gpu-call)
+only to estimate GPU work. Separate requests above the legal-ID
+limit. Do not count a partial group as eight useful evaluations or
+convert a model of device time into a measured scoring rate.
+A change to the installed scheduler still needs complete games on
+the target GPU and the training tests above.
+
 ## Test build and restore
 
 On the [tested code](https://github.com/oojBuffalo/alpha-games/commit/cb1534b125031452c4c20f1ddf6dacb39dd1f5f9)
