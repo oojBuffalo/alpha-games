@@ -236,7 +236,17 @@ each member with the run’s checkpoint markers. If a coordinate in
 the current window is missing, disagrees with the markers or moves
 backwards, the result is `insufficient_data`. A gap confined to the
 previous window prevents confirmation. Duplicate member versions
-and invalid numbers stop the read.
+in the curve and invalid numbers stop the read.
+
+A repeated publication in the learner log keeps the original time
+and position count. Conflicting learner steps, missing or invalid
+timestamps and segment boundaries outside the orchestrator logs
+are errors. Even an ordinary observation can affect the GPU time
+credited to a launch interrupted by a crash.
+
+Read `ci_equivalent` alongside `ci_narrow`. A narrow interval can
+still extend beyond the equivalence margin. Check `gpu_hours_span`
+for both windows. A missing span cannot satisfy the eight-hour rule.
 
 Preserve the original curve and metrics. Check the run directory
 and its learner and orchestrator logs before rebuilding the report.
