@@ -424,3 +424,44 @@ every file against the original 4,490 digests. Repeat the coordinate
 and graph comparisons on each supported test interpreter. Include
 ties, repeated and reversed matchups and counts near the boundary
 of exact integer representation in binary64.
+
+### Report times with prepared game counts
+
+The [eight calls](elo-weights.json) used the same 30-member
+Micro-Blokus rehearsal on the Apple M3 Pro with CPython 3.12.10.
+Each call timed the complete report under the lock, including
+1,999 bootstrap replicates. The pairs were already on disk.
+The [updated build](https://github.com/oojBuffalo/alpha-games/commit/11fc6420f309cd6ca667139116d1d83785e002aa)
+kept the predictor from the preceding comparison.
+
+| Order | Build | Processes | Elapsed seconds |
+| ---: | --- | ---: | ---: |
+| 1 | Previous | 1 | 93.80 |
+| 2 | Updated | 1 | 83.80 |
+| 3 | Updated | 3 | 32.42 |
+| 4 | Previous | 3 | 36.31 |
+| 5 | Previous | 3 | 35.36 |
+| 6 | Updated | 3 | 31.43 |
+| 7 | Updated | 1 | 85.65 |
+| 8 | Previous | 1 | 93.49 |
+
+| Processes | Previous mean | Updated mean | Time saved |
+| ---: | ---: | ---: | ---: |
+| 1 | 93.64 s | 84.73 s | 9.52% |
+| 3 | 35.83 s | 31.93 s | 10.91% |
+
+All eight calls reproduced the same 188,000 binary64 ratings in
+order. Each copy matched the original 4,490 file digests after the
+call. We checked each measurement against its solver and driver
+and rejected 138 altered sets of records. These timings exclude
+game search. This four-simulation fixture cannot establish how fast
+a training checkpoint can be evaluated on the GPU.
+
+Both solvers matched the 80-bisection reference on each interpreter
+in the [accuracy checks](#accuracy-checks). In addition to the
+134,160 coordinates and 1,512 forced estimates, we checked 2,394
+cases with game counts within nine of powers of two from 2^43
+through 2^63. The 768 graph fits and the first 49 rehearsal fits
+matched within each interpreter. On CPython 3.12.10 the three
+synthetic schedules matched the original 564,000 ratings, and
+the CLI with draws reproduced all 449 files and its terminal output.
