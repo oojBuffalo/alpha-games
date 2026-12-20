@@ -150,8 +150,13 @@ from core.eval_store import (
 )
 from core.game import Game
 from core.mcts import Evaluator
-from core.metrics import _EPOCH_PATTERN, list_procs, metrics_dir, parse_metrics_line
-from core.observability import CHECKPOINT_PUBLISHED_KIND, KIND_DELTA, SERIES_GAMES_COMPLETED
+from core.metrics import _EPOCH_PATTERN, list_procs, metrics_dir, parse_metrics_line, unique_fields
+from core.observability import (
+    CHECKPOINT_PUBLISHED_KIND,
+    KIND_DELTA,
+    SERIES_GAMES_COMPLETED,
+    publication_identity,
+)
 from core.replay_shard import _atomic_write_json
 from core.run_identity import (
     compute_document_hash,
@@ -1520,15 +1525,10 @@ def read_liveness_evidence(path: Path | str, *, optional: bool = False) -> dict[
             return None
         raise ValueError(f"cannot read {path.name}: {exc}") from exc
 
-    def unique_fields(pairs):
-        result = {}
-        for key, value in pairs:
-            if key in result:
-                raise ValueError(f"{path.name}: duplicate field {key!r}")
-            result[key] = value
-        return result
-
-    record = json.loads(raw, object_pairs_hook=unique_fields)
+    try:
+        record = json.loads(raw, object_pairs_hook=unique_fields)
+    except (ValueError, RecursionError) as exc:
+        raise ValueError(f"{path.name}: {exc}") from exc
     if not isinstance(record, dict):
         raise ValueError(f"{path.name} requires a JSON object")
     return record
@@ -2409,9 +2409,10 @@ LIVENESS_OBSERVATION_RULE = {
     "version": LIVENESS_OBSERVATION_RULE_VERSION,
     "lag": (
         "newest published member minus the snapshot's complete-member prefix as of "
-        "each checkpoint_published marker, one sample per member publish; breach = "
+        "each learner checkpoint_published marker, one sample per member publish; breach = "
         "lag > max_lag at breach_consecutive consecutive member versions; "
-        "a complete series requires one matching marker per member; lag must reach 0 "
+        "a complete series requires unique fields, no unreadable samples and one "
+        "matching marker per member; lag must reach 0 "
         "after training ends"
     ),
     "throughput": (
@@ -2457,8 +2458,10 @@ class _MetricsTail:
         if not directory.exists():
             return self
         for path in sorted(directory.iterdir()):
-            if not path.is_file() or _EPOCH_PATTERN.match(path.name) is None:
+            match = _EPOCH_PATTERN.fullmatch(path.name)
+            if not path.is_file() or match is None:
                 continue
+            proc = match.group("proc")
             offset = self.offsets.get(path, 0)
             with path.open("rb") as stream:
                 stream.seek(offset)
@@ -2471,24 +2474,19 @@ class _MetricsTail:
                 if line.strip():
                     try:
                         for record in parse_metrics_line(line):
-                            self._ingest(record)
-                    except (ValueError, KeyError, TypeError, OverflowError):
+                            self._ingest(proc, record)
+                    except (ValueError, KeyError, TypeError, OverflowError, RecursionError):
                         logging.getLogger(__name__).warning(
                             "skipping malformed metrics line in %s", path
                         )
         return self
 
-    def _ingest(self, record):
+    def _ingest(self, proc, record):
         if not isinstance(record, dict):
             raise ValueError("metrics record must be a JSON object")
         kind = record.get("kind")
         if kind == CHECKPOINT_PUBLISHED_KIND:
-            version = record["model_version"]
-            timestamp = record["timestamp"]
-            if type(version) is not int or type(timestamp) not in (int, float):
-                raise ValueError("invalid publish marker")
-            if not math.isfinite(timestamp):
-                raise ValueError("nonfinite publish time")
+            version, timestamp = publication_identity(proc, record)
             if 1 <= version <= self.k_total:
                 known = self.markers.get(version)
                 if known is None or timestamp < known["timestamp"]:
@@ -2668,6 +2666,23 @@ def _lag_status(samples, published, markers, manifest, k_total):
     return breached, complete
 
 
+def _read_lag_sample(line: bytes, k_total: int) -> dict[str, Any]:
+    """Decode one complete line before sorting it or trusting its member number."""
+    row = json.loads(line, object_pairs_hook=unique_fields)
+    if not isinstance(row, dict):
+        raise ValueError("expected a lag sample")
+    version, timestamp = row.get("published_version"), row.get("timestamp")
+    if type(version) is not int or not 1 <= version <= k_total:
+        raise ValueError("invalid lag sample member")
+    if type(row.get("lag")) is not int or type(timestamp) not in (int, float):
+        raise ValueError("invalid lag sample counters")
+    if not math.isfinite(timestamp):
+        raise ValueError("nonfinite lag sample time")
+    # Never copy invalid numbers from optional fields into the public report.
+    json.dumps(row, allow_nan=False)
+    return row
+
+
 class _LivenessMonitor:
     """Observe every newly published member while game play blocks the writer."""
 
@@ -2680,6 +2695,7 @@ class _LivenessMonitor:
         self.path = eval_dir(run_dir) / "liveness.jsonl"
         self.tail = _MetricsTail(run_dir, k_total)
         self.samples = []
+        self.invalid_samples = 0
         if self.path.exists():
             raw = self.path.read_bytes()
             complete = raw[: raw.rfind(b"\n") + 1]
@@ -2688,12 +2704,16 @@ class _LivenessMonitor:
                 # next append starts on a fresh line; it is re-sampled below.
                 with self.path.open("r+b") as stream:
                     stream.truncate(len(complete))
-            self.samples = [json.loads(line) for line in complete.splitlines() if line.strip()]
-        self.seen = {
-            v
-            for sample in self.samples
-            if type(v := sample["published_version"]) is int and 1 <= v <= self.k_total
-        }
+            for line in complete.split(b"\n"):
+                if not line.strip():
+                    continue
+                try:
+                    self.samples.append(_read_lag_sample(line, self.k_total))
+                except (ValueError, OverflowError, RecursionError):
+                    # Retain the original bytes. A bad line cannot prevent
+                    # later publish events from being observed.
+                    self.invalid_samples += 1
+        self.seen = {sample["published_version"] for sample in self.samples}
 
     def sample(self) -> int:
         """Record a sample for each newly published member; return how many."""
@@ -2753,6 +2773,7 @@ class _LivenessMonitor:
         breached, samples_complete = _lag_status(
             ordered, published, markers, _read_manifest(self.run_dir), self.k_total
         )
+        samples_complete = samples_complete and not self.invalid_samples
         payload = {
             "constants": {
                 "max_lag": LIVENESS_MAX_LAG,
@@ -2763,6 +2784,7 @@ class _LivenessMonitor:
             },
             "observation_rule": LIVENESS_OBSERVATION_RULE,
             "samples": len(self.samples),
+            "invalid_lag_samples": self.invalid_samples,
             "lag_samples": ordered,
             "interval_throughput": self.tail.interval_series(),
             "lag_breached": breached if breached or samples_complete else None,
