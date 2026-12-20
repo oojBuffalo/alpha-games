@@ -1558,6 +1558,150 @@ def test_published_prefix_checks_displaced_legacy_headers_before_adoption(recove
     assert not (directory / "manifest.json").exists()
 
 
+@pytest.mark.parametrize("damage", ["missing", "changed", "wrong name"])
+def test_relaunch_rebuilds_an_unverifiable_curve_without_playing_again(tmp_path, damage):
+    _build_watched_run(tmp_path, k_total=1)
+    _write_checkpoint_markers(tmp_path, [1])
+    config = _eval_config(tmp_path, forms=(7,), bootstrap_b=39)
+    request = _write_eval_config_file(tmp_path / "request.json", config)
+    run_eval.cmd_launch(request, single_pass=True)
+    path = verdict_path(tmp_path)
+    original = path.read_bytes()
+    verdict = json.loads(original)
+    artifact = path.parent / verdict["elo_curve_artifact"]
+    curve = elo_curve_path(tmp_path).read_bytes()
+    cells = _cell_bytes(tmp_path)
+    assert artifact.read_bytes() == curve
+    if damage == "missing":
+        artifact.unlink()
+    elif damage == "changed":
+        artifact.write_bytes(curve + b" ")
+    else:
+        path.write_text(json.dumps(dict(verdict, elo_curve_artifact="../elo_curve.json")))
+
+    assert not eval_run.report_is_current(tmp_path, B=39)
+    assert run_eval.cmd_launch(request, single_pass=True).pairs_played == 0
+    assert _cell_bytes(tmp_path) == cells
+    assert path.read_bytes() == original
+    assert artifact.read_bytes() == elo_curve_path(tmp_path).read_bytes() == curve
+    assert eval_run.report_is_current(tmp_path, B=39)
+
+
+@pytest.mark.parametrize(
+    "fault",
+    [
+        "ambiguous authority",
+        "ambiguous delta",
+        "provisional",
+        "prefix",
+        "missing delta",
+        "gate",
+        "point",
+        "interval",
+        "trend",
+        "protocol",
+    ],
+)
+def test_reuse_checks_the_stored_decision_without_resampling(recovered_eval, monkeypatch, fault):
+    import core.eval_artifacts as artifacts
+
+    root, config = recovered_eval
+
+    def unexpected(*args, **kwargs):
+        pytest.fail("the reuse check must not run the bootstrap")
+
+    monkeypatch.setattr(artifacts, "bootstrap_replicates", unexpected)
+    assert eval_run.report_is_current(root, B=39, eval_seed=config.eval_seed)
+    path = verdict_path(root)
+    source = path.read_bytes()
+    v = json.loads(source)
+    assert v["delta"] is not None and v["authoritative"] is False
+    if fault == "ambiguous authority":
+        bad = b'{"authoritativ\\u0065":true,' + source[1:]
+    elif fault == "ambiguous delta":
+        bad = source.replace(b'"delta_hat":', b'"delta_hat":123,"delta_hat":')
+    else:
+        if fault == "provisional":
+            v["authoritative"] = True
+        elif fault == "prefix":
+            v["checkpoints_evaluated"] -= 1
+        elif fault == "missing delta":
+            del v["delta"]
+        elif fault == "gate":
+            v["delta"]["gate"] = not v["delta"]["gate"]
+        elif fault == "point":
+            v["per_checkpoint"][0]["elo"] += 100
+        elif fault == "interval":
+            v["per_checkpoint"][0]["ci"] = [1.0, -1.0]
+        elif fault == "trend":
+            v["mann_kendall"]["n"] += 1
+        else:
+            v["protocol_version"] += 1
+        bad = json.dumps(v).encode()
+    assert bad != source
+    path.write_bytes(bad)
+    assert not eval_run.report_is_current(root, B=39, eval_seed=config.eval_seed)
+    assert path.read_bytes() == bad
+
+
+def test_current_report_cannot_expose_a_partial_contrast(tmp_path):
+    _hand_built_store(tmp_path, checkpoint_count=6, scored_versions=[1, 2])
+    v = build_verdict(tmp_path, B=39)
+    assert v["delta"] is None
+    assert eval_run.report_is_current(tmp_path, B=39)
+    v["delta"] = {"delta_hat": 10.0, "ci": [1.0, 20.0], "gate": True}
+    verdict_path(tmp_path).write_text(json.dumps(v))
+    assert not eval_run.report_is_current(tmp_path, B=39)
+
+
+@pytest.mark.parametrize("record", ["request", "config", "schedule"])
+def test_ambiguous_evaluation_inputs_cannot_be_used_on_restart(recovered_eval, record):
+    root, config = recovered_eval
+    request = _write_eval_config_file(root / "request.json", config)
+    path = request if record == "request" else root / "eval" / f"{record}.json"
+    key = "opponents" if record == "schedule" else "eval_seed"
+    raw = path.read_bytes()
+    ambiguous = b'{"' + key.encode() + b'":null,' + raw[1:]
+    path.write_bytes(ambiguous)
+    cells = _cell_bytes(root)
+    before = verdict_path(root).read_bytes()
+    with pytest.raises(ValueError, match=f"duplicate field '{key}'"):
+        if record == "request":
+            load_eval_config(request)
+        else:
+            run_watch_loop(root, config, FAST_PROFILE, GAME, single_pass=True)
+    assert path.read_bytes() == ambiguous and _cell_bytes(root) == cells
+    assert verdict_path(root).read_bytes() == before
+
+
+@pytest.mark.parametrize("fault", ["missing", "changed", "wrong name"])
+def test_broken_archive_cannot_hide_a_changed_game(recovered_eval, fault):
+    root, config = recovered_eval
+    path = verdict_path(root)
+    v = json.loads(path.read_bytes())
+    archived = path.parent / v["elo_curve_artifact"]
+    if fault == "missing":
+        archived.unlink()
+    elif fault == "changed":
+        archived.write_bytes(b"{}")
+    else:
+        path.write_text(json.dumps(dict(v, elo_curve_artifact="unknown.json")))
+    # The shared curve still matches the published digest. A syntactically
+    # valid edit to a completed pair must not become a new baseline.
+    cid = min(load_snapshot(root).evidence_cell_ids)
+    cell = cell_path(root, cid)
+    header, pair = cell.read_bytes().splitlines()
+    row = json.loads(pair)
+    row["score_a"] = 1.0 if row["score_a"] != 1.0 else 0.0
+    cell.write_bytes(header + b"\n" + json.dumps(row).encode() + b"\n")
+    before = path.read_bytes(), _cell_bytes(root)
+    with pytest.raises(ValueError, match="published"):
+        build_verdict(root, B=39)
+    with pytest.raises(ValueError, match="published"):
+        run_watch_loop(root, config, FAST_PROFILE, GAME, single_pass=True)
+    assert (path.read_bytes(), _cell_bytes(root)) == before
+
+
 def test_published_prefix_allows_rebuilding_a_broken_report(recovered_eval):
     root, _ = recovered_eval
     path = verdict_path(root)

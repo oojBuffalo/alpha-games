@@ -209,6 +209,9 @@ The watch can reuse a report when its evidence still matches, the
 shared curve and the archived copy named by the verdict agree, and
 the point results and publication status are consistent. Check the
 archived filename against the expected SHA-256 before opening it.
+If either copy still matches the published digest, the watch checks
+previously published cell bytes against that evidence before it
+can issue a replacement report.
 
 Keep the original files for diagnosis. A missing curve copy, a stale
 verdict or ambiguous fields in a report require a fresh report.

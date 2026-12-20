@@ -110,6 +110,7 @@ from core.eval_artifacts import (
     eval_schedule_path,
     load_analysis_snapshot,
     published_eval_prefix,
+    report_matches_snapshot,
     require_recorded_eval_config,
 )
 from core.eval_dispatch import EvalWorkerError, Exchange, GroupedPairPool, Play
@@ -450,7 +451,7 @@ def load_eval_config(path: Path | str) -> EvalConfig:
         TypeError: If the document is not an object, or a value has the
             wrong JSON type.
     """
-    return EvalConfig.from_dict(json.loads(Path(path).read_text()))
+    return EvalConfig.from_dict(loads_unique(Path(path).read_text(encoding="utf-8")))
 
 
 # --- launch provenance -----------------------------------------------------------
@@ -574,7 +575,7 @@ def read_eval_provenance(run_dir: Path | str) -> StoredEvalConfig:
         FileNotFoundError: If no ``eval/config.json`` exists at ``run_dir``.
     """
     path = eval_config_path(run_dir)
-    return StoredEvalConfig.from_dict(json.loads(path.read_text()))
+    return StoredEvalConfig.from_dict(loads_unique(path.read_text(encoding="utf-8")))
 
 
 # --- relaunch guard: no override, refuse and name every differing field --------
@@ -1092,7 +1093,7 @@ def _read_schedule(
     path: Path, run_id: str, k_total: int, config: EvalConfig
 ) -> tuple[list[str], dict[str, Any]]:
     """Verify a watch's independent record of the ladder and encoding."""
-    record = json.loads(path.read_text())
+    record = loads_unique(path.read_text(encoding="utf-8"))
     if (
         not isinstance(record, dict)
         or type(record.get("schema_version")) is not int
@@ -3276,8 +3277,8 @@ def report_is_current(
 
     True only when ``verdict.json`` was built at this ``B`` under the current
     protocol fingerprint from evidence whose fingerprint equals the current
-    snapshot's, and ``elo_curve.json`` is byte-for-byte the curve that verdict
-    names -- so regenerating would rewrite identical artifacts. The watch
+    snapshot's. Verify both copies of the point curve and the decision
+    implied by the saved intervals without repeating the bootstrap. The watch
     loop's report hook uses it to skip redundant regenerations on a relaunch.
 
     Args:
@@ -3295,19 +3296,25 @@ def report_is_current(
         unreadable.
     """
     try:
-        verdict = json.loads(verdict_path(run_dir).read_text())
+        verdict = loads_unique(verdict_path(run_dir).read_text(encoding="utf-8"))
         curve = elo_curve_path(run_dir).read_bytes()
     except (FileNotFoundError, ValueError):
         return False
-    return (
-        isinstance(verdict, dict)
-        and verdict.get("bootstrap_b") == B
-        and verdict.get("protocol_fingerprint") == protocol_fingerprint()
-        and verdict.get("evidence_fingerprint")
-        == load_analysis_snapshot(run_dir).snapshot_fingerprint
-        and verdict.get("elo_curve_fingerprint") == hashlib.sha256(curve).hexdigest()
-        and (eval_seed is None or verdict.get("bootstrap_seed") == bootstrap_seed(eval_seed))
-        and (production_schedule or verdict.get("authoritative") is False)
+    if (
+        not isinstance(verdict, dict)
+        or verdict.get("bootstrap_b") != B
+        or verdict.get("protocol_fingerprint") != protocol_fingerprint()
+        or type(verdict.get("bootstrap_seed")) is not int
+        or (eval_seed is not None and verdict["bootstrap_seed"] != bootstrap_seed(eval_seed))
+        or verdict.get("elo_curve_fingerprint") != hashlib.sha256(curve).hexdigest()
+    ):
+        return False
+    return report_matches_snapshot(
+        load_analysis_snapshot(run_dir),
+        verdict,
+        curve,
+        B=B,
+        production_schedule=production_schedule,
     )
 
 
