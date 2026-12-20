@@ -168,6 +168,11 @@ JSON field invalidates the whole line, including a grouped write.
 The live monitor can pick up a later valid event. Offline reduction
 rejects a damaged log instead of publishing an ambiguous Elo curve.
 
+If `eval/manifest.json` is unreadable or repeats a field, stop.
+The manifest supplies each cell's completion time for both lag
+and scoring. Keep it intact and check a verified backup before
+resuming. The last saved report predates this failed read.
+
 Check `invalid_lag_samples` in `eval/liveness.json`. It counts complete
 lines in `eval/liveness.jsonl` that the reader could not use. The
 monitor keeps these lines and continues sampling. A nonzero count

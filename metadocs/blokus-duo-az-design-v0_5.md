@@ -343,6 +343,8 @@ establish either liveness bound.
 
 Only a learner log can supply a publication marker. Reject repeated JSON field names in a metrics line or saved lag sample, even in a grouped write. Use the same marker source for sizing, live lag and the Elo plot. The live reader skips unreadable metrics lines and can use a later clean marker. Offline reduction rejects ambiguous metrics before publishing a curve.
 
+The evaluation manifest supplies completion times. Reject repeated JSON fields anywhere in it before reading a snapshot or updating a member. An ambiguous completion cannot establish either a lag or a scored prefix. Keep the original file and do not publish a new result from that manifest.
+
 Preserve damaged complete lines in `eval/liveness.jsonl`. Count unreadable samples separately and keep monitoring later publications. A damaged history cannot certify a lag pass. Two valid consecutive high readings still establish a breach. A final unterminated fragment remains recoverable on writer restart.
 
 The in-run rates are diagnostic. A malformed game count invalidates its interval's rate. When a malformed game record has no usable time, leave game rates unknown across the log. Report missing, negative or nonfinite rates as `null`. If gaps or their sum overflow, leave cadence unknown. A broken diagnostic cannot invalidate an independent lag sample or change the separate paired comparison.
