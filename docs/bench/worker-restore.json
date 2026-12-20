@@ -1,0 +1,100 @@
+{
+  "revision": "cb1534b125031452c4c20f1ddf6dacb39dd1f5f9",
+  "config": "5d593a11f4206935be77d5d4269e29c0186864592566138a0d3124c31710c0c0",
+  "driver": "c301bdd77028ca9f8578b1538b0c73006c25b92b8a211c863a69c970315e500c",
+  "target": 12,
+  "training_cpu_ids": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+  ],
+  "attempts": [
+    {
+      "run": "blokus_duo-20261220T000235305157-5d593a11f420",
+      "games": 17,
+      "steps": 3,
+      "sha256": "6d9ba9ef0353e8203522f3fc608dacbf6a87dd33068c8bbeb75e7b4a5f0a98b3",
+      "start": 1797724955.310628,
+      "end": 1797724969.208474,
+      "observations": [
+        {
+          "source": "actor-0-0.jsonl",
+          "count": 61,
+          "first": 1797724960.358906,
+          "last": 1797724968.8231359
+        },
+        {
+          "source": "actor-1-0.jsonl",
+          "count": 73,
+          "first": 1797724960.4436038,
+          "last": 1797724969.8473816
+        },
+        {
+          "source": "actor-2-0.jsonl",
+          "count": 62,
+          "first": 1797724960.4705184,
+          "last": 1797724969.3671837
+        },
+        {
+          "source": "actor-3-0.jsonl",
+          "count": 64,
+          "first": 1797724960.3167055,
+          "last": 1797724969.0230212
+        },
+        {
+          "source": "learner-0.jsonl",
+          "count": 20,
+          "first": 1797724959.9929729,
+          "last": 1797724969.7023244
+        }
+      ],
+      "eligible": false
+    },
+    {
+      "run": "blokus_duo-20261220T000355686693-5d593a11f420",
+      "games": 16,
+      "steps": 3,
+      "sha256": "9c70c19700a7e61ad183b1932f8789b61fb946928f446663b9b9a6ede91a7b73",
+      "start": 1797725035.6904743,
+      "end": 1797725050.6700585,
+      "observations": [
+        {
+          "source": "actor-0-0.jsonl",
+          "count": 61,
+          "first": 1797725040.8433828,
+          "last": 1797725049.4189384
+        },
+        {
+          "source": "actor-1-0.jsonl",
+          "count": 58,
+          "first": 1797725040.8293386,
+          "last": 1797725048.795056
+        },
+        {
+          "source": "actor-2-0.jsonl",
+          "count": 62,
+          "first": 1797725040.9161272,
+          "last": 1797725049.9241464
+        },
+        {
+          "source": "actor-3-0.jsonl",
+          "count": 64,
+          "first": 1797725040.8926997,
+          "last": 1797725049.601292
+        },
+        {
+          "source": "learner-0.jsonl",
+          "count": 20,
+          "first": 1797725040.440979,
+          "last": 1797725049.9347541
+        }
+      ],
+      "eligible": true
+    }
+  ]
+}
