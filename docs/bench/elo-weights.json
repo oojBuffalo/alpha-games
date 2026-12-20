@@ -1,0 +1,205 @@
+{
+  "baseline": "9dfef39f749bfe33ea802f7d39ef201bea9cc253",
+  "bootstrap_b": 1999,
+  "cells": 438,
+  "control": {
+    "curve": "4e04a6203ae645e93567448af48adb5d11468f585f0981374ad2391a101078b5",
+    "ratings": "8c5944ac84987ca60e7f16808d0b1fe64a5982a03f68a0158ffdd3024cefec8b",
+    "snapshot": "20d0e2428c98df5214438d198e3927bf8bae0f3905a7fa36d15582745c20e41b",
+    "verdict": "89d3d0b2f79e54533177aca1ba95e361fd3c3d87e8f20135f1771fc184480488"
+  },
+  "draws": {
+    "curve": "6882515d6c760bb497035c7fe606af8dac812ed24b217fabb5da3930bf3008dc",
+    "files": 449,
+    "snapshot": "6652f8cf6f509f38fcbdf4501a50230d1157a183994b08c535f5f68a95f08480",
+    "stdout": "b0a7f02bab0dc2d65dae606b02c267e45fa31af4db83391f88cf3ff50643f9e7",
+    "verdict": "a7d012ab01ecd3e1ba54dd34f3ae493d8598eceba0a1ea33ce36c59a62dc3a6a"
+  },
+  "driver_sha256": {
+    "draws": "5b3844a2cc59083023c541642acd1482f3e6e3ad667db68519791e9705413278",
+    "parity": "5ab2e665407e9299ac01077b74c58d46877393b092e326b3679dee2da5093292",
+    "report": "49839529adb1b9bb6d1b1a8354a588b6dda587af424d405aca0a1101685294e0",
+    "synthetic": "7c2e246de872ee22db6b3bcb2feba64519e4ca4924970eeea106a746922fe58d"
+  },
+  "environment": {
+    "chip": "Apple M3 Pro",
+    "os": "macOS 27.2.1",
+    "python": "3.12.10"
+  },
+  "eval_seed": 123,
+  "eval_sims": 4,
+  "files_sha256": "2b720470a0997d153b9b35fdd4aefa4353065e23b4d5f593f951fa96980dfb44",
+  "files_unchanged": 4490,
+  "means": [
+    {
+      "candidate_seconds": 84.72699083352927,
+      "control_seconds": 93.6427366459975,
+      "fraction_saved": 0.09521022272312363,
+      "workers": 1
+    },
+    {
+      "candidate_seconds": 31.92547874955926,
+      "control_seconds": 35.83468572946731,
+      "fraction_saved": 0.10909003107828175,
+      "workers": 3
+    }
+  ],
+  "measured": "11fc6420f309cd6ca667139116d1d83785e002aa",
+  "pairs": 10512,
+  "parity": [
+    {
+      "coordinates": {
+        "cases": 134160,
+        "expansions": 85525,
+        "extended": 2519,
+        "forced": 1512,
+        "sha": "89ada32c6e6a07e97de035294bc0b223d879d0b53cc341fdd19e6e9123352cb6",
+        "small": 19120,
+        "wide": 2394
+      },
+      "graphs": {
+        "ratings": 8640,
+        "sha": "9b59912268a08831c9e70985f15a0b13e3d99611acbf28ddce463bf6bff6dc2b",
+        "tries": 768
+      },
+      "python": "3.11.12",
+      "report": {
+        "ratings": 4606,
+        "samples": 49,
+        "sha": "8d4626ecbcd396fc1d5f5a81d2b0fb84cac2e988a17220dc38d6ece040d087e3"
+      }
+    },
+    {
+      "coordinates": {
+        "cases": 134160,
+        "expansions": 85525,
+        "extended": 2519,
+        "forced": 1512,
+        "sha": "d075a80230a17ccebaadee3ea7d87b3dce47357cf09ee12ea7a5f37c2595d0c5",
+        "small": 19120,
+        "wide": 2394
+      },
+      "graphs": {
+        "ratings": 8640,
+        "sha": "ba6888e33c6b9f016eff67a11881a91d463dce75d9959c9dc32276ea9a218e81",
+        "tries": 768
+      },
+      "python": "3.12.10",
+      "report": {
+        "ratings": 4606,
+        "samples": 49,
+        "sha": "2ebdbfc54d6dd02c690964ca2f53675c43f0aa4c62de882e949bf8f4a64a3916"
+      }
+    },
+    {
+      "coordinates": {
+        "cases": 134160,
+        "expansions": 85525,
+        "extended": 2519,
+        "forced": 1512,
+        "sha": "d075a80230a17ccebaadee3ea7d87b3dce47357cf09ee12ea7a5f37c2595d0c5",
+        "small": 19120,
+        "wide": 2394
+      },
+      "graphs": {
+        "ratings": 8640,
+        "sha": "ba6888e33c6b9f016eff67a11881a91d463dce75d9959c9dc32276ea9a218e81",
+        "tries": 768
+      },
+      "python": "3.13.5",
+      "report": {
+        "ratings": 4606,
+        "samples": 49,
+        "sha": "2ebdbfc54d6dd02c690964ca2f53675c43f0aa4c62de882e949bf8f4a64a3916"
+      }
+    },
+    {
+      "coordinates": {
+        "cases": 134160,
+        "expansions": 85525,
+        "extended": 2519,
+        "forced": 1512,
+        "sha": "d075a80230a17ccebaadee3ea7d87b3dce47357cf09ee12ea7a5f37c2595d0c5",
+        "small": 19120,
+        "wide": 2394
+      },
+      "graphs": {
+        "ratings": 8640,
+        "sha": "ba6888e33c6b9f016eff67a11881a91d463dce75d9959c9dc32276ea9a218e81",
+        "tries": 768
+      },
+      "python": "3.14.0",
+      "report": {
+        "ratings": 4606,
+        "samples": 49,
+        "sha": "2ebdbfc54d6dd02c690964ca2f53675c43f0aa4c62de882e949bf8f4a64a3916"
+      }
+    }
+  ],
+  "prefix_inputs_sha256": "573bafff07edde83f02e898b00338b89e76d42806f0a49d84bf65c7761912b76",
+  "ratings": 188000,
+  "report_authoritative": false,
+  "report_trials": [
+    {
+      "build": "control",
+      "seconds": 93.80023199995048,
+      "workers": 1
+    },
+    {
+      "build": "candidate",
+      "seconds": 83.80171749996953,
+      "workers": 1
+    },
+    {
+      "build": "candidate",
+      "seconds": 32.42492366605438,
+      "workers": 3
+    },
+    {
+      "build": "control",
+      "seconds": 36.309231834020466,
+      "workers": 3
+    },
+    {
+      "build": "control",
+      "seconds": 35.360139624914154,
+      "workers": 3
+    },
+    {
+      "build": "candidate",
+      "seconds": 31.42603383306414,
+      "workers": 3
+    },
+    {
+      "build": "candidate",
+      "seconds": 85.65226416708902,
+      "workers": 1
+    },
+    {
+      "build": "control",
+      "seconds": 93.48524129204452,
+      "workers": 1
+    }
+  ],
+  "solver_sha256": {
+    "candidate": "cc707e8401bb1519bbeefc934c56115132893a62e62f6d4c52476f0ed541cad9",
+    "control": "5bd600c84639dea63d987fcc331422b372fcdd6b762ac0a9a9569b857b7381b3"
+  },
+  "synthetic": [
+    {
+      "endpoint_elo": 900,
+      "ratings": 188000,
+      "ratings_sha256": "24b40bdb084123791b33f8bbd33dfb7a96eb7dd5df4f3aa69e26838da6f28ab0"
+    },
+    {
+      "endpoint_elo": 1300,
+      "ratings": 188000,
+      "ratings_sha256": "d55709701685dec92237102303ce07b43c9d6203cf6e770a5189a043478abd04"
+    },
+    {
+      "endpoint_elo": 1800,
+      "ratings": 188000,
+      "ratings_sha256": "cdd1ae4d7a7ad89c6c98249b73e7e68f5e0ddedbfd3ab3f07e3ff5d71fe17609"
+    }
+  ]
+}
