@@ -1768,6 +1768,18 @@ def test_elo_curve_rows_and_fingerprint_come_from_the_same_bytes(tmp_path, monke
     assert gpu_hours == {1: 1.0}  # rows from the same (old) bytes, not the replacement
 
 
+def test_plateau_does_not_choose_between_repeated_gpu_hours(tmp_path):
+    import core.eval_stats as stats
+
+    path = stats.elo_curve_path(tmp_path)
+    path.parent.mkdir(parents=True)
+    raw = b'{"rows":[{"model_version":1,"gpu_hours":0.1,"gpu_hours":20.0}]}'
+    path.write_bytes(raw)
+    with pytest.raises(ValueError, match="duplicate field 'gpu_hours'"):
+        stats._read_elo_curve_gpu_hours(tmp_path)
+    assert path.read_bytes() == raw
+
+
 def test_an_insufficient_data_windows_mann_kendall_reading_also_blocks(tmp_path, monkeypatch):
     import core.eval_stats as stats
 

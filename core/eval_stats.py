@@ -88,7 +88,6 @@ them:
 from __future__ import annotations
 
 import hashlib
-import json
 import math
 import multiprocessing as mp
 import random
@@ -130,6 +129,7 @@ from core.eval_store import (
     read_cell,
     records_to_match,
 )
+from core.json_records import loads_unique
 from core.seeding import PURPOSE_BOOTSTRAP, derive_seed
 
 #: The M1.6 frozen ladder's rung-1 anchor identity -- ``core.agents.RandomAgent.name``
@@ -1058,7 +1058,7 @@ def _read_elo_curve_gpu_hours(run_dir: Path) -> tuple[dict[int, float], str | No
     except FileNotFoundError:
         return {}, None
     fingerprint = hashlib.sha256(raw).hexdigest()
-    payload = json.loads(raw.decode("utf-8"))
+    payload = loads_unique(raw.decode("utf-8"))
     gpu_hours_by_version = {row["model_version"]: row["gpu_hours"] for row in payload["rows"]}
     return gpu_hours_by_version, fingerprint
 
