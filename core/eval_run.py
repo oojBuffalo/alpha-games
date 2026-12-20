@@ -2433,9 +2433,29 @@ LIVENESS_OBSERVATION_RULE = {
     ),
     "in_run_series": (
         "games_per_hour and learner_steps_per_sec between adjacent members, for "
-        "monitoring only; the throughput bound is judged on the A/B alone"
+        "monitoring only. Report unavailable rates as null. Missing game times affect "
+        "all intervals. The throughput bound is judged on the A/B alone."
     ),
 }
+
+
+def _finite_metric(value: Any) -> bool:
+    """A real JSON number within the range used for interval calculations."""
+    try:
+        return type(value) in (int, float) and math.isfinite(value)
+    except OverflowError:
+        return False  # A JSON integer can exceed the floating-point range.
+
+
+def _interval_rate(count: int | None, seconds: float | None, unit: int = 1) -> float | None:
+    """Keep an unusable diagnostic independent of the other live observations."""
+    if count is None or count < 0 or seconds is None or seconds <= 0:
+        return None
+    try:
+        rate = unit * count / seconds
+    except OverflowError:
+        return None
+    return rate if math.isfinite(rate) else None
 
 
 class _MetricsTail:
@@ -2451,7 +2471,8 @@ class _MetricsTail:
         self.k_total = k_total
         self.offsets: dict[Path, int] = {}
         self.markers: dict[int, dict[str, Any]] = {}
-        self.game_deltas: list[tuple[float, float]] = []
+        self.game_deltas: list[tuple[float, int | None]] = []
+        self.unplaced_games = False
 
     def poll(self) -> _MetricsTail:
         directory = metrics_dir(self.run_dir)
@@ -2476,6 +2497,9 @@ class _MetricsTail:
                         for record in parse_metrics_line(line):
                             self._ingest(proc, record)
                     except (ValueError, KeyError, TypeError, OverflowError, RecursionError):
+                        # A lost actor flush can hide a completion at any time.
+                        if proc.startswith("actor"):
+                            self.unplaced_games = True
                         logging.getLogger(__name__).warning(
                             "skipping malformed metrics line in %s", path
                         )
@@ -2495,7 +2519,24 @@ class _MetricsTail:
                         "learner_step": record.get("learner_step"),
                     }
         elif kind == KIND_DELTA and record.get("series") == SERIES_GAMES_COMPLETED:
-            self.game_deltas.append((record["timestamp"], record["value"]))
+            timestamp, count = record.get("timestamp"), record.get("value")
+            if not _finite_metric(timestamp):
+                self.unplaced_games = True
+                return
+            # Actors serialize counts as floats. Never truncate fractional counts.
+            valid = _finite_metric(count) and count >= 0 and count == int(count)
+            self.game_deltas.append((timestamp, int(count) if valid else None))
+
+    def _interval_games(self, start: float, end: float) -> int | None:
+        if self.unplaced_games:
+            return None
+        games = 0
+        for timestamp, count in self.game_deltas:
+            if start < timestamp <= end:
+                if count is None:
+                    return None
+                games += count
+        return games
 
     def publish_timestamps(self) -> dict[int, float]:
         return {version: marker["timestamp"] for version, marker in self.markers.items()}
@@ -2509,26 +2550,18 @@ class _MetricsTail:
                 continue
             start, end = self.markers[previous], self.markers[current]
             seconds = end["timestamp"] - start["timestamp"]
-            games = sum(
-                value
-                for timestamp, value in self.game_deltas
-                if start["timestamp"] < timestamp <= end["timestamp"]
-            )
-            steps = (
-                end["learner_step"] - start["learner_step"]
-                if isinstance(start["learner_step"], int) and isinstance(end["learner_step"], int)
-                else None
-            )
-            defined = math.isfinite(seconds) and seconds > 0
+            if not _finite_metric(seconds):
+                seconds = None
+            games = self._interval_games(start["timestamp"], end["timestamp"])
+            left, right = start["learner_step"], end["learner_step"]
+            steps = right - left if type(left) is type(right) is int and left >= 0 else None
             rows.append(
                 {
                     "from_version": previous,
                     "to_version": current,
                     "interval_seconds": seconds,
-                    "games_per_hour": 3600 * games / seconds if defined else None,
-                    "learner_steps_per_sec": (
-                        steps / seconds if defined and steps is not None else None
-                    ),
+                    "games_per_hour": _interval_rate(games, seconds, 3600),
+                    "learner_steps_per_sec": _interval_rate(steps, seconds),
                 }
             )
         return rows
@@ -3429,9 +3462,10 @@ def _publish_cadence_hours(run_dir: Path, k_total: int) -> float | None:
         return None
     timestamps = [markers[v] for v in sorted(markers)]
     gaps = [b - a for a, b in zip(timestamps, timestamps[1:], strict=False)]
-    if not gaps or any(not math.isfinite(gap) or gap <= 0 for gap in gaps):
+    if not gaps or any(not _finite_metric(gap) or gap <= 0 for gap in gaps):
         return None
-    return sum(gaps) / len(gaps) / 3600
+    total = sum(gaps)
+    return total / len(gaps) / 3600 if _finite_metric(total) else None
 
 
 def bench_candidate(

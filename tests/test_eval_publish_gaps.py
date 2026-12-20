@@ -253,3 +253,83 @@ def test_damaged_sample_does_not_hide_two_other_adjacent_excesses(tmp_path):
     assert report["lag_bound_met"] is None
     assert report["invalid_lag_samples"] == 1
     assert [s["lag"] for s in report["lag_samples"]] == [1, 2, 3, 4, 5, 6]
+
+
+def _intervals(root, *, steps=(0, 200, 400), times=(10, 20, 30), game=None):
+    _build_watched_run(root, k_total=3)
+    learner = EpochMetricsWriter(root, "learner")
+    for i, (stamp, step) in enumerate(zip(times, steps, strict=True), 1):
+        learner.append(dict(marker(i, stamp), learner_step=step))
+    if game is not None:
+        actor = EpochMetricsWriter(root, "actor-0")
+        actor.append_many(
+            [
+                {"kind": "delta", "series": "games_completed", "timestamp": 25, "value": 1.0},
+                {"kind": "delta", "series": "games_completed", **game},
+            ]
+        )
+    report = eval_run.build_liveness_report(root)
+    assert report["lag_samples_complete"] and report["lag_breached"] is False
+    json.dumps(report, allow_nan=False)
+    return report["interval_throughput"]
+
+
+@pytest.mark.parametrize("bad", [True, -1, 0.5, "1", None, math.inf, math.nan, 10**500])
+def test_bad_game_count_does_not_block_lag_or_other_intervals(tmp_path, bad):
+    first, second = _intervals(tmp_path, game={"timestamp": 20, "value": bad})
+    assert first["games_per_hour"] is None
+    assert second["games_per_hour"] == 360
+    assert first["learner_steps_per_sec"] == second["learner_steps_per_sec"] == 20
+
+
+@pytest.mark.parametrize("bad", [False, "15", None, math.inf, 10**500])
+def test_unplaceable_game_cannot_give_a_false_zero_rate(tmp_path, bad):
+    rows = _intervals(tmp_path, game={"timestamp": bad, "value": 1})
+    assert all(row["games_per_hour"] is None for row in rows)
+    assert all(row["learner_steps_per_sec"] == 20 for row in rows)
+
+
+@pytest.mark.parametrize("bad", [True, -1, 1.5, "200", 10**500])
+def test_unusable_step_count_does_not_hide_game_progress(tmp_path, bad):
+    rows = _intervals(tmp_path, steps=(bad, 200, 400), game={"timestamp": 15, "value": 2})
+    assert rows[0]["learner_steps_per_sec"] is None
+    assert rows[1]["learner_steps_per_sec"] == 20
+    assert [r["games_per_hour"] for r in rows] == [720, 360]
+
+
+def test_finite_markers_with_unrepresentable_duration_or_rate(tmp_path):
+    wide, _ = _intervals(tmp_path / "wide", times=(-1e308, 1e308, 1e308))
+    assert wide["interval_seconds"] is None
+    assert wide["games_per_hour"] is wide["learner_steps_per_sec"] is None
+    narrow, _ = _intervals(tmp_path / "small", times=(0.0, 1e-320, 1.0))
+    assert narrow["interval_seconds"] == 1e-320
+    assert narrow["learner_steps_per_sec"] is None
+
+
+def test_missing_count_and_backward_step_only_remove_the_affected_rates(tmp_path):
+    left, right = _intervals(tmp_path, steps=(201, 200, 200), game={"timestamp": 15})
+    assert left["games_per_hour"] is left["learner_steps_per_sec"] is None
+    assert right["games_per_hour"] == 360
+    assert right["learner_steps_per_sec"] == 0
+
+
+def test_damaged_actor_group_cannot_hide_games_or_break_another_poll(tmp_path):
+    _intervals(tmp_path, game={"timestamp": 15, "value": 2.0})
+    tail = eval_run._MetricsTail(tmp_path, 3)
+    assert [r["games_per_hour"] for r in tail.poll().interval_series()] == [720, 360]
+    (actor,) = (tmp_path / "metrics").glob("actor-0-*.jsonl")
+    with actor.open("a") as stream:
+        stream.write('[{"kind":"delta","series":"games_completed","timestamp":15,"value":1')
+    assert [r["games_per_hour"] for r in tail.poll().interval_series()] == [720, 360]
+    with actor.open("a") as stream:
+        stream.write(',"value":2}]\n')
+    rows = tail.poll().interval_series()
+    assert all(row["games_per_hour"] is None for row in rows)
+    assert all(row["learner_steps_per_sec"] == 20 for row in rows)
+    assert tail.poll().interval_series() == rows
+
+
+@pytest.mark.parametrize("times", [(-1e308, 0, 1e308), (-(10**308), 10**308, 10**308)])
+def test_unrepresentable_publication_gaps_cannot_size_a_run(tmp_path, times):
+    _intervals(tmp_path, times=times)
+    assert eval_run._publish_cadence_hours(tmp_path, 3) is None
