@@ -435,6 +435,72 @@ def _append_checkpoint_published(writer, *, version, learner_step, timestamp):
     )
 
 
+@pytest.mark.parametrize("timestamps", [(100, 300), (300, 100)])
+def test_first_publication_fixes_all_three_axes_across_epochs(tmp_path, timestamps):
+    orch = EpochMetricsWriter(tmp_path, "orchestrator")
+    orch.append(segment_start_record(device="cpu", timestamp=10))
+    orch.append(segment_end_record(timestamp=370))
+    actor = EpochMetricsWriter(tmp_path, "actor-0")
+    actor.append(delta_record("positions_evaluated", 15, timestamp=80))
+    actor.append(delta_record("positions_evaluated", 21, timestamp=200))
+    for timestamp in timestamps:
+        learner = EpochMetricsWriter(tmp_path, "learner")
+        _append_checkpoint_published(learner, version=1, learner_step=20, timestamp=timestamp)
+
+    result = reduce_run(tmp_path)
+
+    assert result.checkpoints == {1: (20, 15, 90 / 3600)}
+    assert result.totals["positions_evaluated"] == 36
+    assert result.gpu_hours == 0.1
+
+
+@pytest.mark.parametrize("step", [True, 1.0, -1, 2])
+def test_publication_must_identify_one_learner_step(tmp_path, step):
+    writer = EpochMetricsWriter(tmp_path, "learner")
+    _append_checkpoint_published(writer, version=1, learner_step=1, timestamp=20)
+    _append_checkpoint_published(writer, version=1, learner_step=step, timestamp=80)
+    with pytest.raises(ValueError, match="learner_step"):
+        reduce_run(tmp_path)
+
+
+@pytest.mark.parametrize("kind", [KIND_SEGMENT_START, KIND_SEGMENT_END])
+def test_only_the_orchestrator_defines_gpu_segments(tmp_path, kind):
+    EpochMetricsWriter(tmp_path, "actor-0").append({"kind": kind, "timestamp": 1})
+    with pytest.raises(ValueError, match=rf"{kind}.*orchestrator"):
+        reduce_run(tmp_path)
+    with pytest.raises(ValueError, match=rf"{kind}.*orchestrator"):
+        reduce_window(tmp_path, warmup_games=0, measure_games=1, replay_warmup_positions=1)
+
+
+@pytest.mark.parametrize("timestamp", [False, None, "100", math.inf, math.nan, 10**500])
+def test_segment_boundaries_need_finite_numeric_time(tmp_path, timestamp):
+    writer = EpochMetricsWriter(tmp_path, "orchestrator")
+    writer.append({"kind": KIND_SEGMENT_END, "timestamp": timestamp})
+    with pytest.raises(ValueError, match="segment_end.*timestamp"):
+        reduce_run(tmp_path)
+
+
+def test_a_missing_segment_start_time_is_not_the_unix_epoch(tmp_path):
+    writer = EpochMetricsWriter(tmp_path, "orchestrator")
+    writer.append({"kind": KIND_SEGMENT_START})
+    writer.append(segment_end_record(timestamp=1800000000))
+    with pytest.raises(ValueError, match="segment_start.*timestamp"):
+        reduce_run(tmp_path)
+
+
+def test_malformed_actor_time_cannot_credit_downtime_after_a_crash(tmp_path):
+    EpochMetricsWriter(tmp_path, "orchestrator").append(
+        segment_start_record(device="cpu", timestamp=0)
+    )
+    actor = EpochMetricsWriter(tmp_path, "actor-0")
+    actor.append(dict(delta_record("games_completed", 1), timestamp="43200"))
+    EpochMetricsWriter(tmp_path, "orchestrator").append(
+        segment_start_record(device="cpu", timestamp=86400)
+    )
+    with pytest.raises(ValueError, match="actor-0.*timestamp"):
+        reduce_run(tmp_path)
+
+
 def test_scripted_two_actor_learner_orchestrator_golden_with_interleaved_publishes(tmp_path):
     """The amendment's hand-built golden: publishes interleaved between flushes,
     an epoch restart between two of them, and hand-computed totals/rates/join

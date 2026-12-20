@@ -1763,6 +1763,62 @@ def test_plateau_requires_checkpoint_times_from_this_snapshot(tmp_path, damage):
     assert path.read_bytes() == raw
 
 
+def test_rebuilding_a_curve_after_a_repeated_publish_cannot_extend_the_window(tmp_path):
+    from core.eval_run import _publish_timestamps
+
+    snapshot = _build_plateau_fixture(tmp_path, _plateau_timing_scores(), seconds_per_version=500)
+    path = elo_curve_path(tmp_path)
+    original = path.read_bytes()
+    published = _publish_timestamps(tmp_path, 30)
+    orch = EpochMetricsWriter(tmp_path, "orchestrator")
+    orch.append(segment_start_record(device="cpu", timestamp=10000))
+    learner = EpochMetricsWriter(tmp_path, "learner")
+    for version, stamp in [(17, 45000), (18, 45500)]:
+        _append_checkpoint_published(
+            learner, version=version, learner_step=10 * version, timestamp=stamp
+        )
+    orch.append(segment_end_record(timestamp=46000))
+
+    elo_curve(tmp_path, snapshot)
+    result = detect_plateau(tmp_path, B=39)
+
+    assert _publish_timestamps(tmp_path, 30) == published
+    assert result.outcome == PLATEAU_OUTCOME_NO_PLATEAU
+    assert result.confirmation_count == 0
+    for window in (result.current, result.previous):
+        assert window.ci_equivalent and window.mk_non_significant
+        assert window.gpu_hours_span == pytest.approx(15 * 500 / 3600)
+    assert path.read_bytes() == original
+
+
+def test_plateau_needs_orchestrator_time_even_when_the_curve_matches(tmp_path):
+    from core.metrics import epoch_metrics_path
+
+    snapshot = _build_plateau_fixture(tmp_path, _plateau_timing_scores())
+    original = elo_curve_path(tmp_path).read_bytes()
+    epoch_metrics_path(tmp_path, "orchestrator", 0).rename(
+        epoch_metrics_path(tmp_path, "actor-1", 0)
+    )
+    with pytest.raises(ValueError, match="segment_start.*orchestrator"):
+        detect_plateau(tmp_path, B=39)
+    with pytest.raises(ValueError, match="segment_start.*orchestrator"):
+        elo_curve(tmp_path, snapshot)
+    assert elo_curve_path(tmp_path).read_bytes() == original
+
+
+def test_plateau_command_shows_the_equivalence_test_and_each_verified_span(tmp_path):
+    from scripts import run_eval
+
+    _build_plateau_fixture(tmp_path, _plateau_timing_scores(), seconds_per_version=500)
+    result = detect_plateau(tmp_path, B=39)
+    lines = run_eval._render_plateau(result).splitlines()
+    for label, window in (("current", result.current), ("previous", result.previous)):
+        line = next(line for line in lines if line.startswith(f"{label} window"))
+        assert f"ci_equivalent={window.ci_equivalent} " in line
+        assert f"gpu_hours_span={window.gpu_hours_span} " in line
+        assert "gpu_span_sufficient=False" in line
+
+
 def test_edited_curve_cannot_turn_a_short_run_into_a_plateau(tmp_path):
     _build_plateau_fixture(tmp_path, _plateau_timing_scores(), seconds_per_version=500.0)
     path = elo_curve_path(tmp_path)

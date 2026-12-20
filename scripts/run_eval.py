@@ -345,6 +345,8 @@ def _render_plateau(result: PlateauResult) -> str:
                 f"versions {list(window.versions)}): "
                 f"mk_non_significant={window.mk_non_significant} "
                 f"ci_narrow={window.ci_narrow} "
+                f"ci_equivalent={window.ci_equivalent} "
+                f"gpu_hours_span={window.gpu_hours_span} "
                 f"gpu_span_sufficient={window.gpu_span_sufficient} "
                 f"satisfied={window.satisfied}"
             )
