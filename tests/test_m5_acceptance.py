@@ -477,3 +477,49 @@ def test_spike_may_drain_an_inflight_game_after_the_stop(tmp_path):
     path.write_text("\n".join(lines) + "\n")
     report = verify_acceptance(tmp_path, TTT, run, spike=True)
     assert report.passed, report.render()
+
+
+@pytest.mark.parametrize("spike", [False, True])
+@pytest.mark.parametrize("proc", ["actor-0", "learner"])
+def test_sorting_streams_cannot_hide_reversed_progress(tmp_path, spike, proc):
+    run = make_run(tmp_path, spike=spike, production=not spike)
+    original = verify_acceptance(tmp_path, TTT, run, spike=spike)
+    assert original.passed, original.render()
+
+    path = tmp_path / f"metrics/{proc}-0.jsonl"
+    rows = [json.loads(line) for line in path.read_bytes().splitlines()]
+    if proc == "actor-0":
+        # Swap two complete flush times. The globally sorted games still look identical.
+        for a, b in zip(rows[16], rows[17], strict=True):
+            a["timestamp"], b["timestamp"] = b["timestamp"], a["timestamp"]
+        expected = "actor-0 games_completed record 17 at 130 precedes 138"
+    else:
+        # Preserve the final step and all published versions.
+        rows[1:1] = [
+            obs.total_record(obs.SERIES_LEARNER_STEP, 1, timestamp=1.75),
+            obs.total_record(obs.SERIES_LEARNER_STEP, 2, timestamp=1.5),
+        ]
+        expected = "learner learner_step record 2 at 1.5 precedes 1.75"
+    path.write_text("".join(json.dumps(row) + "\n" for row in rows))
+
+    result = verify_acceptance(tmp_path, TTT, run, spike=spike)
+    assert not result.passed and expected in result.render(), result.render()
+
+
+@pytest.mark.parametrize("proc", ["actor-0", "learner", "orchestrator"])
+@pytest.mark.parametrize("stamp", [True, "2", float("nan"), float("inf")])
+def test_invalid_clock_values_cannot_certify_m5(tmp_path, proc, stamp):
+    # A production run has no bounded-stop comparison to notice a non-finite step.
+    spike = proc == "orchestrator"
+    cfg = make_run(tmp_path, spike=spike, production=not spike)
+    path = tmp_path / f"metrics/{proc}-0.jsonl"
+    rows = [json.loads(line) for line in path.read_bytes().splitlines()]
+    if proc == "actor-0":
+        for record in rows[1]:
+            record["timestamp"] = stamp
+    elif proc == "learner":
+        rows[1]["timestamp"] = stamp
+    else:
+        rows[0]["timestamp"] = stamp
+    path.write_text("".join(json.dumps(row) + "\n" for row in rows))
+    assert not verify_acceptance(tmp_path, TTT, cfg, spike=spike).passed

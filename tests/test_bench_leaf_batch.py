@@ -364,3 +364,16 @@ def test_reuse_needs_the_same_durable_games_and_stored_counts(tmp_path, damage):
         path.write_text("\n".join(lines) + "\n")
     with pytest.raises(ValueError, match="replay"):
         bench.read_point(tmp_path, cfg)
+
+
+def test_sweep_rejects_decreasing_times_within_one_actor(tmp_path):
+    import json
+
+    cfg, _, _ = _sweep_run(tmp_path)
+    path = tmp_path / "metrics/actor-2-0.jsonl"
+    rows = [json.loads(line) for line in path.read_bytes().splitlines()]
+    for record in rows[2]:
+        record["timestamp"] = 3
+    path.write_text("".join(json.dumps(row) + "\n" for row in rows))
+    with pytest.raises(ValueError, match="actor-2 games_completed record 2 at 3 precedes 4"):
+        bench.read_point(tmp_path, cfg)

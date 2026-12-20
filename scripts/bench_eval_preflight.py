@@ -234,8 +234,9 @@ def identify_seed(seed):
         raise ValueError("expected a seed from the current full M5 profile")
     totals = reduce_run(seed).totals
     base = int(totals["games_completed"])
-    if not check_spike_stop(seed, base).passed:
-        raise ValueError("seed must be a clean, fresh bounded spike")
+    stop = check_spike_stop(seed, base)
+    if not stop.passed:
+        raise ValueError(f"seed must be a clean, fresh bounded spike ({stop.detail})")
     validate_hardware(next(iter_epoch_records(seed, "orchestrator")))
     game = build_game_factory(cfg.run)()
     bundle = select_resume_bundle(checkpoint_dir(seed), game)
