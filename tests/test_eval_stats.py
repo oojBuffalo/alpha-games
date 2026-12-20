@@ -2709,3 +2709,95 @@ def test_manifest_cannot_omit_a_scheduled_cell_to_promote_a_partial_verdict(tmp_
     with pytest.raises(ManifestError, match=r"rung6-v1-1\|random"):
         build_verdict(tmp_path, B=BOOTSTRAP_B_PRODUCTION)
     assert [p.read_bytes() for p in reports] == before
+
+
+def test_snapshot_hashes_the_same_bytes_it_validates(tmp_path, monkeypatch):
+    _write_member(tmp_path, 1, [(7, "random", [1.0, 1.0])])
+    before = load_snapshot(tmp_path)
+    path = cell_path(tmp_path, next(iter(before.evidence_cell_ids)))
+    newer = path.with_suffix(".replacement")
+    newer.write_bytes(path.read_bytes().replace(b'"score_a":1.0', b'"score_a":2.0'))
+    original_open = Path.open
+    reads = []
+
+    def swap_on_open(file, *args, **kwargs):
+        handle = original_open(file, *args, **kwargs)
+        if file == path:
+            reads.append(file)
+            if len(reads) == 1:
+                newer.replace(path)  # The open descriptor still refers to the first file.
+        return handle
+
+    with monkeypatch.context() as context:
+        context.setattr(Path, "open", swap_on_open)
+        snapshot = load_snapshot(tmp_path)
+        assert snapshot.snapshot_fingerprint == before.snapshot_fingerprint
+        assert snapshot_matches(snapshot) == [("rung7-v1-1", "random", 2.0, 4)]
+    assert reads == [path]
+    after = load_snapshot(tmp_path)
+    assert after.snapshot_fingerprint != before.snapshot_fingerprint
+    assert snapshot_matches(after) == [("rung7-v1-1", "random", 4.0, 4)]
+
+
+@pytest.mark.parametrize("change", ["scores", "budget", "both"])
+def test_report_uses_the_snapshot_for_scores_and_authority(tmp_path, monkeypatch, change):
+    from core import eval_artifacts
+
+    _write_member(tmp_path, 1, [(7, "random", [1.0] * 24)])
+    _write_checkpoint_markers(tmp_path, [1])
+    _write_run_config(tmp_path, checkpoint_count=1, eval_seed=7)
+    expected = build_verdict(tmp_path, B=BOOTSTRAP_B_PRODUCTION)
+    assert expected["authoritative"]
+    original_load = eval_artifacts.load_analysis_snapshot
+
+    def swap_after_load(root):
+        snapshot = original_load(root)
+        path = cell_path(root, next(iter(snapshot.evidence_cell_ids)))
+        content = path.read_bytes()
+        if change in ("scores", "both"):
+            content = content.replace(b'"score_a":1.0', b'"score_a":2.0')
+        if change in ("budget", "both"):
+            content = content.replace(b'"eval_sims":512', b'"eval_sims":128')
+        path.write_bytes(content)
+        return snapshot
+
+    with monkeypatch.context() as context:
+        context.setattr(eval_artifacts, "load_analysis_snapshot", swap_after_load)
+        assert build_verdict(tmp_path, B=BOOTSTRAP_B_PRODUCTION) == expected
+    refreshed = build_verdict(tmp_path, B=BOOTSTRAP_B_PRODUCTION)
+    assert refreshed["evidence_fingerprint"] != expected["evidence_fingerprint"]
+    assert refreshed["authoritative"] is (change == "scores")
+    assert (refreshed["per_checkpoint"] != expected["per_checkpoint"]) is (change != "budget")
+
+
+@pytest.mark.parametrize("workers", [1, 2])
+def test_snapshot_fits_survive_damage_but_a_fresh_read_rejects_it(tmp_path, workers):
+    _write_member(tmp_path, 1, [(7, "random", [0.0, 0.5, 1.5, 2.0])])
+    snapshot = load_snapshot(tmp_path)
+    seed = bootstrap_seed(83)
+    point = fit_snapshot_elo(snapshot)
+    replicates = [bootstrap_replicate(snapshot, seed, i) for i in range(5)]
+    path = cell_path(tmp_path, next(iter(snapshot.evidence_cell_ids)))
+    path.write_bytes(path.read_bytes()[:-1])
+    with pytest.raises(CorruptedCellError, match="torn tail"):
+        load_snapshot(tmp_path)
+    assert fit_snapshot_elo(snapshot) == point
+    assert list(bootstrap_replicates(snapshot, seed, 5, workers=workers)) == replicates
+
+
+def test_earlier_window_has_its_own_frozen_records_and_fingerprint(tmp_path):
+    from core.eval_stats import _snapshot_truncated_to
+
+    empty = load_snapshot(tmp_path)
+    _write_member(tmp_path, 1, [(7, "random", [0.0, 1.0]), (5, "random", [0.5, 2.0])])
+    first = load_snapshot(tmp_path)
+    expected = snapshot_matches(first)
+    _write_member(tmp_path, 2, [(7, "random", [2.0, 2.0])])
+    _write_member(tmp_path, 4, [(7, "random", [0.0, 0.0])])
+    full = load_snapshot(tmp_path)
+    cell_path(tmp_path, min(first.evidence_cell_ids)).unlink()
+    earlier = _snapshot_truncated_to(full, 1)
+    assert earlier.completed_cell_ids == full.completed_cell_ids
+    assert earlier.snapshot_fingerprint == first.snapshot_fingerprint
+    assert snapshot_matches(earlier) == expected
+    assert _snapshot_truncated_to(earlier, 0).snapshot_fingerprint == empty.snapshot_fingerprint
