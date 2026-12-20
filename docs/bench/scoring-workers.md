@@ -440,7 +440,8 @@ on the short test and 49.47% did so over the full schedule.
 
 Three turns brought the estimate within 1% of uninterrupted play
 at 24 lanes. One and two turns both exceeded that margin.
-This is an exploratory choice for the next test. Halving and doubling simulated game costs preserved the dispatch
+This is an exploratory choice for the next test.
+Halving and doubling simulated game costs preserved the dispatch
 sequence for each of the four limits. So did adding 40 microseconds
 per submission and 6 per game resume, then doubling both additions.
 These are sensitivity checks with assumed costs.
@@ -458,6 +459,31 @@ uninterrupted play. `installed` and `limited` identify the two queue
 rules within this single-process experiment. `tail_rows` counts
 requests submitted with fewer than eight unfinished pairs.
 The sensitivity rows use 24 lanes and the original queue rule.
+
+### Check the last member separately
+
+The third member used above has two historical opponents. Members
+10 through 30 have three. At member 30 they are members 1, 22 and
+29. Test whether the choice of three turns holds for the last
+member's full 15 matchups and 720 games.
+
+Use the same seed, fixed replies, four-simulation pauses, 24 lanes,
+two slots and group costs. Recompute the cells from the evaluator
+and check the first pair of every cell with ordinary synchronous
+play. Compare the uninterrupted and paused games for all 360 pairs.
+Require identical pair results and ordered request and reply bytes
+within each pair. Keep any group over the graph limit separate from
+the device estimate.
+
+The live evaluator submits by cell, then pair index. The previous
+replay submitted by pair index, then cell. Before play the pool
+sorts its pending tasks. Check that both submission orders lead to
+the same dispatch sequence. Compare zero, one, two, three and four
+turns. Use the same 1% margin on estimated device work relative to
+uninterrupted play. Finally run the actual game code with three
+turns in live submission order against the simulated clock. Check
+every batch and result. Reserve throughput and training conclusions
+for the hardware test.
 
 ## Test build and restore
 
