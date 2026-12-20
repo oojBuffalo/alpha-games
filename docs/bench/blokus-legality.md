@@ -779,3 +779,41 @@ Each of the 16 samples made 134,198 requests and produced the same
 pair records. Mean CPU time across all matchups fell from 11.4403
 to 11.3244 seconds (1.01%). In the UCT matchups it fell from 6.2730
 to 6.1327 seconds (2.24%). The comparison excludes model inference.
+
+## Reusing runs of legal moves
+
+At neighboring leaves, a move can change the opponent’s options
+on one part of the board while leaving other options intact. The
+worker already reuses the IDs of a 256-bit block. Try reusing the
+combined IDs of 16 adjacent blocks. On a miss, decode the blocks
+exactly as before. Keep 128 regions, which limits their tuples to
+524,288 references even for dense masks. The table contains no
+board state, opening restrictions, search decisions or model data.
+Skip this extra table when the whole mask fits in the first region.
+
+Use the [current decoder](https://github.com/oojBuffalo/alpha-games/commit/325bcd2053130f05ad2f2be021ec4fb55c2777e3)
+as the control. A pilot compared region widths and table sizes on
+the 14 fixed-reply matchups. Use fresh measurements for the decision.
+
+- Check every list in the pilot sequence. Include dense and sparse
+  boundaries, equal hashes, independent return values, eviction and
+  cold fills. Measure retained allocations for the sample and for
+  dense regions. Check both players against the grid oracle through
+  terminal positions on the full and smaller boards.
+- Time eight alternating rounds on the recorded legal masks with
+  cold tables. Compare the median CPU time to extract all IDs.
+- Use independent processes for eight alternating rounds on the
+  [14 fixed-reply matchups](scoring-workers.md#cpu-time-for-fixed-games).
+  Include the rollout opponent. Record the mean CPU time per full
+  schedule and compare the pair results and request counts. Inspect
+  the complete PUCT and UCT trees and random states separately.
+- Also use live CPU inference at 512 simulations with seeded D5
+  networks. Check both prior modes at the six [search positions](#timing-setup).
+  Compare every legal list, value, legal logit and root decision.
+  Check the complete 13 matchups against the two networks, including
+  mirrored opening moves, visits and final scores.
+
+Require exact agreement and reductions in both extraction time
+and complete fixed-reply CPU time. Keep the registered RTX comparison
+on its original build. A change in CPU time on the Mac cannot qualify
+the M5.5 execution.
