@@ -149,8 +149,9 @@ from core.eval_store import (
     register_member,
 )
 from core.game import Game
+from core.json_records import loads_unique
 from core.mcts import Evaluator
-from core.metrics import _EPOCH_PATTERN, list_procs, metrics_dir, parse_metrics_line, unique_fields
+from core.metrics import _EPOCH_PATTERN, list_procs, metrics_dir, parse_metrics_line
 from core.observability import (
     CHECKPOINT_PUBLISHED_KIND,
     KIND_DELTA,
@@ -1526,7 +1527,7 @@ def read_liveness_evidence(path: Path | str, *, optional: bool = False) -> dict[
         raise ValueError(f"cannot read {path.name}: {exc}") from exc
 
     try:
-        record = json.loads(raw, object_pairs_hook=unique_fields)
+        record = loads_unique(raw)
     except (ValueError, RecursionError) as exc:
         raise ValueError(f"{path.name}: {exc}") from exc
     if not isinstance(record, dict):
@@ -2411,7 +2412,8 @@ LIVENESS_OBSERVATION_RULE = {
         "newest published member minus the snapshot's complete-member prefix as of "
         "each learner checkpoint_published marker, one sample per member publish; breach = "
         "lag > max_lag at breach_consecutive consecutive member versions; "
-        "a complete series requires unique fields, no unreadable samples and one "
+        "a complete series requires unique fields in the manifest, metrics and samples, "
+        "no unreadable samples and one "
         "matching marker per member; lag must reach 0 "
         "after training ends"
     ),
@@ -2701,7 +2703,7 @@ def _lag_status(samples, published, markers, manifest, k_total):
 
 def _read_lag_sample(line: bytes, k_total: int) -> dict[str, Any]:
     """Decode one complete line before sorting it or trusting its member number."""
-    row = json.loads(line, object_pairs_hook=unique_fields)
+    row = loads_unique(line)
     if not isinstance(row, dict):
         raise ValueError("expected a lag sample")
     version, timestamp = row.get("published_version"), row.get("timestamp")

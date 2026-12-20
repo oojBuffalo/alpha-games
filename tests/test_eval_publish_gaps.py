@@ -6,6 +6,7 @@ import math
 import pytest
 
 from core import eval_run
+from core.eval_store import ManifestError, manifest_path
 from core.metrics import EpochMetricsWriter
 from core.observability import CHECKPOINT_PUBLISHED_KIND, reduce_run
 from tests.test_eval_orchestrator import _build_watched_run, _write_scored_member
@@ -333,3 +334,31 @@ def test_damaged_actor_group_cannot_hide_games_or_break_another_poll(tmp_path):
 def test_unrepresentable_publication_gaps_cannot_size_a_run(tmp_path, times):
     _intervals(tmp_path, times=times)
     assert eval_run._publish_cadence_hours(tmp_path, 3) is None
+
+
+@pytest.mark.parametrize("key", ["completed_at", r"completed_\u0061t"])
+def test_second_completion_time_cannot_erase_a_lag_breach(tmp_path, key):
+    _build_watched_run(tmp_path, k_total=6)
+    writer = EpochMetricsWriter(tmp_path, "learner")
+    for version in range(1, 7):
+        writer.append(marker(version, version * 10))
+        _write_scored_member(tmp_path, version, [1.0])
+    # All scoring finished after the sixth publish. Counting even the first
+    # member as complete at the start would turn lags 5, 6 into 4, 5.
+    path = manifest_path(tmp_path)
+    original = path.read_bytes()
+    data = json.loads(original)
+    cell = data["members"]["1"]["required_cells"][0]
+    completed = data["cells"][cell]["completed_at"]
+    field = f'"completed_at": {completed}'
+    raw = json.dumps(data).replace(field, field + f', "{key}": 5', 1)
+    path.write_text(raw)
+    with pytest.raises(ManifestError, match="duplicate field 'completed_at'"):
+        eval_run.build_liveness_report(tmp_path)
+    assert path.read_text() == raw
+    assert not (tmp_path / "eval" / "liveness.json").exists()
+    assert not (tmp_path / "eval" / "liveness.jsonl").exists()
+    path.write_bytes(original)
+    restored = eval_run.build_liveness_report(tmp_path)
+    assert restored["lag_samples_complete"] and restored["lag_breached"]
+    assert restored["lag_bound_met"] is False

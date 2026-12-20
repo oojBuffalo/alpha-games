@@ -57,6 +57,8 @@ from collections.abc import Iterable, Iterator, Mapping
 from pathlib import Path
 from typing import Any
 
+from core.json_records import loads_unique
+
 _METRICS_DIRNAME = "metrics"
 _EPOCH_PATTERN = re.compile(r"^(?P<proc>.+)-(?P<epoch>\d+)\.jsonl$")
 
@@ -155,16 +157,6 @@ def list_procs(run_dir: Path | str) -> frozenset[str]:
     return frozenset(procs)
 
 
-def unique_fields(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
-    """Reject JSON objects where the last value would silently hide an earlier one."""
-    result = {}
-    for key, value in pairs:
-        if key in result:
-            raise ValueError(f"duplicate field {key!r}")
-        result[key] = value
-    return result
-
-
 def parse_metrics_line(line: str | bytes) -> list[dict[str, Any]]:
     """Parse one complete metrics line into its records.
 
@@ -180,7 +172,7 @@ def parse_metrics_line(line: str | bytes) -> list[dict[str, Any]]:
     Raises:
         ValueError: For invalid JSON, duplicate fields or an invalid record shape.
     """
-    parsed = json.loads(line, object_pairs_hook=unique_fields)
+    parsed = loads_unique(line)
     records = parsed if isinstance(parsed, list) else [parsed]
     if not all(isinstance(record, dict) for record in records):
         raise ValueError("expected a metric object or an array of metric objects")

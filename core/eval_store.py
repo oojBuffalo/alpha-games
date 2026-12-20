@@ -64,6 +64,7 @@ from core.eval_protocol import (
     SCHEMA_VERSION,
     protocol_fingerprint,
 )
+from core.json_records import loads_unique
 from core.runner import PairResult
 from core.seeding import derive_seed
 
@@ -1021,7 +1022,10 @@ def _read_manifest(run_dir: Path | str) -> dict[str, Any]:
     path = manifest_path(run_dir)
     if not path.exists():
         return _empty_manifest()
-    payload = json.loads(path.read_text(encoding="utf-8"))
+    try:
+        payload = loads_unique(path.read_text(encoding="utf-8"))
+    except (ValueError, RecursionError) as exc:
+        raise ManifestError(f"invalid manifest {path}: {exc}") from exc
     if not isinstance(payload, dict):
         raise ManifestError(f"manifest {path} must be an object")
     _assert_known_schema_version(payload.get("schema_version"), context=f"manifest {path}")
