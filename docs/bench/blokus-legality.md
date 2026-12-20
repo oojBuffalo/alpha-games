@@ -727,3 +727,55 @@ in each sample. These are seconds for all 13 mirrored pairs on the Mac.
 Median elapsed time fell 13.69%. The comparison measures CPU work
 in a sequence of complete games. It does not measure concurrent
 training, CUDA throughput or live report lag.
+
+## Stopping a rollout lookup at a partition boundary
+
+When selecting a rank in the action mask, count the set bits in the
+lower half as usual. If the target is the last of these, the highest
+bit in that half gives the answer. If the target is the next rank,
+use the lowest set bit in the upper half. In both cases include the
+offset from all earlier splits. Neither case needs another count.
+
+Check against ascending action lists, the grid oracle, the full
+sequence of draws and the terminal state. Compare the same 14
+[fixed-reply matchups](scoring-workers.md#cpu-time-for-fixed-games)
+in alternating order at 512 simulations per search. Include the
+three matchups with the rollout opponent in the full timing and
+report their CPU time separately. Keep the registered GPU comparison
+on its original build. A local CPU timing cannot qualify a new build
+for production.
+
+### Results at the two edges of a split
+
+The candidate returned the expected action at 652,224 ranks in 66,126
+masks. This covered every nonempty 16-bit mask and sparse and dense
+masks across power-of-two boundaries. With and without the population
+count supplied, the selected IDs matched an ascending list.
+
+Starting at 14,410 positions on three board configurations, 113,583
+random draws, the final RNG states and the terminal states matched
+the previous implementation. This included 585 monomino completions.
+A separate replay applied each action to the game adapter in 628
+rollouts. The grid oracle tests also passed.
+
+On the Apple M3 Pro with CPython 3.12.10, we tested the [previous build](https://github.com/oojBuffalo/alpha-games/commit/c159bc4742fec811512a25fa1722be4d3d41d917)
+with its installed rank lookup and with the replacement function.
+We used fixed replies at evaluation seed 271828 and one pair per
+matchup. Times are process CPU seconds. The last two columns cover just the
+three UCT matchups within each full sample.
+
+| Round | First | All, previous | All, updated | UCT, previous | UCT, updated |
+| ---: | --- | ---: | ---: | ---: | ---: |
+| 1 | Previous | 11.4125 | 11.3674 | 6.2632 | 6.1368 |
+| 2 | Updated | 11.4338 | 11.2779 | 6.2973 | 6.0631 |
+| 3 | Previous | 11.4460 | 11.3624 | 6.2607 | 6.1573 |
+| 4 | Updated | 11.3816 | 11.2801 | 6.2416 | 6.1536 |
+| 5 | Previous | 11.3568 | 11.1777 | 6.2614 | 6.0375 |
+| 6 | Updated | 11.3051 | 11.2521 | 6.1740 | 6.0819 |
+| 7 | Previous | 11.5228 | 11.3181 | 6.3671 | 6.1601 |
+| 8 | Updated | 11.6634 | 11.5598 | 6.3189 | 6.2716 |
+
+Each of the 16 samples made 134,198 requests and produced the same
+pair records. Mean CPU time across all matchups fell from 11.4403
+to 11.3244 seconds (1.01%). In the UCT matchups it fell from 6.2730
+to 6.1327 seconds (2.24%). The comparison excludes model inference.

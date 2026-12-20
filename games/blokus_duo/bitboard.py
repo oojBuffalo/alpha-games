@@ -230,11 +230,15 @@ def _action_at_rank(actions: int, rank: int, count: int | None = None) -> int:
         low = actions & mask
         count = low.bit_count()
         if rank < count:
+            if rank == count - 1:
+                return offset + low.bit_length() - 1
             actions = low
         else:
             rank -= count
             offset += width
             actions >>= width
+            if rank == 0:
+                return offset + (actions & -actions).bit_length() - 1
     return offset + _BYTE_RANKS[actions][rank]
 
 

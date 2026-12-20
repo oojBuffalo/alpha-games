@@ -131,6 +131,29 @@ def test_last_rollout_action_needs_no_rank_splits(monkeypatch):
     assert bitboard._action_at_rank(mask, 2, mask.bit_count()) == 16_982
 
 
+@pytest.mark.parametrize("offset", [0, 16_384])
+@pytest.mark.parametrize("index", [1, 2])
+def test_rank_at_either_edge_of_a_split_finishes_there(monkeypatch, offset, index):
+    # The 512-wide split separates 201 and 598. An earlier split may
+    # already have selected the upper part of a wider action space.
+    ids = [offset + i for i in (2, 201, 598, 822)]
+    mask = sum(1 << action for action in ids)
+    if offset:
+        mask |= 1 << 6
+    rank = index + int(bool(offset))
+    splits = bitboard._rank_splits
+
+    def stop_at_boundary(levels):
+        for width, lower in splits(levels):
+            yield width, lower
+            if width == 512:
+                pytest.fail("the target is already known at the partition boundary")
+
+    monkeypatch.setattr(bitboard, "_rank_splits", stop_at_boundary)
+    for count in (None, mask.bit_count()):
+        assert bitboard._action_at_rank(mask, rank, count) == ids[index]
+
+
 def test_rank_selection_preserves_repeated_uniform_draws_and_rng_state():
     source, stream = random.Random(4096), random.Random(4096)
     game = BlokusDuo()
