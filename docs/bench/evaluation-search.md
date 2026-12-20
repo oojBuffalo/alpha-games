@@ -399,3 +399,30 @@ the median CPU cost of checking that sequence fell from 0.2652 to
 0.0745 seconds. The new scan took less time on every pass. This
 measures only the checks on saved replies. Use the whole games
 above to assess the effect on search.
+
+## Normalizing the split convolution outputs
+
+Test a separate FP32 graph outside the engine. Keep the stem
+convolutions in groups of at most four and the value convolutions in
+groups of one. Concatenate the results of each split before running
+the corresponding batch normalization and ReLU in evaluation mode.
+Try only the value head, only the stem, then both. Leave the residual
+blocks, actor graphs, weights and inputs unchanged.
+
+Check the bits before and after both activations, then compare all
+logits and values against single-row inference. Use the same eight
+models, 512 positions, padded groups and two live slots as the
+[residual block check](scoring-workers.md#check-the-residual-blocks).
+Keep width one on the ordinary path. A changed bit at any width
+excludes that variant. For variants that pass, time each graph and
+its transfers on checkpoint three in both orders using five sets of
+192 replays. Check the actual evaluation calls during training
+separately before changing the engine.
+
+The Mac check used every sixteenth board of the 512-position walk.
+We tested the three variants at widths 1, 2, 4 and 8 with seeds 17
+and 4098. For the second model we also varied the frozen batch
+normalization parameters and running statistics. Across the 24 cases
+all 768 rows matched the CPU control at the same width. We checked
+the intermediate tensors, all logits and values, and every model
+parameter and buffer after the calls. The GPU checks remain open.
