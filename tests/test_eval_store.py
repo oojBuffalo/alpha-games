@@ -1347,3 +1347,78 @@ def test_unreadable_manifest_cannot_be_replaced_by_schedule_changes(tmp_path, pr
     with pytest.raises(ManifestError, match="manifest.json"):
         complete_cell(tmp_path, cid)
     assert path.read_bytes() == raw
+
+
+@pytest.mark.parametrize(
+    ("offset", "field", "duplicate"),
+    [
+        (0, "run_id", b'"run_id":"other",'),
+        (0, "pairs_per_cell", b'"pairs_per_cell":99,'),
+        (1, "pair_index", b'"pair_index":7,'),
+        (1, "pair_seed", b'"pair_seed":0,'),
+        (1, "score_a", b'"score_a":1.0,'),
+        (1, "score_a", b'"score_\\u0061":2,'),
+        (1, "plies", b'"plies":0,'),
+        (1, "opening", b'"opening":1,'),
+    ],
+)
+def test_repeated_fields_block_all_cell_readers_without_losing_a_tail(
+    tmp_path, offset, field, duplicate
+):
+    header = _make_header()
+    path = _fill_cell(tmp_path, header, 2)
+    lines = path.read_bytes().splitlines(keepends=True)
+    key = f'"{field}":'.encode()
+    assert key in lines[offset]
+    lines[offset] = lines[offset].replace(key, duplicate + key, 1)
+    raw = b"".join(lines)
+    path.write_bytes(raw)
+    expected = rf"line {offset + 1} .*duplicate field '{field}'"
+    with pytest.raises(CorruptedCellError, match=expected) as error:
+        read_cell(path)
+    assert str(path) in str(error.value)
+    with pytest.raises(CorruptedCellError, match=expected):
+        append_pair_record(path, _flat_record(2))
+    assert path.read_bytes() == raw
+    # An unfinished fourth line is recoverable only after the first three
+    # have been decoded without ambiguity.
+    torn = raw + b'{"pair_in'
+    path.write_bytes(torn)
+    with pytest.raises(CorruptedCellError, match=expected):
+        open_cell_for_resume(path, header)
+    with pytest.raises(CorruptedCellError, match=expected):
+        open_cell_for_write(tmp_path, header)
+    assert path.read_bytes() == torn
+
+
+def test_complete_cell_with_a_second_score_cannot_enter_a_snapshot(tmp_path):
+    header = _make_header(candidate_version=1)
+    cid = _write_and_complete_cell(tmp_path, header)
+    path = cell_path(tmp_path, cid)
+    before = load_snapshot(tmp_path)
+    valid = path.read_bytes()
+    key = b'"score_a":1.0'
+    changed = valid.replace(key, key + b',"score_a":0', 1)
+    assert valid != changed
+    path.write_bytes(changed)
+    with pytest.raises(CorruptedCellError, match="score_a"):
+        load_snapshot(tmp_path)
+    assert path.read_bytes() == changed
+    path.write_bytes(valid)
+    assert load_snapshot(tmp_path) == before
+
+
+@pytest.mark.parametrize("row", [b"null", b"[]", b"false", b"0", b'"text"', b'{"value":"\xff"}'])
+@pytest.mark.parametrize("offset", [0, 1])
+def test_cell_lines_require_utf8_objects(tmp_path, row, offset):
+    header = _make_header()
+    path = _fill_cell(tmp_path, header, 2)
+    lines = path.read_bytes().splitlines(keepends=True)
+    lines[offset] = row + b"\n"
+    damaged = b"".join(lines)
+    path.write_bytes(damaged)
+    with pytest.raises(CorruptedCellError, match=f"line {offset + 1} "):
+        read_cell(path)
+    with pytest.raises(CorruptedCellError, match=f"line {offset + 1} "):
+        open_cell_for_resume(path, header)
+    assert path.read_bytes() == damaged

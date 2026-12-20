@@ -579,77 +579,46 @@ def records_to_match(
 # ---------------------------------------------------------------------------------
 
 
-def _read_valid_lines(path: Path) -> tuple[list[str], int]:
-    """Return every whole, parseable JSON line in ``path``, and the bytes they span.
+def _read_valid_lines(path: Path) -> tuple[list[dict[str, Any]], int]:
+    """Decode the complete UTF-8 objects and return the byte offset after them.
 
-    Only a missing trailing ``b"\\n"`` marks a line as an absent, crash-torn tail --
-    and, because plain binary file iteration always splits on ``b"\\n"`` and keeps
-    the terminator, that can only ever be true of the *last* line iteration yields;
-    every earlier line is guaranteed newline-terminated. A newline-terminated line
-    that still fails to decode as UTF-8 or parse as JSON is therefore never treated
-    as an absent tail -- it is real corruption (bit rot, a bug, a stray second
-    writer), and this raises :class:`CorruptedCellError` loudly rather than
-    silently discarding it and everything durably written after it. Bytes beyond
-    what the returned lines span are exactly the torn tail a resume must discard.
-
-    Args:
-        path: The cell file to scan.
-
-    Returns:
-        ``(lines, consumed_bytes)`` -- ``lines`` without their trailing newlines, in
-        file order; ``consumed_bytes`` the byte offset immediately after the last
-        whole line (equals the file size iff there is no torn tail).
-
-    Raises:
-        CorruptedCellError: If a newline-terminated line fails to decode/parse.
+    A writer may discard an unterminated final fragment on restart. A bad
+    complete line must stop recovery before truncation, even if the file
+    also has a torn tail. Keep the decoded objects for schema validation
+    so the same bytes cannot be interpreted differently on a second read.
     """
-    lines: list[str] = []
+    lines: list[dict[str, Any]] = []
     consumed = 0
-    with open(path, "rb") as fh:
-        for raw_line in fh:
+    with path.open("rb") as fh:
+        for number, raw_line in enumerate(fh, start=1):
             if not raw_line.endswith(b"\n"):
-                # Only the file's final line can land here (see docstring) -- a
-                # genuine crash-torn partial write, correctly treated as absent.
                 break
             try:
-                text = raw_line.decode("utf-8")
-                json.loads(text)
-            except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+                record = loads_unique(raw_line.decode("utf-8"))
+                if not isinstance(record, dict):
+                    raise ValueError("expected a JSON object")
+            except (ValueError, RecursionError) as exc:
                 raise CorruptedCellError(
-                    f"{path}: line {len(lines) + 1} is newline-terminated (not a "
-                    f"crash-torn tail) but failed to decode/parse -- refusing to "
-                    f"silently truncate it and every line after it: {exc}"
+                    f"{path}: line {number} is complete but invalid: {exc}"
                 ) from exc
-            lines.append(text[:-1])
+            lines.append(record)
             consumed += len(raw_line)
     return lines, consumed
 
 
-def _decode_pairs(path: Path, lines: Sequence[str]) -> list[PairRecord]:
+def _decode_pairs(path: Path, lines: Sequence[dict[str, Any]]) -> list[PairRecord]:
     """Identify the bad line without losing the rest of the durable pair log."""
     records = []
     for number, line in enumerate(lines, start=2):  # The cell header is line 1.
         try:
-            records.append(PairRecord.from_dict(json.loads(line)))
+            records.append(PairRecord.from_dict(line))
         except (CorruptedCellError, KeyError, TypeError, ValueError) as exc:
             raise CorruptedCellError(f"{path}:{number}: {exc}") from exc
     return records
 
 
-def _truncate_torn_tail(path: Path) -> list[str]:
-    """Discard a crash-torn trailing partial line from ``path``, in place.
-
-    Args:
-        path: The cell file to recover.
-
-    Returns:
-        The file's whole lines (header included), post-truncation.
-
-    Raises:
-        CorruptedCellError: If a newline-terminated line in ``path`` fails to
-            decode/parse -- real corruption, never truncated away (see
-            :func:`_read_valid_lines`).
-    """
+def _truncate_torn_tail(path: Path) -> list[dict[str, Any]]:
+    """Discard only the partial tail after all complete records decode."""
     lines, consumed = _read_valid_lines(path)
     if path.stat().st_size != consumed:
         with open(path, "r+b") as fh:
@@ -871,7 +840,7 @@ def _open_cell_for_resume(path: Path, expected_header: CellHeader) -> int:
     lines = _truncate_torn_tail(path)
     if not lines:
         raise ValueError(f"cell file {path} has no header line")
-    stored_header = CellHeader.from_dict(json.loads(lines[0]))
+    stored_header = CellHeader.from_dict(lines[0])
     _assert_known_schema_version(stored_header.schema_version, context=f"cell file {path}")
     _assert_header_matches(stored_header, expected_header, path)
     records = _decode_pairs(path, lines[1:])
@@ -946,7 +915,7 @@ def read_cell(path: Path | str) -> tuple[CellHeader, list[PairRecord]]:
         raise CorruptedCellError(f"cell {path} has a torn tail; resume before reading/appending")
     if not lines:
         raise ValueError(f"cell file {path} is empty (no header line)")
-    header = CellHeader.from_dict(json.loads(lines[0]))
+    header = CellHeader.from_dict(lines[0])
     _assert_known_schema_version(header.schema_version, context=f"cell file {path}")
     records = _decode_pairs(path, lines[1:])
     _validate_records(header, records)
