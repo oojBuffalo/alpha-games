@@ -5,7 +5,8 @@ the cost of network calls. The next question is whether the complete
 training loop leaves enough time to score a checkpoint. Keep the
 [paired comparison](m5_5-runbook.md) and the scoring rules in
 [§9](../../metadocs/blokus-duo-az-design-v0_5.md) fixed. Keep M5.5
-production on hold during these checks.
+production on hold during these checks. Before each run, follow
+the [GPU host and storage checks](m5_5-runbook.md#before-using-the-gpu-host).
 
 ## Training reference
 

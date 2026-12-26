@@ -8,6 +8,44 @@ within a comparison. The command only writes
 to a new experiment directory. It leaves the original snapshot and
 scored evaluation namespace alone.
 
+## Before using the GPU host
+
+These commands describe bounded diagnostics. Production training
+requires a separate decision. For unattended work on the project
+host, follow the owner's storage safety rules before any setup,
+seed run or comparison.
+
+1. Use a dedicated agent environment. The personal WSL distribution
+   is outside scope. On a VM, verify the actual backing volume,
+   its filesystem and the maximum disk size on the host. For WSL
+   require NTFS, a cap below the volume's capacity, a separate
+   agent distribution, a tested backup on another physical disk,
+   the storage guard on each client and the minute watchdog.
+2. State a write budget in GiB. The [paired driver](../../scripts/bench_eval_preflight.py)
+   copies the seed twice and keeps the first arm while the second
+   runs. Include both copies, new checkpoints, replay, staging,
+   logs and temporary files. Include the work in flight after a
+   stop request. Budget the seed job and any result copies separately.
+3. Run `disk-gate.sh` with that budget on every machine receiving
+   writes, covering all affected volumes before **each** job. In
+   WSL verify that `/etc/disk-gate.paths` names the mounted Windows
+   drive containing this particular virtual disk. Check that drive
+   and the guest in the gate output. Stop if either check is missing
+   or fails. Leave the 20 GiB reserve intact.
+4. Use `tmux -L agent` for remote background work so the watchdog
+   can stop it. On an I/O error, read-only remount, space error or
+   VM connection reset, stop work and alert the owner. Leave the VM,
+   WSL and its disks alone. Never restart them to investigate.
+5. Preserve commits and verified results on the Mac, including
+   failed measurements and exclusion reasons. Before the next job
+   remove only the completed job's disposable outputs and check
+   free space again on the host. Deleting guest files can leave
+   the backing disk at its previous size.
+
+If the exit record or the required measurements are missing, keep
+the outcome unknown. A disconnected terminal cannot establish
+that a detached job stopped.
+
 ## Prepare the inputs
 
 1. Set `OMP_NUM_THREADS=1`, `OPENBLAS_NUM_THREADS=1` and `MKL_NUM_THREADS=1`
