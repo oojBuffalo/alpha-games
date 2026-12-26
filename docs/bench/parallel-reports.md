@@ -73,3 +73,37 @@ four workers the executor reported a broken pool, all 21 file
 digests stayed intact and no child remained active. A serial 39-draw
 report and a parallel 1,999-draw rebuild then succeeded. The latter
 restored the original verdict bytes.
+
+## Time spent on reports across a full watch
+
+A live watch calls the report hook as each member finishes. The
+time to fit the final 30-member report leaves out 29 earlier
+calls. Measure those calls before allocating the rest of the
+publication interval to game play.
+
+Use the [prepared game counts](elo-reporting.md#report-times-with-prepared-game-counts)
+and the [synthetic schedule with draws](elo-reporting.md#full-report-with-draws).
+This schedule has 438 cells with 24 mirrored pairs each. No model
+plays those games. The first 12 cells belong to member 1, 13 more
+to member 2, 14 each to members 3 through 9 and 15 each thereafter.
+Use a fresh copy per run. Present the same evidence in that order
+and leave the original configuration, scores and metrics untouched.
+
+- Use the callback from `scripts/run_eval.py` with one worker and
+  with three. Replace only the game loop with the fixed sequence of
+  completed members. Include the report lock, check for a current
+  report, fit of 1,999 bootstrap replicates, worker startup and
+  shutdown, publication and lag read. Exclude fixture construction
+  and result verification.
+- Call the hook a second time at each prefix. Measure the cost of
+  reuse separately. It must skip all fitting of bootstrap replicates
+  and leave the report and both curve files unchanged.
+- Compare the ordered binary64 ratings, snapshot fingerprints, curves
+  and verdicts across worker counts. Require the confidence intervals
+  for all completed members at each call and the delta contrast only
+  at member 30. Check the final artifacts against the original files.
+
+Report total elapsed time, the longest call and the cost for member
+30. Include a breakdown over the schedule. This is a report-only
+measurement on the Mac. It cannot establish training loss, live lag
+or scoring capacity on the RTX host.

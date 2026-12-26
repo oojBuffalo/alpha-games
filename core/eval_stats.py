@@ -125,9 +125,6 @@ from core.eval_protocol import (
 from core.eval_store import (
     EvalSnapshot,
     PairRecord,
-    iter_cells,
-    parse_cell_id,
-    read_cell,
     records_to_match,
 )
 from core.json_records import loads_unique
@@ -151,8 +148,8 @@ _RUNG7_IDENTITY = re.compile(r"^rung7-v1-(?:s(\d+)-)?(\d+)$")
 
 def _snapshot_cell_records(
     snapshot: EvalSnapshot,
-) -> list[tuple[str, str, list[PairRecord]]]:
-    """Read every in-scope cell's identities and raw pair records.
+) -> list[tuple[str, str, tuple[PairRecord, ...]]]:
+    """Return every in-scope cell's captured identities and pair records.
 
     Shared by :func:`snapshot_matches` (whole-cell aggregation, the point-estimate
     population) and :func:`bootstrap_replicate_matches` (per-pair-record
@@ -160,7 +157,7 @@ def _snapshot_cell_records(
     order, so the filter lives in one place rather than two copies that could
     silently drift apart.
 
-    Reads the complete contiguous member prefix via ``core.eval_store.iter_cells``.
+    Use the complete contiguous prefix frozen by ``core.eval_store.load_snapshot``.
     Completed cells beyond it remain in ``snapshot.completed_cell_ids`` for live
     reporting; only required prefix cells enter the fit and bootstrap.
 
@@ -169,18 +166,17 @@ def _snapshot_cell_records(
 
     Returns:
         ``(candidate_identity, opponent_identity, records)`` per in-scope cell, in
-        sorted cell-id order (``core.eval_store.iter_cells``'s own order) --
+        sorted cell-id order (``snapshot.evidence``'s own order) --
         immaterial to the point-estimate fit itself (``core.elo.fit_elo``
         collapses duplicate matchups and sums are order-independent) but pinned
         deterministic for the bootstrap, whose single shared per-replicate
         generator is threaded across cells in exactly this order (task 1 pin 7:
         "cells iterated in sorted cell-id order").
     """
-    cells: list[tuple[str, str, list[PairRecord]]] = []
-    for path in iter_cells(snapshot):
-        header, records = read_cell(path)
-        cells.append((header.candidate_identity, header.opponent_identity, records))
-    return cells
+    return [
+        (cell.cell_id.candidate_identity, cell.cell_id.opponent_id, cell.records)
+        for cell in snapshot.evidence
+    ]
 
 
 def snapshot_matches(snapshot: EvalSnapshot) -> list[Match]:
@@ -1083,12 +1079,10 @@ def _snapshot_truncated_to(snapshot: EvalSnapshot, member_prefix: int) -> EvalSn
     """
     if not 0 <= member_prefix <= snapshot.member_prefix:
         raise ValueError("a derived snapshot can only truncate its member prefix")
-    evidence_ids = frozenset(
-        cid
-        for cid in snapshot.evidence_cell_ids
-        if parse_cell_id(cid).candidate_version <= member_prefix
+    evidence = tuple(
+        cell for cell in snapshot.evidence if cell.cell_id.candidate_version <= member_prefix
     )
-    return replace(snapshot, member_prefix=member_prefix, evidence_cell_ids=evidence_ids)
+    return replace(snapshot, member_prefix=member_prefix, evidence=evidence)
 
 
 def _fit_checkpoint_curves(

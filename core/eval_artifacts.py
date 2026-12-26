@@ -32,7 +32,7 @@ from core.eval_stats import (
     per_checkpoint_ci,
     replicate_deltas,
 )
-from core.eval_store import CellHeader, EvalSnapshot, eval_dir, iter_cells, load_snapshot, read_cell
+from core.eval_store import CellHeader, EvalSnapshot, eval_dir, load_snapshot
 from core.json_records import loads_unique
 from core.observability import reduce_run
 from core.replay_shard import _atomic_write, _atomic_write_json
@@ -510,12 +510,12 @@ def _report_contents(
     production_identities = all(_production_identity(name) for name in point_ratings)
     production_cells = production_identities and all(
         (
-            _production_identity(header.candidate_identity)
-            and _production_identity(header.opponent_identity)
-            and header.eval_config.get("pairs_per_cell") == PAIRS_PER_CELL
-            and header.eval_config.get("eval_sims") == EVAL_SIMS
+            _production_identity(cell.cell_id.candidate_identity)
+            and _production_identity(cell.cell_id.opponent_id)
+            and len(cell.records) == PAIRS_PER_CELL
+            and cell.eval_sims == EVAL_SIMS
         )
-        for header, _ in (read_cell(path) for path in iter_cells(snapshot))
+        for cell in snapshot.evidence
     )
     checkpoints_evaluated = snapshot.member_prefix
     # The member prefix alone does not prove a rung-7 rating exists for every

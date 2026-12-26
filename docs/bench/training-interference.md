@@ -238,7 +238,8 @@ Keep actor transfers unchanged. For scoring, test whether fuller
 groups and smaller requests recover any of this time after including
 the CPU cost of encoding, collection and dispatch. Check the same
 search traces and complete calls before considering another production
-change.
+change. Measure [preparation on the host](scoring-uploads.md)
+separately from the device timings above.
 
 ## Matching the same training games
 
