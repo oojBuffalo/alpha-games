@@ -131,3 +131,41 @@ preceding grid point as well. Keep every trial and allow for
 a missing crossing or a reversal. This is a sizing calculation
 for the next device test. It makes no assumption that a faster
 graph exists.
+
+### Tested service times
+
+At the 676.97-second interval, **833.928 µs** was the first
+tested service time that left 30 seconds in both recordings.
+It is 50 µs below the two-slot narrow-ID median. A 60-second
+allowance required a 100 µs reduction on this grid. The slower
+publication clock changes both answers substantially.
+
+The [34 simulated cases](scoring-target.json) use the same
+rounding as the preceding study. Each time left is the smaller
+of the two margins. Actor loss is the larger of the two losses
+at the first qualifying grid point. Times in the two service
+columns are per padded group of eight.
+
+| Clock | Allowance, s | Previous, µs | Left, s | First qualifying, µs | Left, s | Actor loss |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Actor | 0 | — | — | 883.928 | 3.01 | 2.66% |
+| Actor | 30 | 843.928 | 28.27 | 833.928 | 34.29 | 2.45% |
+| Actor | 60 | 793.928 | 58.64 | 783.928 | 64.23 | 2.29% |
+| Observer | 0 | — | — | 883.928 | 26.18 | 2.66% |
+| Observer | 30 | 883.928 | 26.18 | 873.928 | 32.20 | 2.62% |
+| Observer | 60 | 833.928 | 57.46 | 823.928 | 63.07 | 2.43% |
+
+Both schedulers reproduced the original zero-change rows.
+Every faster point after a crossing also cleared its allowance.
+For the 50 µs reduction, scoring service fell by 23.37 seconds
+and elapsed time on recording 2 fell by 31.28 seconds. Ending
+the replay earlier also changed the number of actor calls and
+the idle time. The calculation compares the same calls within
+each case using a separate actor-only replay.
+
+The digits identify inputs to a deterministic replay. The grid
+cannot resolve an exact threshold on the device. On an eligible
+host, retain the [full-group hardware controls](scoring-workers.md#time-available-at-member-30)
+and check actual service times under load. Measure training loss
+and sustained concurrent scoring with the same execution settings
+before considering a launch.
