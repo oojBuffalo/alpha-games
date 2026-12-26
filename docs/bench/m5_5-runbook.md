@@ -233,6 +233,27 @@ older fingerprint. A new snapshot must still read and validate the
 files on disk. If previously published evidence has changed, preserve
 the files and follow the recovery procedure below.
 
+### Restore missing completion records
+
+Preserve the original evidence and work on a verified copy. If a
+published verdict and at least one matching curve still identify the
+scored games, the watch can restore a missing manifest, a missing
+member or a lost completion flag. A damaged or ambiguous manifest
+still stops the read. Do not remove it to force this path.
+
+Check the complete proposed schedule, headers, seeded pairs and the
+published fingerprint under the writer and manifest locks. Persist the
+recovered cell files and their directory before replacing the manifest
+once. A failure before replacement must leave the prior manifest intact
+or absent. If directory sync fails after replacement, the whole prefix
+may be visible. The next launch must sync it before starting the monitor.
+Neither case requires replaying a scored game.
+
+Keep the original timestamps of intact entries. A recovered completion
+records the recovery time. It cannot establish when the game originally
+finished. Preserve the old lag samples and treat any resulting mismatch
+as insufficient evidence under the existing observation rule.
+
 ### Resume after a damaged report
 
 The watch can reuse a report when its evidence still matches, the

@@ -147,8 +147,8 @@ from core.eval_store import (
     open_cell_for_write,
     pair_result_to_record,
     parse_cell_id,
-    read_cell,
     register_member,
+    restore_published_prefix,
 )
 from core.game import Game
 from core.json_records import loads_unique
@@ -1114,40 +1114,6 @@ def _read_schedule(
     return names, encoding
 
 
-def _verify_published_cells(
-    run_dir: Path,
-    published: tuple[int, str],
-    headers: Mapping[str, CellHeader],
-    hashes: Mapping[str, str],
-    *,
-    recover: Callable[[int, Sequence[int]], list[str]] | None,
-) -> list[str]:
-    """Check the earlier prefix and return any unregistered cells the writer must verify."""
-    count, expected = published
-    recovered = []
-    prefix = {
-        cid: hashes[cid]
-        for cid, header in headers.items()
-        if header.cell_id.candidate_version <= count
-    }
-    if recover is not None:
-        # Only the exclusive writer may reopen unregistered files. An intact
-        # prefix can be registered again without replaying a single pair.
-        versions = range(1, count + 1)
-        for version in versions:
-            for cid in recover(version, versions):
-                if cid not in prefix:
-                    try:
-                        data = cell_path(run_dir, cid).read_bytes()
-                    except FileNotFoundError as exc:
-                        raise ValueError(f"missing previously published cell {cid}") from exc
-                    prefix[cid] = hashlib.sha256(data).hexdigest()
-                    recovered.append(cid)
-    if evidence_fingerprint(count, prefix) != expected:
-        raise ValueError(f"evaluation disagrees with the published prefix of {count} members")
-    return recovered
-
-
 def validate_recorded_evaluation(
     run_dir: Path,
     members: Mapping[str, Any],
@@ -1165,7 +1131,6 @@ def validate_recorded_evaluation(
     consistency across forms and members but cannot infer an opponent erased
     everywhere. Never consult today's checkpoint files to reconstruct history.
     """
-    recovering = profile_opponents is not None
     require_recorded_eval_config(run_dir)
     stored = read_eval_provenance(run_dir)
     config = stored.config
@@ -1212,7 +1177,7 @@ def validate_recorded_evaluation(
     if encoding is None and headers:
         encoding = next(iter(headers.values())).candidate_fingerprint
 
-    def check_header(cid: str, header: CellHeader) -> None:
+    for cid, header in headers.items():
         if header.run_id != run_id:
             raise ValueError(f"{cid}: run_id disagrees with the watched run")
         if header.eval_config != expected_config:
@@ -1222,15 +1187,15 @@ def validate_recorded_evaluation(
         if header.candidate_fingerprint != encoding:
             raise ValueError(f"{cid}: candidate_fingerprint disagrees with the run encoding")
 
-    for cid, header in headers.items():
-        check_header(cid, header)
     if published is not None:
-        recovered = _verify_published_cells(
-            run_dir, published, headers, hashes, recover=required if recovering else None
-        )
-        for cid in recovered:
-            header, _ = read_cell(cell_path(run_dir, cid))
-            check_header(cid, header)
+        count, expected = published
+        prefix = {
+            cid: hashes[cid]
+            for cid, header in headers.items()
+            if header.cell_id.candidate_version <= count
+        }
+        if evidence_fingerprint(count, prefix) != expected:
+            raise ValueError(f"evaluation disagrees with the published prefix of {count} members")
 
 
 def _resolve_opponent_factory(
@@ -2987,39 +2952,32 @@ def run_watch_loop(
     # Verify already-complete cells too, before replacing execution.json or
     # starting a worker. Reopening pending cells alone would skip this evidence.
     published = published_eval_prefix(run_dir)
-    before = load_snapshot(
+    validate = partial(
+        validate_recorded_evaluation,
         run_dir,
-        validate=lambda members, headers, hashes: validate_recorded_evaluation(
-            run_dir,
-            members,
-            headers,
-            hashes,
-            published=published,
-            profile_opponents=opponents,
-            encoding=candidate_fingerprint,
-        ),
+        published=published,
+        profile_opponents=opponents,
+        encoding=candidate_fingerprint,
     )
-    if published is not None and before.member_prefix < published[0]:
-        # The exclusive preflight above verified the bytes and headers of
-        # every displaced cell. Re-register them through the normal durability
-        # barriers before any monitor or report observes the recovered store.
-        versions = range(1, published[0] + 1)
-        for version in versions:
-            required = required_cell_ids(
-                version,
-                profile,
-                versions,
-                k_total,
-                config.forms,
+    if published is None:
+        load_snapshot(run_dir, validate=validate)
+    else:
+        count, _ = published
+        restore_published_prefix(
+            run_dir,
+            count,
+            required_cells=partial(
+                required_cell_ids,
+                profile=profile,
+                available_versions=range(1, count + 1),
+                k_total=k_total,
+                forms=config.forms,
                 lag_divisor=config.rung8_lag_divisor,
                 earliest=config.rung8_earliest_version,
                 eval_sims=config.eval_sims,
-            )
-            missing = [cid for cid in required if cid not in before.completed_cell_ids]
-            if missing:
-                register_member(run_dir, version, required)
-                for cid in missing:
-                    complete_cell(run_dir, cid)
+            ),
+            validate=validate,
+        )
     schedule = eval_schedule_path(run_dir)
     if not schedule.exists():
         _atomic_write_json(

@@ -56,6 +56,7 @@ import torch
 import core.eval_agents as eval_agents_module
 import core.eval_protocol as eval_protocol
 import core.eval_run as eval_run
+import core.eval_store as eval_store
 from core.agents import MobilityAgent, RandomAgent
 from core.checkpoint import (
     LATEST_FILENAME,
@@ -1475,39 +1476,55 @@ def test_recovered_eval_validates_profile_before_play_even_without_a_member(tmp_
         run_watch_loop(tmp_path, config, other, GAME, single_pass=True)
 
 
-@pytest.mark.parametrize("loss", ["manifest", "member", "status"])
-def test_published_prefix_survives_missing_bookkeeping(recovered_eval, loss, monkeypatch):
+@pytest.fixture(params=["manifest", "member", "earlier member", "status"])
+def missing_bookkeeping(recovered_eval, request):
     root, config = recovered_eval
-    manifest = root / "eval" / "manifest.json"
-    before = verdict_path(root).read_bytes()
-    original = _cell_bytes(root)
-    data = json.loads(manifest.read_text())
-    ids = data["members"]["2"]["required_cells"]
+    manifest = eval_store.manifest_path(root)
+    loss = request.param
     if loss == "manifest":
         manifest.unlink()
-    elif loss == "member":
-        del data["members"]["2"]
-        for cid in ids:
-            del data["cells"][cid]
-        manifest.write_text(json.dumps(data))
     else:
-        data["cells"][ids[0]].update(status="scheduled", completed_at=None)
+        data = json.loads(manifest.read_bytes())
+        version = "1" if loss == "earlier member" else "2"
+        if loss == "status":
+            for cid in data["members"][version]["required_cells"][:2]:
+                data["cells"][cid].update(status="scheduled", completed_at=None)
+        else:
+            for cid in data["members"].pop(version)["required_cells"]:
+                del data["cells"][cid]
         manifest.write_text(json.dumps(data))
+    return root, config, loss
 
-    with pytest.raises(ValueError, match="published"):
+
+def test_published_prefix_survives_missing_bookkeeping(missing_bookkeeping, monkeypatch):
+    root, config, loss = missing_bookkeeping
+    before = verdict_path(root).read_bytes()
+    original = _cell_bytes(root)
+    # Without member 1 the historical opponent on member 2 is also unverifiable.
+    reason = "inconsistent required cells" if loss == "earlier member" else "published"
+    with pytest.raises(ValueError, match=reason):
         build_verdict(root, B=39)
     assert verdict_path(root).read_bytes() == before
     # Under the exclusive writer lock, the original files prove their
     # contents. Re-registration needs no games and preserves the fingerprint.
     # Liveness and report hooks must not see the transiently shorter prefix.
     monitor = eval_run._monitor_liveness
+    writes = []
+    publish = eval_store._atomic_write_manifest
+
+    def checked_publish(run_dir, manifest):
+        assert all(row["status"] == "complete" for row in manifest["cells"].values())
+        writes.append(run_dir)
+        publish(run_dir, manifest)
 
     def checked_monitor(*args, **kwargs):
         assert eval_run.load_analysis_snapshot(root).member_prefix == 2
         return monitor(*args, **kwargs)
 
     monkeypatch.setattr(eval_run, "_monitor_liveness", checked_monitor)
+    monkeypatch.setattr(eval_store, "_atomic_write_manifest", checked_publish)
     result = run_watch_loop(root, config, FAST_PROFILE, GAME, single_pass=True)
+    assert writes == [root]
     assert result.pairs_played == 0 and result.completed_members == (1, 2)
     assert _cell_bytes(root) == original
     assert eval_run.report_is_current(root, B=39)
@@ -1515,7 +1532,96 @@ def test_published_prefix_survives_missing_bookkeeping(recovered_eval, loss, mon
     assert verdict_path(root).read_bytes() == before
 
 
-@pytest.mark.parametrize("loss", ["gone", "score"])
+def test_published_prefix_recovery_is_atomic_on_sync_failure(missing_bookkeeping, monkeypatch):
+    """An interrupted recovery must expose the previous manifest or the whole prefix."""
+    root, config, _ = missing_bookkeeping
+    path = eval_store.manifest_path(root)
+    cells = _cell_bytes(root)
+    verdict = verdict_path(root).read_bytes()
+    execution = eval_run.eval_execution_path(root).read_bytes()
+    before = path.read_bytes() if path.exists() else None
+    synced = []
+    sync = eval_store._fsync_file
+
+    def fail_second_cell(file):
+        if file.parent == cells_dir(root):
+            synced.append(file)
+            if len(synced) == 2:
+                raise OSError("simulated interruption during recovery")
+        sync(file)
+
+    with monkeypatch.context() as m:
+        m.setattr(eval_store, "_fsync_file", fail_second_cell)
+        with pytest.raises(OSError, match="simulated interruption"):
+            run_watch_loop(root, config, FAST_PROFILE, GAME, single_pass=True)
+
+    assert len(synced) == 2
+    assert (path.read_bytes() if path.exists() else None) == before
+    assert not list(path.parent.glob("manifest.json.tmp-*"))
+    assert eval_run.eval_execution_path(root).read_bytes() == execution
+    assert verdict_path(root).read_bytes() == verdict
+    assert _cell_bytes(root) == cells
+    assert run_watch_loop(root, config, FAST_PROFILE, GAME, single_pass=True).pairs_played == 0
+    restored = json.loads(path.read_bytes())
+    surviving = json.loads(before)["cells"] if before else {}
+    for cid, entry in surviving.items():
+        if entry["status"] == "complete":
+            assert restored["cells"][cid] == entry
+        else:
+            assert restored["cells"][cid]["scheduled_at"] == entry["scheduled_at"]
+    assert eval_run.report_is_current(root, B=39)
+    assert verdict_path(root).read_bytes() == verdict
+    assert _cell_bytes(root) == cells
+
+
+def test_recovery_syncs_a_visible_replacement_before_monitoring(recovered_eval, monkeypatch):
+    root, config = recovered_eval
+    path = eval_store.manifest_path(root)
+    expected = load_snapshot(root)
+    execution = eval_run.eval_execution_path(root).read_bytes()
+    path.unlink()
+    sync_file, sync_dir = eval_store._fsync_file, eval_store._fsync_directory
+    synced = []
+
+    def track_file(file):
+        sync_file(file)
+        synced.append(file)
+
+    def interrupt_after_replace(directory):
+        if directory == path.parent and path.exists():
+            raise OSError("simulated interruption after replacement")
+        sync_dir(directory)
+        synced.append(directory)
+
+    monkeypatch.setattr(eval_store, "_fsync_file", track_file)
+    with monkeypatch.context() as m:
+        m.setattr(eval_store, "_fsync_directory", interrupt_after_replace)
+        with pytest.raises(OSError, match="simulated interruption"):
+            run_watch_loop(root, config, FAST_PROFILE, GAME, single_pass=True)
+    assert eval_run.eval_execution_path(root).read_bytes() == execution
+    assert load_snapshot(root) == expected
+    assert {cell_path(root, cid) for cid in expected.completed_cell_ids} <= set(
+        synced[: synced.index(cells_dir(root))]
+    )
+    recovered = path.read_bytes()
+    synced.clear()
+    monitor = eval_run._monitor_liveness
+
+    def track_dir(directory):
+        sync_dir(directory)
+        synced.append(directory)
+
+    def checked_monitor(*args, **kwargs):
+        assert path.parent in synced[synced.index(path) + 1 :]
+        return monitor(*args, **kwargs)
+
+    monkeypatch.setattr(eval_store, "_fsync_directory", track_dir)
+    monkeypatch.setattr(eval_run, "_monitor_liveness", checked_monitor)
+    assert run_watch_loop(root, config, FAST_PROFILE, GAME, single_pass=True).pairs_played == 0
+    assert path.read_bytes() == recovered
+
+
+@pytest.mark.parametrize("loss", ["gone", "score", "displaced score"])
 def test_published_prefix_cannot_silently_replace_game_bytes(recovered_eval, loss):
     root, config = recovered_eval
     before = verdict_path(root).read_bytes()
@@ -1523,8 +1629,9 @@ def test_published_prefix_cannot_silently_replace_game_bytes(recovered_eval, los
     data = json.loads(path.read_text())
     cid = data["members"]["1"]["required_cells"][0]
     file = cell_path(root, cid)
-    if loss == "gone":
+    if loss != "score":
         path.unlink()
+    if loss == "gone":
         file.unlink()
     else:
         header, pair = file.read_bytes().splitlines()
@@ -1538,6 +1645,7 @@ def test_published_prefix_cannot_silently_replace_game_bytes(recovered_eval, los
         build_verdict(root, B=39)
     with pytest.raises(ValueError, match="published"):
         run_watch_loop(root, config, FAST_PROFILE, GAME, single_pass=True)
+    assert path.exists() == (loss == "score")
     assert verdict_path(root).read_bytes() == before
     assert _cell_bytes(root) == cells
 

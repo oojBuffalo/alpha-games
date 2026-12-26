@@ -1101,16 +1101,20 @@ def _register_member(
             f"set: stored={existing['required_cells']!r}, requested={normalized!r}"
         )
 
-    manifest["members"][key] = {"required_cells": normalized}
-    now = time.time()
-    for cid in normalized:
-        if cid not in manifest["cells"]:
-            manifest["cells"][cid] = {
-                "status": _STATUS_SCHEDULED,
-                "scheduled_at": now,
-                "completed_at": None,
-            }
+    _add_member(manifest, member_version, normalized)
     _atomic_write_manifest(run_dir, manifest)
+
+
+def _add_member(manifest: dict[str, Any], version: int, required: list[str]) -> None:
+    """Stage a new member and its cells together, without publishing them."""
+    manifest["members"][str(version)] = {"required_cells": required}
+    now = time.time()
+    for cid in required:
+        manifest["cells"][cid] = {
+            "status": _STATUS_SCHEDULED,
+            "scheduled_at": now,
+            "completed_at": None,
+        }
 
 
 def _complete_cell(run_dir: Path | str, cell_id: str) -> None:
@@ -1294,11 +1298,13 @@ def evidence_fingerprint(member_prefix: int, cell_hashes: Mapping[str, str]) -> 
     ).hexdigest()
 
 
+_SnapshotCheck = Callable[[Mapping[str, Any], Mapping[str, CellHeader], Mapping[str, str]], None]
+
+
 def load_snapshot(
     run_dir: Path | str,
     *,
-    validate: Callable[[Mapping[str, Any], Mapping[str, CellHeader], Mapping[str, str]], None]
-    | None = None,
+    validate: _SnapshotCheck | None = None,
 ) -> EvalSnapshot:
     """Read the manifest once and freeze it into an immutable :class:`EvalSnapshot`.
 
@@ -1328,7 +1334,12 @@ def load_snapshot(
         ConfigMismatchError: If evidence-prefix cells disagree on ``run_id``.
     """
     run_dir = Path(run_dir)
-    manifest = _read_manifest(run_dir)
+    return _snapshot_from_manifest(run_dir, _read_manifest(run_dir), validate)
+
+
+def _snapshot_from_manifest(
+    run_dir: Path, manifest: dict[str, Any], validate: _SnapshotCheck | None
+) -> EvalSnapshot:
     members = manifest["members"]
     cells = manifest["cells"]
 
@@ -1396,6 +1407,55 @@ def load_snapshot(
         completed_cell_ids=completed_frozen,
         evidence=tuple(evidence),
     )
+
+
+def restore_published_prefix(
+    run_dir: Path,
+    count: int,
+    *,
+    required_cells: Callable[[int], list[str]],
+    validate: _SnapshotCheck,
+) -> None:
+    """Verify a published watch and commit missing bookkeeping in a single replace.
+
+    The caller holds the watch writer lock. Keep the store lock across the
+    entire read, verification and replacement as well. Only a member absent
+    altogether can have its schedule reconstructed. The caller's check must
+    verify the ladder, provenance and fingerprint of the published prefix.
+    """
+    with _store_lock(eval_dir(run_dir) / ".manifest.lock"):
+        manifest = _read_manifest(run_dir)
+        recovered = []
+        for version in range(1, count + 1):
+            if str(version) not in manifest["members"]:
+                _add_member(manifest, version, required_cells(version))
+            for cid in manifest["members"][str(version)]["required_cells"]:
+                if manifest["cells"][cid]["status"] != _STATUS_COMPLETE:
+                    recovered.append(cid)
+
+        if recovered:
+            _validate_manifest(manifest)
+            # As with complete_cell, make the files and their directory
+            # entries durable before assigning any new completion time.
+            for cid in recovered:
+                try:
+                    _fsync_file(cell_path(run_dir, cid))
+                except FileNotFoundError as exc:
+                    raise ValueError(f"missing previously published cell {cid}") from exc
+            _fsync_directory(cells_dir(run_dir))
+            now = time.time()
+            for cid in recovered:
+                manifest["cells"][cid].update(status=_STATUS_COMPLETE, completed_at=now)
+
+        # Read, decode and hash each completed cell once, including the
+        # proposed completions. Nothing staged is visible to a reader yet.
+        _snapshot_from_manifest(run_dir, manifest, validate)
+        if recovered:
+            _atomic_write_manifest(run_dir, manifest)
+        else:
+            # A previous launch may have stopped after the replace but
+            # before the directory sync. Persist it before monitoring.
+            _persist_existing_manifest(run_dir)
 
 
 def iter_cells(snapshot: EvalSnapshot) -> Iterator[Path]:
