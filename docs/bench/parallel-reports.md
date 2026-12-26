@@ -158,3 +158,25 @@ of the ordered list of member records, serialized by Python's
 These are synthetic scores. The final verdict's protocol flag
 does not establish learning. Repeat on the target hardware under
 contention before using a reporting allowance for production.
+
+### Full reports on the integrated build
+
+Check the combined snapshot reader, [recovery path](m5_5-runbook.md#restore-missing-completion-records)
+and [watch scheduling](watch-poll.md) separately from the times
+above. On `44ee63d7a72a`, fit 1,999 replicates with three workers
+on fresh copies of the two full fixtures. Check the order of all
+94 ratings per fit, recompute interval endpoints for every member
+and the final contrast, and compare every file with the source.
+Reject any bootstrap fit on the cache check.
+
+| Fixture | Seed | Ordered ratings matched | Intervals checked | Unchanged files |
+| --- | ---: | ---: | ---: | ---: |
+| Micro-Blokus rehearsal | 123 | 188,000 | 31 | 4,490 |
+| Synthetic scores with draws | 271828 | 188,000 | 31 | 449 |
+
+Both [checks](watch-validation.json) passed. The rehearsal used
+four search simulations and kept its provisional status. We also
+replaced a cell after reading a snapshot, changing the scores,
+the search budget or both. In all three cases the in-progress
+report retained the original scores and eligibility. The next
+report used the new file.

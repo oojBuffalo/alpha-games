@@ -1,0 +1,104 @@
+{
+  "workload": "Mac fixture checks with three report workers. No production measurements.",
+  "recovery": {
+    "case": "recovery",
+    "cells_synced": 438,
+    "driver": "10e31358f193b9770de3409c449e8d2996500eb1c3780bfbc54591d7ac98aaf9",
+    "files_changed": [
+      "eval/.writer.lock",
+      "eval/execution.json",
+      "eval/liveness.json",
+      "eval/manifest.json",
+      "eval/schedule.json"
+    ],
+    "head": "44ee63d7a72a6bc17b4b81c3fefd6bdb3cb3043e",
+    "input_files": 4490,
+    "lag_bound_met": null,
+    "lag_samples_preserved": 30,
+    "prior_lag_breached": true,
+    "python": "3.12.10",
+    "replayed": 0,
+    "second_launch_writes": 0,
+    "snapshot": "20d0e2428c98df5214438d198e3927bf8bae0f3905a7fa36d15582745c20e41b",
+    "source": "2b720470a0997d153b9b35fdd4aefa4353065e23b4d5f593f951fa96980dfb44",
+    "writes": [
+      438
+    ]
+  },
+  "reports": [
+    {
+      "authority": false,
+      "cache_fits": 0,
+      "case": "micro",
+      "checked_intervals": 31,
+      "controls": {
+        "curve": "4e04a6203ae645e93567448af48adb5d11468f585f0981374ad2391a101078b5",
+        "ratings": "8c5944ac84987ca60e7f16808d0b1fe64a5982a03f68a0158ffdd3024cefec8b",
+        "snapshot": "20d0e2428c98df5214438d198e3927bf8bae0f3905a7fa36d15582745c20e41b",
+        "verdict": "89d3d0b2f79e54533177aca1ba95e361fd3c3d87e8f20135f1771fc184480488"
+      },
+      "driver": "10e31358f193b9770de3409c449e8d2996500eb1c3780bfbc54591d7ac98aaf9",
+      "files_changed": [],
+      "fresh_fits": 1999,
+      "head": "44ee63d7a72a6bc17b4b81c3fefd6bdb3cb3043e",
+      "input_files": 4490,
+      "python": "3.12.10",
+      "ratings": 188000,
+      "seed": 123,
+      "source": "2b720470a0997d153b9b35fdd4aefa4353065e23b4d5f593f951fa96980dfb44",
+      "workers": 3
+    },
+    {
+      "authority": true,
+      "cache_fits": 0,
+      "case": "draws",
+      "checked_intervals": 31,
+      "controls": {
+        "curve": "6882515d6c760bb497035c7fe606af8dac812ed24b217fabb5da3930bf3008dc",
+        "ratings": "4d4186fbfd33a223f17d17753ee4fbcc59369c155991ff0a1474193983f489cc",
+        "snapshot": "6652f8cf6f509f38fcbdf4501a50230d1157a183994b08c535f5f68a95f08480",
+        "verdict": "a7d012ab01ecd3e1ba54dd34f3ae493d8598eceba0a1ea33ce36c59a62dc3a6a"
+      },
+      "driver": "10e31358f193b9770de3409c449e8d2996500eb1c3780bfbc54591d7ac98aaf9",
+      "files_changed": [],
+      "fresh_fits": 1999,
+      "head": "44ee63d7a72a6bc17b4b81c3fefd6bdb3cb3043e",
+      "input_files": 449,
+      "python": "3.12.10",
+      "ratings": 188000,
+      "seed": 271828,
+      "source": "84fee2d64a937334d9873e55f266885d9a11f7ccd0c4d576691763f08db6eabd",
+      "workers": 3
+    }
+  ],
+  "snapshot_changes": {
+    "driver_sha256": "6b65fbf1b48a821ad48713b716b958373bdb81494c74533a3e5bb23ce234cf9f",
+    "head": "44ee63d7a72a6bc17b4b81c3fefd6bdb3cb3043e",
+    "columns": [
+      "changed_field",
+      "in_progress_matches_original",
+      "same_authority_as_next_report",
+      "same_checkpoint_ratings_as_next_report"
+    ],
+    "trials": [
+      [
+        "score",
+        true,
+        true,
+        false
+      ],
+      [
+        "search_budget",
+        true,
+        false,
+        true
+      ],
+      [
+        "both",
+        true,
+        false,
+        false
+      ]
+    ]
+  }
+}

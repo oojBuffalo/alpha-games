@@ -1,0 +1,497 @@
+{
+  "blocks": [
+    {
+      "cases": [
+        {
+          "acknowledgements": 29,
+          "cells": 423,
+          "elapsed_and_cpu_ns": [
+            [
+              270538792,
+              270532000
+            ],
+            [
+              271105333,
+              270904000
+            ],
+            [
+              269906500,
+              269885000
+            ]
+          ],
+          "latest_callback": 29,
+          "manifest_sha256": "fd5347c2303df2eabff4d78afc529a731b536ccf489271ed3e68dbf85ab1b4e2",
+          "members": 29,
+          "path": "serial",
+          "reads": 452
+        },
+        {
+          "acknowledgements": 29,
+          "cells": 423,
+          "elapsed_and_cpu_ns": [
+            [
+              277859459,
+              277506000
+            ],
+            [
+              282042542,
+              281013000
+            ],
+            [
+              271659833,
+              271650000
+            ]
+          ],
+          "latest_callback": 29,
+          "manifest_sha256": "fd5347c2303df2eabff4d78afc529a731b536ccf489271ed3e68dbf85ab1b4e2",
+          "members": 29,
+          "path": "pool",
+          "reads": 452
+        },
+        {
+          "acknowledgements": 30,
+          "cells": 438,
+          "elapsed_and_cpu_ns": [
+            [
+              294544125,
+              294541000
+            ],
+            [
+              291336875,
+              291197000
+            ],
+            [
+              301803500,
+              301315000
+            ]
+          ],
+          "latest_callback": 30,
+          "manifest_sha256": "862b4598237ca88b3f305bd7e5eded370dcbabdc1438298bf1d44a970fae15a2",
+          "members": 30,
+          "path": "serial",
+          "reads": 468
+        },
+        {
+          "acknowledgements": 30,
+          "cells": 438,
+          "elapsed_and_cpu_ns": [
+            [
+              298691875,
+              292780000
+            ],
+            [
+              292677541,
+              292175000
+            ],
+            [
+              292591209,
+              292545000
+            ]
+          ],
+          "latest_callback": 30,
+          "manifest_sha256": "862b4598237ca88b3f305bd7e5eded370dcbabdc1438298bf1d44a970fae15a2",
+          "members": 30,
+          "path": "pool",
+          "reads": 468
+        }
+      ],
+      "code": {
+        "core/eval_run.py": "376d94f042cd0468c086bf68d43edd001cc686cc4f94efed0d6c9f1bb20287b9",
+        "core/eval_store.py": "c6e78d99036feba680bc95f4f45177964a9b75e9265c823b5ee7d310177f033c"
+      },
+      "head": "8d7dfc5ad843062fc872f31c55ef2f3c0328cd4e"
+    },
+    {
+      "cases": [
+        {
+          "acknowledgements": 29,
+          "cells": 423,
+          "elapsed_and_cpu_ns": [
+            [
+              24402334,
+              24396000
+            ],
+            [
+              24406167,
+              24405000
+            ],
+            [
+              24740042,
+              24737000
+            ]
+          ],
+          "latest_callback": 29,
+          "manifest_sha256": "fd5347c2303df2eabff4d78afc529a731b536ccf489271ed3e68dbf85ab1b4e2",
+          "members": 29,
+          "path": "serial",
+          "reads": 29
+        },
+        {
+          "acknowledgements": 29,
+          "cells": 423,
+          "elapsed_and_cpu_ns": [
+            [
+              25136250,
+              25121000
+            ],
+            [
+              24549208,
+              24547000
+            ],
+            [
+              24906083,
+              24903000
+            ]
+          ],
+          "latest_callback": 29,
+          "manifest_sha256": "fd5347c2303df2eabff4d78afc529a731b536ccf489271ed3e68dbf85ab1b4e2",
+          "members": 29,
+          "path": "pool",
+          "reads": 29
+        },
+        {
+          "acknowledgements": 30,
+          "cells": 438,
+          "elapsed_and_cpu_ns": [
+            [
+              26043375,
+              26041000
+            ],
+            [
+              26028542,
+              26027000
+            ],
+            [
+              25800583,
+              25800000
+            ]
+          ],
+          "latest_callback": 30,
+          "manifest_sha256": "862b4598237ca88b3f305bd7e5eded370dcbabdc1438298bf1d44a970fae15a2",
+          "members": 30,
+          "path": "serial",
+          "reads": 30
+        },
+        {
+          "acknowledgements": 30,
+          "cells": 438,
+          "elapsed_and_cpu_ns": [
+            [
+              26192625,
+              26191000
+            ],
+            [
+              25954333,
+              25951000
+            ],
+            [
+              26045250,
+              26045000
+            ]
+          ],
+          "latest_callback": 30,
+          "manifest_sha256": "862b4598237ca88b3f305bd7e5eded370dcbabdc1438298bf1d44a970fae15a2",
+          "members": 30,
+          "path": "pool",
+          "reads": 30
+        }
+      ],
+      "code": {
+        "core/eval_run.py": "6c367dc699226ff7cee2cecd00cd100cfe9263e191c163b89e5bb50083e2413d",
+        "core/eval_store.py": "4deba07fb6ea96560d576080b303511f5ce7cb291dc2ecf1d92041c6842526ac"
+      },
+      "head": "44ee63d7a72a6bc17b4b81c3fefd6bdb3cb3043e"
+    },
+    {
+      "cases": [
+        {
+          "acknowledgements": 29,
+          "cells": 423,
+          "elapsed_and_cpu_ns": [
+            [
+              25414417,
+              25349000
+            ],
+            [
+              24526208,
+              24525000
+            ],
+            [
+              24950666,
+              24948000
+            ]
+          ],
+          "latest_callback": 29,
+          "manifest_sha256": "fd5347c2303df2eabff4d78afc529a731b536ccf489271ed3e68dbf85ab1b4e2",
+          "members": 29,
+          "path": "serial",
+          "reads": 29
+        },
+        {
+          "acknowledgements": 29,
+          "cells": 423,
+          "elapsed_and_cpu_ns": [
+            [
+              28621500,
+              28031000
+            ],
+            [
+              30069542,
+              28224000
+            ],
+            [
+              25481667,
+              25442000
+            ]
+          ],
+          "latest_callback": 29,
+          "manifest_sha256": "fd5347c2303df2eabff4d78afc529a731b536ccf489271ed3e68dbf85ab1b4e2",
+          "members": 29,
+          "path": "pool",
+          "reads": 29
+        },
+        {
+          "acknowledgements": 30,
+          "cells": 438,
+          "elapsed_and_cpu_ns": [
+            [
+              26276000,
+              26273000
+            ],
+            [
+              26094666,
+              26094000
+            ],
+            [
+              26038000,
+              26036000
+            ]
+          ],
+          "latest_callback": 30,
+          "manifest_sha256": "862b4598237ca88b3f305bd7e5eded370dcbabdc1438298bf1d44a970fae15a2",
+          "members": 30,
+          "path": "serial",
+          "reads": 30
+        },
+        {
+          "acknowledgements": 30,
+          "cells": 438,
+          "elapsed_and_cpu_ns": [
+            [
+              25991541,
+              25990000
+            ],
+            [
+              25774292,
+              25774000
+            ],
+            [
+              25758417,
+              25759000
+            ]
+          ],
+          "latest_callback": 30,
+          "manifest_sha256": "862b4598237ca88b3f305bd7e5eded370dcbabdc1438298bf1d44a970fae15a2",
+          "members": 30,
+          "path": "pool",
+          "reads": 30
+        }
+      ],
+      "code": {
+        "core/eval_run.py": "6c367dc699226ff7cee2cecd00cd100cfe9263e191c163b89e5bb50083e2413d",
+        "core/eval_store.py": "4deba07fb6ea96560d576080b303511f5ce7cb291dc2ecf1d92041c6842526ac"
+      },
+      "head": "44ee63d7a72a6bc17b4b81c3fefd6bdb3cb3043e"
+    },
+    {
+      "cases": [
+        {
+          "acknowledgements": 29,
+          "cells": 423,
+          "elapsed_and_cpu_ns": [
+            [
+              273081875,
+              273079000
+            ],
+            [
+              270556292,
+              270552000
+            ],
+            [
+              269978500,
+              269973000
+            ]
+          ],
+          "latest_callback": 29,
+          "manifest_sha256": "fd5347c2303df2eabff4d78afc529a731b536ccf489271ed3e68dbf85ab1b4e2",
+          "members": 29,
+          "path": "serial",
+          "reads": 452
+        },
+        {
+          "acknowledgements": 29,
+          "cells": 423,
+          "elapsed_and_cpu_ns": [
+            [
+              274696875,
+              274650000
+            ],
+            [
+              295783583,
+              293978000
+            ],
+            [
+              271424166,
+              271408000
+            ]
+          ],
+          "latest_callback": 29,
+          "manifest_sha256": "fd5347c2303df2eabff4d78afc529a731b536ccf489271ed3e68dbf85ab1b4e2",
+          "members": 29,
+          "path": "pool",
+          "reads": 452
+        },
+        {
+          "acknowledgements": 30,
+          "cells": 438,
+          "elapsed_and_cpu_ns": [
+            [
+              291431625,
+              291426000
+            ],
+            [
+              291190458,
+              290649000
+            ],
+            [
+              304613625,
+              299708000
+            ]
+          ],
+          "latest_callback": 30,
+          "manifest_sha256": "862b4598237ca88b3f305bd7e5eded370dcbabdc1438298bf1d44a970fae15a2",
+          "members": 30,
+          "path": "serial",
+          "reads": 468
+        },
+        {
+          "acknowledgements": 30,
+          "cells": 438,
+          "elapsed_and_cpu_ns": [
+            [
+              302415083,
+              298354000
+            ],
+            [
+              292633500,
+              291019000
+            ],
+            [
+              292391292,
+              292317000
+            ]
+          ],
+          "latest_callback": 30,
+          "manifest_sha256": "862b4598237ca88b3f305bd7e5eded370dcbabdc1438298bf1d44a970fae15a2",
+          "members": 30,
+          "path": "pool",
+          "reads": 468
+        }
+      ],
+      "code": {
+        "core/eval_run.py": "376d94f042cd0468c086bf68d43edd001cc686cc4f94efed0d6c9f1bb20287b9",
+        "core/eval_store.py": "c6e78d99036feba680bc95f4f45177964a9b75e9265c823b5ee7d310177f033c"
+      },
+      "head": "8d7dfc5ad843062fc872f31c55ef2f3c0328cd4e"
+    }
+  ],
+  "driver": "9948aab1b9374127362a5b880bb04b94901d19fc714537f8fada5ace9dfb39e3",
+  "inputs": {
+    "config.json": "5fa8d5d2b86e609db33ba6a57f8865a535962cc618a0b7b017f3ca44c190d940",
+    "eval/config.json": "590de0867947d5cdbe94ad0354bee004be4cfdefddaf9049077f44b2f8ff3333",
+    "eval/manifest.json": "862b4598237ca88b3f305bd7e5eded370dcbabdc1438298bf1d44a970fae15a2",
+    "run_record.json": "680dc67512db5af53e8aa178a55a7f3f2d9c1a0e033523dd5f4ec21fba66fdc7"
+  },
+  "plan": "d85afae02bb8dc69c01fd4de7284e620c654ec7cea324c7a2e40314d48c71f70",
+  "python": "3.12.10",
+  "source": "Micro-Blokus rehearsal, completed cells, scheduling only",
+  "summary": [
+    {
+      "medians_ns": [
+        [
+          270547542.0,
+          270542000.0
+        ],
+        [
+          24633125.0,
+          24631000.0
+        ]
+      ],
+      "meets_margin": true,
+      "members": 29,
+      "path": "serial",
+      "reductions": [
+        0.9089508453194522,
+        0.9089568347982938
+      ]
+    },
+    {
+      "medians_ns": [
+        [
+          276278167.0,
+          276078000.0
+        ],
+        [
+          25308958.5,
+          25281500.0
+        ]
+      ],
+      "meets_margin": true,
+      "members": 29,
+      "path": "pool",
+      "reductions": [
+        0.9083932010450901,
+        0.9084262418591847
+      ]
+    },
+    {
+      "medians_ns": [
+        [
+          292987875.0,
+          292983500.0
+        ],
+        [
+          26040687.5,
+          26038500.0
+        ]
+      ],
+      "meets_margin": true,
+      "members": 30,
+      "path": "serial",
+      "reductions": [
+        0.9111202554030606,
+        0.911126394489792
+      ]
+    },
+    {
+      "medians_ns": [
+        [
+          292655520.5,
+          292431000.0
+        ],
+        [
+          25972937.0,
+          25970500.0
+        ]
+      ],
+      "meets_margin": true,
+      "members": 30,
+      "path": "pool",
+      "reductions": [
+        0.911250821595214,
+        0.9111910160003557
+      ]
+    }
+  ],
+  "units": "Elapsed and process CPU nanoseconds"
+}

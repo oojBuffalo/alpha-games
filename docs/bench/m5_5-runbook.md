@@ -292,6 +292,15 @@ records the recovery time. It cannot establish when the game originally
 finished. Preserve the old lag samples and treat any resulting mismatch
 as insufficient evidence under the existing observation rule.
 
+In a [recovery check](watch-validation.json) on a disposable copy
+of the 30-member Micro-Blokus rehearsal, the writer synced 438
+cell files, restored the manifest in one replacement and played
+zero pairs. A second launch made zero manifest replacements.
+All 30 lag samples survived. The original rehearsal had breached
+the lag bound. Its recovered timestamps could not prove the
+historical bound, so the new result was unknown. Keep the original
+breach in the record.
+
 ### Resume after a damaged report
 
 The watch can reuse a report when its evidence still matches, the
