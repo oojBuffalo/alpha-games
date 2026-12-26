@@ -1051,7 +1051,7 @@ def _persist_existing_manifest(run_dir: Path | str) -> None:
 
 def _register_member(
     run_dir: Path | str, member_version: int, required_cell_ids: Sequence[str]
-) -> None:
+) -> list[str]:
     """Register ``member_version``'s full required cell-id set ("scheduled").
 
     Idempotent: re-registering the same member with an identical set (as a set --
@@ -1065,6 +1065,9 @@ def _register_member(
         member_version: The checkpoint member version (>= 1; v0 is never a member).
         required_cell_ids: Every cell id this member must complete. Each must parse
             (via :func:`parse_cell_id`) to ``candidate_version == member_version``.
+
+    Returns:
+        The sorted ids still pending in this same manifest, after the durability barrier.
 
     Raises:
         ValueError: If the member is not a positive integer, the cell list is empty, or
@@ -1095,7 +1098,8 @@ def _register_member(
             # Idempotent no-op: identical re-registration -- but persist what we
             # acknowledge (the stored registration may not be durable yet).
             _persist_existing_manifest(run_dir)
-            return
+            cells = manifest["cells"]
+            return [cid for cid in normalized if cells[cid]["status"] != _STATUS_COMPLETE]
         raise ManifestError(
             f"member {member_version} is already registered with a different required-cell "
             f"set: stored={existing['required_cells']!r}, requested={normalized!r}"
@@ -1103,6 +1107,7 @@ def _register_member(
 
     _add_member(manifest, member_version, normalized)
     _atomic_write_manifest(run_dir, manifest)
+    return normalized
 
 
 def _add_member(manifest: dict[str, Any], version: int, required: list[str]) -> None:
@@ -1488,8 +1493,20 @@ def open_cell_for_write(run_dir: Path | str, header: CellHeader) -> int:
 def register_member(
     run_dir: Path | str, member_version: int, required_cell_ids: Sequence[str]
 ) -> None:
+    """Register the full required set without requesting the pending work."""
+    register_and_find_pending(run_dir, member_version, required_cell_ids)
+
+
+def register_and_find_pending(
+    run_dir: Path | str, member_version: int, required_cell_ids: Sequence[str]
+) -> list[str]:
+    """Register a member and return its sorted unfinished cells under one lock.
+
+    The watch is the sole writer. Reuse the manifest read for this registration
+    only. The next call validates the current schedule and status again.
+    """
     with _store_lock(eval_dir(run_dir) / ".manifest.lock"):
-        _register_member(run_dir, member_version, required_cell_ids)
+        return _register_member(run_dir, member_version, required_cell_ids)
 
 
 def complete_cell(run_dir: Path | str, cell_id: str) -> None:

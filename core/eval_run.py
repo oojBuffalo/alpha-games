@@ -142,12 +142,11 @@ from core.eval_store import (
     complete_cell,
     eval_dir,
     evidence_fingerprint,
-    is_cell_complete,
     load_snapshot,
     open_cell_for_write,
     pair_result_to_record,
     parse_cell_id,
-    register_member,
+    register_and_find_pending,
     restore_published_prefix,
 )
 from core.game import Game
@@ -2870,9 +2869,8 @@ def run_watch_loop(
     exactly as a fresh process relaunch must), then repeatedly: reads the
     watched run's currently-schedulable member versions
     (:func:`schedulable_versions`); for each, registers its full required
-    cell-id set in the task-5 manifest (:func:`core.eval_store.register_member`
-    -- idempotent, so a member seen again on a later poll is a no-op) and plays
-    every cell not yet complete, resuming a partial one at its next missing
+    cell-id set in the manifest (:func:`core.eval_store.register_and_find_pending`)
+    and plays each pending cell, resuming a partial one at its next missing
     pair (:func:`core.eval_store.open_cell_for_write`'s own contract) rather
     than replaying it from the start. A cell already marked complete is never
     reopened, and this process is the sole writer of ``run_dir``'s eval
@@ -3118,8 +3116,7 @@ def _serial_poll(
             earliest=config.rung8_earliest_version,
             eval_sims=config.eval_sims,
         )
-        register_member(run_dir, version, required)
-        pending = [cid for cid in required if not is_cell_complete(run_dir, cid)]
+        pending = register_and_find_pending(run_dir, version, required)
         if not pending:
             completed_members.add(version)
             reports.mark(version)
@@ -3196,8 +3193,7 @@ def _parallel_poll(
             earliest=config.rung8_earliest_version,
             eval_sims=config.eval_sims,
         )
-        register_member(run_dir, version, required)
-        cells = [cid for cid in required if not is_cell_complete(run_dir, cid)]
+        cells = register_and_find_pending(run_dir, version, required)
         outstanding[version] = set(cells)
         pending.extend((version, parse_cell_id(cid)) for cid in cells)
 

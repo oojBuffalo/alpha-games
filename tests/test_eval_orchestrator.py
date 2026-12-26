@@ -677,6 +677,45 @@ def test_watch_loop_schedules_and_plays_every_required_cell_in_one_pass(tmp_path
     assert result.pairs_played == len(expected_cells) * config.pairs_per_cell
 
 
+@pytest.mark.parametrize("parallel", [False, True])
+def test_complete_poll_reads_the_manifest_once_per_member(recovered_eval, monkeypatch, parallel):
+    run_dir, config = recovered_eval
+    manifest = eval_store.manifest_path(run_dir)
+    before = manifest.read_bytes()
+    reads = []
+    read = eval_store._read_manifest
+
+    def counted(path):
+        reads.append(path)
+        return read(path)
+
+    monkeypatch.setattr(eval_store, "_read_manifest", counted)
+    monkeypatch.setattr(eval_run, "_read_manifest", counted)
+    reported = []
+    reports = eval_run._ReportCoalescer(reported.append)
+    completed = set()
+    common = dict(
+        run_dir=run_dir,
+        run_id=eval_run.read_run_record(run_dir).run_id,
+        config=config,
+        profile=FAST_PROFILE,
+        available=(1, 2),
+        k_total=2,
+        candidate_fingerprint={},
+        completed_members=completed,
+        reports=reports,
+    )
+    with eval_run._writer_lock(run_dir):
+        if parallel:
+            played = eval_run._parallel_poll(pool=None, **common)
+        else:
+            played = eval_run._serial_poll(game=GAME, cache=None, rung_identities={}, **common)
+        reports.flush()
+    assert played == 0 and completed == {1, 2} and reported == [2]
+    assert reads == [run_dir, run_dir]
+    assert manifest.read_bytes() == before
+
+
 def test_watch_loop_second_pass_is_idempotent_and_plays_nothing_new(tmp_path):
     run_dir = tmp_path / "run"
     _build_watched_run(run_dir, k_total=1)

@@ -531,6 +531,32 @@ def test_register_member_is_idempotent_on_the_identical_set(tmp_path):
     assert sorted(payload["members"]["1"]["required_cells"]) == sorted(cids)
 
 
+def test_registration_returns_only_pending_cells_from_the_current_manifest(tmp_path, monkeypatch):
+    import core.eval_store as store
+
+    headers = [_make_header(candidate_version=1, opponent_id=o) for o in ("random", "mobility")]
+    a, b = [h.cell_id.to_string() for h in headers]
+    assert store.register_and_find_pending(tmp_path, 1, [a, b, a]) == sorted([a, b])
+    _fill_cell(tmp_path, headers[0], PAIRS_PER_CELL)
+    _fill_cell(tmp_path, headers[1], 1)
+    # The pair file alone cannot certify a completion.
+    assert store.register_and_find_pending(tmp_path, 1, [b, a]) == sorted([a, b])
+    complete_cell(tmp_path, a)
+    assert store.register_and_find_pending(tmp_path, 1, [a, b]) == [b]
+    _fill_cell(tmp_path, headers[1], PAIRS_PER_CELL - 1)
+    complete_cell(tmp_path, b)
+    assert store.register_and_find_pending(tmp_path, 1, [a, b]) == []
+    with pytest.raises(ManifestError, match="different required-cell"):
+        store.register_and_find_pending(tmp_path, 1, [a])
+
+    def fail_sync(_):
+        raise OSError("simulated interrupted sync")
+
+    monkeypatch.setattr(store, "_persist_existing_manifest", fail_sync)
+    with pytest.raises(OSError, match="simulated interrupted sync"):
+        store.register_and_find_pending(tmp_path, 1, [a, b])
+
+
 @pytest.mark.parametrize(
     "damage",
     [
