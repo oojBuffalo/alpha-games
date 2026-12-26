@@ -10,7 +10,7 @@ import pytest
 import torch
 
 from core import eval_run as ev
-from core.eval_store import GameRecordSnapshot, PairRecord
+from core.eval_store import GameRecordSnapshot, PairRecord, read_cell
 from core.seeding import derive_seed
 from tests.test_eval_orchestrator import (
     _UNIT_COUNTS,
@@ -288,7 +288,7 @@ def test_parent_failure_aborts_pending_inference_and_releases_workers(tmp_path, 
     assert {p.pid for p in multiprocessing.active_children()} <= before
     # Poll setup writes resumable headers before any pair can complete.
     files = list((tmp_path / "eval" / "cells").glob("*.jsonl"))
-    assert files and all(not ev.read_cell(path)[1] for path in files)
+    assert files and all(not read_cell(path)[1] for path in files)
     assert len(pending) == 1
     with pytest.raises(RuntimeError):
         pending[0]()
