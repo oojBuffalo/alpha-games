@@ -1574,6 +1574,39 @@ def test_published_prefix_recovery_is_atomic_on_sync_failure(missing_bookkeeping
     assert _cell_bytes(root) == cells
 
 
+def test_recovery_leaves_unpublished_work_for_the_next_poll(recovered_eval, monkeypatch):
+    root, config = recovered_eval
+    manifest = eval_store.manifest_path(root)
+    data = json.loads(manifest.read_bytes())
+    future = data["members"]["2"]["required_cells"]
+    pending = future[0]
+    data["cells"][pending].update(status="scheduled", completed_at=None)
+    manifest.write_text(json.dumps(data))
+    # Only member 1 has a report. A full pair file for a future member
+    # still needs to go through normal completion on the next poll.
+    verdict_path(root).unlink()
+    assert build_verdict(root, B=39)["checkpoints_evaluated"] == 1
+    for cid in data["members"].pop("1")["required_cells"]:
+        del data["cells"][cid]
+    manifest.write_text(json.dumps(data))
+    original = _cell_bytes(root)
+    monitor = eval_run._monitor_liveness
+    seen = []
+
+    def check_boundary(*args, **kwargs):
+        restored = json.loads(manifest.read_bytes())
+        assert {cid: restored["cells"][cid] for cid in future} == data["cells"]
+        seen.append(load_snapshot(root).member_prefix)
+        return monitor(*args, **kwargs)
+
+    monkeypatch.setattr(eval_run, "_monitor_liveness", check_boundary)
+    result = run_watch_loop(root, config, FAST_PROFILE, GAME, single_pass=True)
+    assert seen == [1]
+    assert result.pairs_played == 0 and result.completed_members == (1, 2)
+    assert load_snapshot(root).member_prefix == 2
+    assert _cell_bytes(root) == original
+
+
 def test_recovery_syncs_a_visible_replacement_before_monitoring(recovered_eval, monkeypatch):
     root, config = recovered_eval
     path = eval_store.manifest_path(root)
