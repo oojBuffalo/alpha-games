@@ -107,3 +107,54 @@ Report total elapsed time, the longest call and the cost for member
 30. Include a breakdown over the schedule. This is a report-only
 measurement on the Mac. It cannot establish training loss, live lag
 or scoring capacity on the RTX host.
+
+### Results across all 30 checkpoints
+
+The three-worker watch spent **688.41 seconds** on fresh
+reports, 60.73% less elapsed time than the serial watch at
+1,753.07 seconds. The last report alone took 54.70 seconds with
+three workers. Include earlier calls when accounting for the
+whole run. When sizing a single publication interval, use the
+duration of its own call.
+
+| Checkpoints | One worker, s | Three workers, s |
+| --- | ---: | ---: |
+| 1–5 | 39.31 | 19.54 |
+| 6–10 | 120.78 | 49.94 |
+| 11–15 | 223.68 | 91.33 |
+| 16–20 | 334.44 | 134.42 |
+| 21–25 | 451.67 | 172.79 |
+| 26–30 | 583.20 | 220.40 |
+| All fresh calls | 1,753.07 | 688.41 |
+| Longest call | 126.92 | 54.70 |
+| Checkpoint 30 | 126.92 | 54.70 |
+| All 30 cache hits | 3.42 | 3.55 |
+
+The longest call in each watch was the final report.
+Both watches ran at the same revision
+(`1600284ca1af`) on an Apple M3 Pro with CPython 3.12.10.
+We requested one numerical thread per worker. The serial watch
+finished before the three-worker watch started. Other activity
+on the Mac included short tests. Each watch ran once in this
+order. The earlier interrupted watch provided output checks only.
+Its timings do not enter the table.
+
+Every prefix matched across worker counts. Each watch produced
+3,030,000 ordered binary64 ratings including the point estimates.
+We checked all 465 per-checkpoint intervals at the 30 prefixes
+and the final contrast. Both runs reproduced the original final
+curve and verdict, the 17 saved curves and the last verdict
+from the interrupted run. All cache hits skipped resampling
+and preserved the verdict, both curves and the manifest.
+
+The [data](watch-reports.json) include the individual times in
+nanoseconds and the output digests by checkpoint. For each
+prefix, pack the point ratings and each replicate in index order
+as big-endian binary64 in sorted agent-name order. The SHA-256
+of the ordered list of member records, serialized by Python's
+`json.dumps` with `sort_keys=True` and its default separators, is
+`1a38d6deeb948083300023c73eff45a599a6638894992fbf465ed5e9a9cc2a6a`.
+
+These are synthetic scores. The final verdict's protocol flag
+does not establish learning. Repeat on the target hardware under
+contention before using a reporting allowance for production.
