@@ -627,6 +627,11 @@ Keep the three-turn experiment. Measure actual GPU cost at the
 higher load before drawing conclusions about the training limit.
 The queue model cannot establish the live training loss.
 
+The [follow-up with narrow IDs](scoring-margin.md) uses the same
+three-turn workload with matched transfer measurements and a
+preparation charge for each group. Keep those estimates separate
+from the full-group GPU checks above.
+
 ## Test build and restore
 
 On the [tested code](https://github.com/oojBuffalo/alpha-games/commit/cb1534b125031452c4c20f1ddf6dacb39dd1f5f9)

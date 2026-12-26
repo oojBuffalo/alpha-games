@@ -82,6 +82,10 @@ serial estimate. Overlap between slots and the different CPUs
 could change that comparison. Neither timing gives a live game
 rate or a training slowdown.
 
+The [member 30 queue replay](scoring-margin.md) combines both sets
+of costs with actor traffic. It checks the time left for setup
+and reporting on each clock without changing the worker.
+
 ### Input and reply checks
 
 Use the worker's decoder on the original request. For the smaller
